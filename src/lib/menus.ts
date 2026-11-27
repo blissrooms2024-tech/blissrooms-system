@@ -68,6 +68,7 @@ export const MENUS: Record<string, MenuItem[]> = {
     AIRCON_MONTHLY_BILLING
       ? { href: "/my-aircon", label: "❄️ 冷气", labelEn: "❄️ Air-Cond" }
       : { href: "/my-aircon", label: "❄️ 冷气充值", labelEn: "❄️ Air-Cond Top-Up" },
+    { href: "/my-guide", label: "📘 入住指南", labelEn: "📘 Move-in Guide" },
     { href: "/my-movein", label: "📋 Move-in", labelEn: "📋 Move-in" },
     { href: "/my-moveout", label: "📦 Move-out", labelEn: "📦 Move-out" },
     { href: "/my-maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },

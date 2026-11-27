@@ -16,6 +16,7 @@ import AgentTour, { startWelcomeTour } from "./AgentTour";
 import GroupTabs from "./GroupTabs";
 import { IconEye, IconHome } from "./icons";
 import ViewAsSheet, { OPEN_VIEW_AS } from "./ViewAsSheet";
+import SupportButton from "./SupportContact";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
 /** Short role names for the 切换视角 bar (zh, en). */
@@ -127,6 +128,7 @@ export default function AppShell({
       });
   }, [user.role, pathname]);
 
+  const isTenantView = user.role === "TENANT";
   const menu = MENUS[user.role] ?? [];
   const menuWithTenant = isAlsoTenant ? [...menu, ...MENUS.TENANT] : menu;
   const menuWithProfile = [...menuWithTenant, { href: "/profile", label: "👤 我的资料", labelEn: "👤 My Profile" }];
@@ -301,6 +303,7 @@ export default function AppShell({
       <div className="flex min-h-[calc(100vh-48px)]">
         <div className="hidden w-[190px] shrink-0 border-r border-gray-200 bg-white py-3.5 md:block">
           {sidebarNav}
+          <SupportButton variant="inline" />
         </div>
 
         {menuOpen && (
@@ -320,6 +323,7 @@ export default function AppShell({
                 </button>
               </div>
               {sidebarNav}
+              <SupportButton variant="inline" />
             </div>
           </div>
         )}
@@ -337,6 +341,8 @@ export default function AppShell({
           {children}
         </div>
       </div>
+      {/* Tenants get a floating 联系客服 button on every page; staff get it as a sidebar row. */}
+      {isTenantView && <SupportButton />}
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {agentNav && <AgentTabBar onMore={() => setMenuOpen(true)} />}
