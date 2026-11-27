@@ -306,7 +306,7 @@ export default function AppShell({
         {menuOpen && (
           <div className="fixed inset-0 z-30 md:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-            <div className="absolute inset-y-0 left-0 w-[230px] overflow-y-auto bg-white py-3.5 shadow-xl">
+            <div className="absolute inset-y-0 left-0 w-[260px] max-w-[85vw] overflow-y-auto bg-white py-3.5 shadow-xl">
               <div className="flex items-center justify-between px-5 pb-3">
                 <span className="text-sm font-semibold text-brand">🏠 Bliss Rooms</span>
                 <button
