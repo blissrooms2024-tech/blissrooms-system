@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { MENUS } from "@/lib/menus";
 import { NAV_GROUPS, navMeta } from "./navMeta";
 import { ROLE_LABELS } from "@/lib/config";
+import { ROLE_HOME } from "@/lib/roleHome";
 import ChangePasswordModal from "./ChangePasswordModal";
 import LanguageToggle from "./LanguageToggle";
 import { useLanguage } from "./LanguageProvider";
@@ -128,9 +129,34 @@ export default function AppShell({
       });
   }, [user.role, pathname]);
 
+  // Tenant tab-bar counts: unpaid bills, open repairs, a contract step waiting on them.
+  useEffect(() => {
+    if (user.role !== "TENANT") return;
+    fetch("/api/contracts/my-cards")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.success) return;
+        type Card = {
+          unpaidBillCount: number;
+          openMaintenanceCount: number;
+          agentSigned: boolean;
+          tenantSigned: boolean;
+          isLegacy: boolean;
+        };
+        const cards: Card[] = data.cards;
+        setSidebarAlerts({
+          "/my-bills": cards.reduce((n, c) => n + c.unpaidBillCount, 0),
+          "/my-maintenance": cards.reduce((n, c) => n + c.openMaintenanceCount, 0),
+          "/my-tenancy": cards.filter((c) => !c.isLegacy && c.agentSigned && !c.tenantSigned).length,
+        });
+      })
+      .catch(() => {});
+  }, [user.role, pathname]);
+
   const isTenantView = user.role === "TENANT";
   const menu = MENUS[user.role] ?? [];
-  const menuWithTenant = isAlsoTenant ? [...menu, ...MENUS.TENANT] : menu;
+  // An Agent who also rents a room gets the tenant pages, but not the tenant home.
+  const menuWithTenant = isAlsoTenant ? [...menu, ...MENUS.TENANT.filter((m) => m.href !== "/my-home")] : menu;
   const menuWithProfile = [...menuWithTenant, { href: "/profile", label: "👤 我的资料", labelEn: "👤 My Profile" }];
 
   const sidebarLinks = menuWithProfile.map((m) => {
@@ -226,7 +252,7 @@ export default function AppShell({
             </svg>
           </button>
           {appNav ? (
-            <Link href="/dashboard" className="flex min-w-0 items-center gap-2">
+            <Link href={ROLE_HOME[user.role] ?? "/dashboard"} className="flex min-w-0 items-center gap-2">
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/15">
                 <IconHome size={17} />
               </span>

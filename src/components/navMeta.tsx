@@ -29,6 +29,11 @@ import {
   IconUsers,
   IconWallet,
   IconWrench,
+  IconBook,
+  IconSnow,
+  IconBox,
+  IconDoorIn,
+  IconHeadset,
 } from "./icons";
 
 export type NavIcon = ComponentType<{ size?: number; className?: string }>;
@@ -93,6 +98,18 @@ export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: To
   "/meetings": meta(IconNotes, "team"),
   "/users": meta(IconUsers, "team"),
   "/profile": meta(IconUser, "team"),
+  // Tenant pages
+  "/my-home": meta(IconHome, "lease"),
+  "/my-tenancy": meta(IconContract, "lease"),
+  "/my-movein": meta(IconDoorIn, "lease"),
+  "/my-moveout": meta(IconBox, "lease"),
+  "/my-warnings": meta(IconAlert, "lease"),
+  "/my-bills": meta(IconWallet, "pay"),
+  "/my-aircon": meta(IconSnow, "pay"),
+  "/my-vouchers": meta(IconTicket, "pay"),
+  "/my-maintenance": meta(IconWrench, "living"),
+  "/my-guide": meta(IconBook, "living"),
+  "/support": meta(IconHeadset, "living"),
 };
 
 export const navMeta = (href: string) => NAV_META[href] ?? meta(IconChart, "team");
