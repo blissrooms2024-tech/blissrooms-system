@@ -13,6 +13,7 @@ import PropertyEditModal from "./PropertyEditModal";
 import UnitQuickFind from "./UnitQuickFind";
 import PlacementSheet from "./PlacementSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
+import { isTestUnit } from "@/lib/unitStatus";
 
 interface PropertyRow {
   propertyCode: string;
@@ -50,7 +51,7 @@ export default function UnitsClient({ role }: { role: string }) {
   const canPlace = role === "ADMIN" || role === "BOSS";
   const [placing, setPlacing] = useState(false);
   // Units the 楼盘 / 单位号码 sheet would fill in or tidy (an official condo name, a missing number…).
-  const unplaced = (tree ?? []).filter(needsPlacement).length;
+  const unplaced = (tree ?? []).filter((u) => !isTestUnit(u) && needsPlacement(u)).length;
   const canEdit = role === "ADMIN";
   const [depositCandidates, setDepositCandidates] = useState<
     { propertyCode: string; name: string; notes: string | null; parsedAmount: number }[] | null
@@ -241,6 +242,7 @@ export default function UnitsClient({ role }: { role: string }) {
                 <span className="shrink-0 tabular-nums text-gray-600">{t(`${p.occupiedCount}/${p.roomCount} 已出租`, `${p.occupiedCount}/${p.roomCount} let`)}</span>
                 {p.vacantCount > 0 && <span className="shrink-0 font-medium text-amber-700">{t(`${p.vacantCount} 空`, `${p.vacantCount} vacant`)}</span>}
                 {p.noteCount > 0 && <span className="shrink-0 font-medium text-amber-700">⚠ {p.noteCount}</span>}
+                {isTestUnit(p) && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 font-medium text-gray-500">{t("测试用 · Agent 看不到", "Test · hidden from agents")}</span>}
               </p>
             </Link>
             {canEdit ? (

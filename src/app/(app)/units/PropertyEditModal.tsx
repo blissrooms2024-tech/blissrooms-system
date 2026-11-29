@@ -5,6 +5,7 @@ import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { extractDepositFromNotes } from "@/lib/parseDeposit";
+import { TEST_STATUS } from "@/lib/unitStatus";
 
 export interface EditableProperty {
   propertyCode: string;
@@ -202,6 +203,7 @@ export default function PropertyEditModal({
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="input">
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
+            <option value={TEST_STATUS}>{t("测试用（Agent 看不到）", "Testing (hidden from agents)")}</option>
           </select>
         </div>
         {/* 备注 moved into 注意事项 on the unit page; the old text still feeds "fill from notes" above. */}

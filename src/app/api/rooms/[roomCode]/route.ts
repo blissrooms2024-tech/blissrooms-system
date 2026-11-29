@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { withActivity } from "@/lib/activity";
+import { isTestUnit } from "@/lib/unitStatus";
 
 export async function GET(
   _req: NextRequest,
@@ -16,9 +17,9 @@ export async function GET(
   const { roomCode } = await params;
   const room = await prisma.room.findUnique({
     where: { roomCode },
-    include: { property: { select: { propertyCode: true } }, currentTenant: { select: { name: true, email: true, phone: true } } },
+    include: { property: { select: { propertyCode: true, status: true } }, currentTenant: { select: { name: true, email: true, phone: true } } },
   });
-  if (!room) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
+  if (!room || (user.role === "AGENT" && isTestUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
 
   const contracts = await prisma.contract.findMany({
     where: { OR: [{ roomId: room.id }, { carparkRoomId: room.id }] },

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { RULES } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -28,7 +29,7 @@ export async function GET() {
   const rooms = await prisma.room.findMany({
     where:
       user.role === "AGENT"
-        ? { OR: [{ status: "VACANT" }, { id: { in: [...expiringDateByRoomId.keys()] } }] }
+        ? { AND: [{ OR: [{ status: "VACANT" }, { id: { in: [...expiringDateByRoomId.keys()] } }] }, AGENT_VISIBLE_ROOM] }
         : undefined,
     orderBy: { roomCode: "asc" },
     include: { property: { select: { propertyCode: true } } },

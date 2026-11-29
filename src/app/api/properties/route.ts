@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
 import { buildingByName } from "@/lib/propertyNotes";
+import { AGENT_VISIBLE_UNIT } from "@/lib/unitStatus";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -12,6 +13,7 @@ export async function GET() {
   }
 
   const properties = await prisma.property.findMany({
+    where: user.role === "AGENT" ? AGENT_VISIBLE_UNIT : undefined,
     orderBy: { name: "asc" },
     include: { building: { select: { name: true, _count: { select: { notes: true } } } }, _count: { select: { propertyNotes: true } } },
   });

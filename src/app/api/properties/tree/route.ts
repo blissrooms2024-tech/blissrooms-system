@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { AGENT_VISIBLE_UNIT } from "@/lib/unitStatus";
 
 const LIVE = ["ACTIVE", "PENDING_APPROVE", "PENDING_SIGN"] as const;
 
@@ -17,9 +18,12 @@ export async function GET() {
 
   const [units, contracts] = await Promise.all([
     prisma.property.findMany({
-      where: { OR: [{ status: null }, { status: { not: "Inactive" } }] },
+      where: {
+        AND: [{ OR: [{ status: null }, { status: { not: "Inactive" } }] }, ...(user.role === "AGENT" ? [AGENT_VISIBLE_UNIT] : [])],
+      },
       select: {
         propertyCode: true,
+        status: true,
         name: true,
         building: { select: { name: true } },
         info: { select: { unitNo: true } },
@@ -61,6 +65,7 @@ export async function GET() {
       name: u.name,
       building: u.building?.name ?? null,
       unitNo: u.info?.unitNo ?? null,
+      status: u.status ?? null,
       rooms: u.rooms.map((r) => ({ ...r, tenant: byRoom.get(r.roomCode) ?? null })),
     })),
   });
