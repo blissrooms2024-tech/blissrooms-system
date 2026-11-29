@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -64,7 +65,8 @@ const ITEM_ICONS: Record<string, NavIcon> = {
 
 // Shared by the list row (compact: a couple of quick buttons + "更多" dropdown for the rest),
 // the phone contract card (card: the same split, with the rest in a bottom sheet) and the
-// contract detail page (full: everything laid out as one grid, no dropdown needed).
+// contract detail page (full: one drop-down list of every action plus a 确定 button, so nothing
+// — least of all 删除 or 终止 — runs from a single stray tap).
 export default function ContractActions({
   contract: c,
   role,
@@ -81,6 +83,9 @@ export default function ContractActions({
 }) {
   const toast = useToast();
   const t = useT();
+  const router = useRouter();
+  /** full only: the action picked in the drop-down, run when 确定 is pressed. */
+  const [choice, setChoice] = useState("");
   const [editing, setEditing] = useState(false);
   const [signing, setSigning] = useState(false);
   const [icUploading, setIcUploading] = useState(false);
@@ -530,21 +535,44 @@ export default function ContractActions({
   }
 
   if (variant === "full") {
+    const all: Item[] = [{ key: "agreement", label: `📄 ${t("看合同", "View agreement")}`, color: "", href: `/agreement/${c.contractCode}` }, ...items];
+    const DOCUMENTS = ["ic", "pdf", "warning"];
+    const CAREFUL = ["companyAgent", "terminate", "delete"];
+    const groups = [
+      { label: t("常用", "Everyday"), list: all.filter((i) => !DOCUMENTS.includes(i.key) && !CAREFUL.includes(i.key)) },
+      { label: t("文件", "Documents"), list: all.filter((i) => DOCUMENTS.includes(i.key)) },
+      { label: t("⚠️ 要小心", "⚠️ Careful"), list: all.filter((i) => CAREFUL.includes(i.key)) },
+    ].filter((g) => g.list.length > 0);
+    const run = () => {
+      const picked = all.find((i) => i.key === choice);
+      // Back to "选择…" straight away, so closing a dialog never leaves an action armed.
+      setChoice("");
+      if (picked?.href) router.push(picked.href);
+      else picked?.onClick?.();
+    };
     return (
       <>
-        <div className="flex flex-wrap gap-2">
-          {agreementLink}
-          {items.map((i) =>
-            i.href ? (
-              <ActionLink key={i.key} color={i.color} href={i.href}>
-                {i.label}
-              </ActionLink>
-            ) : (
-              <ActionBtn key={i.key} color={i.color} onClick={i.onClick!}>
-                {i.label}
-              </ActionBtn>
-            )
-          )}
+        <div className="flex gap-2">
+          <select
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+            aria-label={t("选择操作", "Choose an action")}
+            className="input min-w-0 flex-1"
+          >
+            <option value="">{t("选择要做什么…", "Choose an action…")}</option>
+            {groups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.list.map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button type="button" onClick={run} disabled={!choice} className="btn-primary shrink-0 px-5">
+            {t("确定", "Go")}
+          </button>
         </div>
         {modals}
       </>
