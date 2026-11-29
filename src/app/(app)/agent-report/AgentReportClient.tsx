@@ -97,7 +97,7 @@ export default function AgentReportClient() {
   const years = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
 
   return (
-    <div className="rounded-xl bg-white p-5 shadow-sm">
+    <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 no-print">
         <h3 className="text-base font-semibold text-brand">📊 {t("我的合同报告", "My Contract Report")}</h3>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -147,6 +147,7 @@ export default function AgentReportClient() {
       {!report && !error && <div className="text-sm text-gray-500">{t("载入中...", "Loading...")}</div>}
 
       {report && (
+        <div className="-mx-1 overflow-x-auto px-1">
         <div ref={printAreaRef}>
         <div className="reportDoc">
           <style>{REPORT_DOC_STYLE}</style>
@@ -228,6 +229,7 @@ export default function AgentReportClient() {
               ))}
             </tbody>
           </table>
+        </div>
         </div>
         </div>
       )}

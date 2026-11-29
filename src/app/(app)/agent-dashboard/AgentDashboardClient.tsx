@@ -42,9 +42,9 @@ export default function AgentDashboardClient() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
+      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
         <h3 className="mb-3.5 text-base font-semibold text-brand">📊 {t("我的总览", "My Overview")}</h3>
-        <div className="flex flex-wrap gap-3.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
           <Box n={data.stats.totalContracts} l={t("总成交合同", "Total Contracts")} href="/agent-report?period=all" />
           <Box n={data.stats.thisMonth} l={t("本月新增", "This Month")} href="/agent-report?period=month" />
           <Box n={data.stats.occupiedRooms} l={t("出租中房间", "Occupied Rooms")} href="/agent-report?period=all" />
@@ -53,7 +53,7 @@ export default function AgentDashboardClient() {
         </div>
       </div>
 
-      <div className="rounded-xl bg-white p-5 shadow-sm">
+      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
         <h3 className="mb-3.5 text-base font-semibold text-brand">🏆 {t("Top Sales 排行榜", "Top Sales Leaderboard")}</h3>
         {data.leaderboard.length === 0 ? (
           <div className="py-8 text-center text-sm text-gray-400">{t("还没有成交记录", "No deals yet")}</div>
@@ -61,22 +61,22 @@ export default function AgentDashboardClient() {
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 text-left text-gray-600">
-                <th className="px-2.5 py-1.5 font-semibold">{t("排名", "Rank")}</th>
-                <th className="px-2.5 py-1.5 font-semibold">Agent</th>
-                <th className="px-2.5 py-1.5 font-semibold">{t("总成交合同", "Total Contracts")}</th>
-                <th className="px-2.5 py-1.5 font-semibold">{t("本月新增", "This Month")}</th>
+                <th className="px-2 py-1.5 sm:px-2.5 font-semibold">{t("排名", "Rank")}</th>
+                <th className="px-2 py-1.5 sm:px-2.5 font-semibold">Agent</th>
+                <th className="px-2 py-1.5 sm:px-2.5 font-semibold">{t("总成交合同", "Total Contracts")}</th>
+                <th className="px-2 py-1.5 sm:px-2.5 font-semibold">{t("本月新增", "This Month")}</th>
               </tr>
             </thead>
             <tbody>
               {data.leaderboard.map((a, i) => (
                 <tr key={a.userCode} className={`border-b border-gray-100 ${a.isMe ? "bg-brand-light/30" : ""}`}>
-                  <td className="px-2.5 py-1.5 font-semibold">{MEDAL[i] ?? `#${i + 1}`}</td>
-                  <td className="px-2.5 py-1.5">
+                  <td className="px-2 py-1.5 sm:px-2.5 font-semibold">{MEDAL[i] ?? `#${i + 1}`}</td>
+                  <td className="px-2 py-1.5 sm:px-2.5">
                     {a.name}
                     {a.isMe && <span className="ml-1.5 text-xs font-semibold text-brand">({t("我", "me")})</span>}
                   </td>
-                  <td className="px-2.5 py-1.5 font-semibold text-brand">{a.total}</td>
-                  <td className="px-2.5 py-1.5">{a.thisMonth}</td>
+                  <td className="px-2 py-1.5 sm:px-2.5 font-semibold text-brand">{a.total}</td>
+                  <td className="px-2 py-1.5 sm:px-2.5">{a.thisMonth}</td>
                 </tr>
               ))}
             </tbody>
@@ -91,9 +91,9 @@ function Box({ n, l, color, href }: { n: number | string; l: string; color?: str
   return (
     <Link
       href={href}
-      className="min-w-[130px] flex-1 rounded-xl bg-gray-50 p-3.5 text-center transition hover:bg-brand-light"
+      className="rounded-xl bg-gray-50 p-3 text-center transition hover:bg-brand-light sm:min-w-[130px] sm:flex-1 sm:p-3.5"
     >
-      <div className={`text-2xl font-bold ${color ?? "text-brand"}`}>{n}</div>
+      <div className={`text-xl font-bold tabular-nums sm:text-2xl ${color ?? "text-brand"}`}>{n}</div>
       <div className="text-xs text-gray-500">{l}</div>
     </Link>
   );

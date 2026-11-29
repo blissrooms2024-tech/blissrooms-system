@@ -24,6 +24,14 @@ function Check({ ok }: { ok: boolean }) {
   return <span className={ok ? "text-green-600" : "text-red-500"}>{ok ? "✅" : "✗"}</span>;
 }
 
+function Step({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${ok ? "bg-teal-50 text-teal-700" : "bg-rose-50 text-rose-600"}`}>
+      {ok ? "✓" : "✗"} {label}
+    </span>
+  );
+}
+
 export default function AgentTenantsClient() {
   const { locale, t } = useLanguage();
   const [data, setData] = useState<Data | null>(null);
@@ -50,14 +58,38 @@ export default function AgentTenantsClient() {
   );
 
   return (
-    <div className="rounded-xl bg-white p-5 shadow-sm">
+    <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
       <h3 className="mb-3.5 text-base font-semibold text-brand">📋 {t("Tenant 进度 (还没完成的)", "Tenant Progress (Not Completed)")}</h3>
       {pending.length === 0 ? (
         <div className="py-8 text-center text-sm text-gray-400">🎉 {t("全部都完成了", "Everything is completed")}</div>
       ) : (
         <>
           <div className="mb-2 text-xs text-gray-500">{t(`共 ${pending.length} 份合同`, `${pending.length} contracts total`)}</div>
-          <div className="max-h-[65vh] overflow-auto">
+          <ul className="space-y-2 sm:hidden">
+            {pending.map((c) => (
+              <li key={c.contractCode}>
+                <Link href={`/contracts/${c.contractCode}`} className="block rounded-lg border border-gray-100 px-3 py-2.5 active:bg-gray-50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-sm">
+                      <b className="text-gray-900">{c.roomCode}</b> <span className="text-gray-700">{c.tenantName}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-gray-500">{contractStatusLabel(c.status, locale)}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    <Step ok={c.tenantSigned} label={t("签名", "Signed")} />
+                    <Step ok={c.icDone} label="IC" />
+                    <Step ok={c.moveInDone} label="Move-in" />
+                    <Step
+                      ok={c.depositOutstanding <= 0}
+                      label={c.depositOutstanding > 0 ? `${t("押金欠", "Deposit owes")} ${fmtMoney(c.depositOutstanding)}` : t("押金", "Deposit")}
+                    />
+                  </div>
+                  <div className="mt-1 text-[11px] text-gray-400">{c.contractCode}</div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden max-h-[65vh] overflow-auto sm:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 text-left text-gray-600">

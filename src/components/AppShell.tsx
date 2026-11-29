@@ -11,6 +11,8 @@ import LanguageToggle from "./LanguageToggle";
 import { useLanguage } from "./LanguageProvider";
 import LeaseExpiryReminder from "./LeaseExpiryReminder";
 import MobileTabBar from "./MobileTabBar";
+import AgentTabBar from "./AgentTabBar";
+import AgentTour, { startWelcomeTour } from "./AgentTour";
 import GroupTabs from "./GroupTabs";
 import { IconHome } from "./icons";
 
@@ -53,6 +55,8 @@ export default function AppShell({
   // Boss/Admin get the app-style phone layout: bottom tabs instead of the hamburger drawer,
   // with password/logout moved into 更多. Other roles keep the current layout for now.
   const appNav = user.role === "ADMIN" || user.role === "BOSS";
+  // Agents get their own phone bottom bar (首页 · 空房 · 合同 · 佣金 · 更多) and the tour guide.
+  const agentNav = user.role === "AGENT";
 
   useEffect(() => {
     if (!mtceHref) return;
@@ -116,6 +120,7 @@ export default function AppShell({
       <Link
         key={m.href}
         href={m.href}
+        data-tour={`nav-${m.href}`}
         onClick={() => setMenuOpen(false)}
         className={`flex items-center justify-between gap-2 border-l-[3px] px-5 py-3 text-sm ${
           active
@@ -147,6 +152,21 @@ export default function AppShell({
   // Boss / Admin: the side menu in labelled groups (the same groups as 更多 on the phone).
   // Everyone else keeps their short flat list.
   const sidebarNav = (() => {
+    if (agentNav)
+      return [
+        ...sidebarLinks,
+        <button
+          key="tour"
+          type="button"
+          onClick={() => {
+            setMenuOpen(false);
+            startWelcomeTour();
+          }}
+          className="mt-2 flex w-full items-center border-l-[3px] border-t border-transparent border-t-gray-100 px-5 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
+        >
+          📖 {t("新手导览", "Tour")}
+        </button>,
+      ];
     if (user.role !== "BOSS" && user.role !== "ADMIN") return sidebarLinks;
     const linkFor = new Map(menuWithProfile.map((m, i) => [m.href, sidebarLinks[i]]));
     const used = new Set(["/dashboard"]);
@@ -256,7 +276,11 @@ export default function AppShell({
 
         <div
           className={`min-w-0 flex-1 overflow-x-auto p-3 sm:p-5 ${
-            appNav ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5" : ""
+            appNav
+              ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5"
+              : agentNav
+                ? "pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-20"
+                : ""
           }`}
         >
           {appNav && <GroupTabs menu={menu} alerts={sidebarAlerts} />}
@@ -265,6 +289,8 @@ export default function AppShell({
       </div>
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
+      {agentNav && <AgentTabBar onMore={() => setMenuOpen(true)} />}
+      {agentNav && <AgentTour userCode={user.userCode} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
       {(user.role === "TENANT" || isAlsoTenant) && <LeaseExpiryReminder />}

@@ -42,14 +42,14 @@ export default function AgentCommissionClient() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
+      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-brand">💰 {t("我的佣金", "My Commission")}</h3>
           <Link href="/agent-payslip" className="btn-soft px-3.5 py-1.5 text-xs">
             📑 {t("查看 Payslip", "View Payslip")}
           </Link>
         </div>
-        <div className="flex flex-wrap gap-3.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
           <Box n={fmtMoney(data.stats.commissionPaid)} l={t("佣金已发", "Commission Paid")} color="text-green-700" />
           <Box n={fmtMoney(data.stats.commissionPending)} l={t("佣金待发", "Commission Pending")} color="text-amber-600" />
           {!!data.stats.commissionWaiting && (
@@ -58,12 +58,27 @@ export default function AgentCommissionClient() {
         </div>
       </div>
 
-      <div className="rounded-xl bg-white p-5 shadow-sm">
+      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
         {rows.length === 0 ? (
           <div className="py-6 text-center text-sm text-gray-400">{t("还没有佣金记录", "No commissions yet")}</div>
         ) : (
           <>
             <div className="mb-2 text-xs text-gray-500">{t(`共 ${rows.length} 份合同`, `${rows.length} contracts total`)}</div>
+            <ul className="space-y-2 sm:hidden">
+              {rows.map((c) => (
+                <li key={c.contractCode} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-gray-800">{c.tenantName}</div>
+                    <div className="text-[11.5px] text-gray-400">{c.contractCode}</div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-sm font-semibold tabular-nums">{fmtMoney(c.commAmount)}</div>
+                    <CommPill status={c.commStatus} t={t} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block">
             <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 text-left text-gray-600">
@@ -80,22 +95,13 @@ export default function AgentCommissionClient() {
                   <td className="px-2.5 py-1.5">{c.tenantName}</td>
                   <td className="px-2.5 py-1.5 font-semibold">{fmtMoney(c.commAmount)}</td>
                   <td className="px-2.5 py-1.5">
-                    <span
-                      className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        c.commStatus === "Paid"
-                          ? "bg-green-50 text-green-700"
-                          : c.commStatus === "Waiting"
-                            ? "bg-gray-100 text-gray-600"
-                            : "bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {c.commStatus === "Paid" ? t("已发", "Paid") : c.commStatus === "Waiting" ? t("等入住/押金", "Waiting") : t("待发", "Pending")}
-                    </span>
+                    <CommPill status={c.commStatus} t={t} />
                   </td>
                 </tr>
               ))}
             </tbody>
             </table>
+            </div>
           </>
         )}
       </div>
@@ -105,9 +111,21 @@ export default function AgentCommissionClient() {
 
 function Box({ n, l, color }: { n: number | string; l: string; color?: string }) {
   return (
-    <div className="min-w-[130px] flex-1 rounded-xl bg-gray-50 p-3.5 text-center">
-      <div className={`text-2xl font-bold ${color ?? "text-brand"}`}>{n}</div>
+    <div className="rounded-xl bg-gray-50 p-3 text-center sm:min-w-[130px] sm:flex-1 sm:p-3.5">
+      <div className={`text-xl font-bold tabular-nums sm:text-2xl ${color ?? "text-brand"}`}>{n}</div>
       <div className="text-xs text-gray-500">{l}</div>
     </div>
+  );
+}
+
+function CommPill({ status, t }: { status: string | null; t: (zh: string, en: string) => string }) {
+  return (
+    <span
+      className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+        status === "Paid" ? "bg-green-50 text-green-700" : status === "Waiting" ? "bg-gray-100 text-gray-600" : "bg-amber-50 text-amber-700"
+      }`}
+    >
+      {status === "Paid" ? t("已发", "Paid") : status === "Waiting" ? t("等入住/押金", "Waiting") : t("待发", "Pending")}
+    </span>
   );
 }

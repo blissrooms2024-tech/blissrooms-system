@@ -88,7 +88,7 @@ export default function AgentPayslipClient() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
+      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-brand">📑 {t("我的 Payslip", "My Payslip")}</h3>
           {data.months.length > 0 && (
@@ -110,12 +110,14 @@ export default function AgentPayslipClient() {
         ) : (
           <>
             <div className="mb-3 text-right">
-              <button onClick={print} className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800">
+              <button onClick={print} className="w-full rounded-lg bg-green-700 px-4 py-2.5 text-sm sm:w-auto sm:py-2 font-semibold text-white hover:bg-green-800">
                 🖨️ {t("打印 / 存 PDF", "Print / Save PDF")}
               </button>
             </div>
-            <div ref={printAreaRef}>
-              <PayslipDocument p={payslip} />
+            <div className="-mx-1 overflow-x-auto px-1">
+              <div ref={printAreaRef} className="min-w-[560px]">
+                <PayslipDocument p={payslip} />
+              </div>
             </div>
           </>
         )}
