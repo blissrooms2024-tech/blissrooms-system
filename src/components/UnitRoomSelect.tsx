@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { groupOf } from "@/lib/receiptMatch";
+import { compareBuilding, compareUnitNo } from "@/lib/buildingNames";
 
 export interface PickTenant {
   name: string;
@@ -158,12 +159,12 @@ export default function UnitRoomSelect({
     if (!hideEmpty || !roomFilter) return units;
     return units.filter((u) => (u.rooms ?? []).some(roomFilter));
   }, [units, hideEmpty, roomFilter]);
-  const groups = useMemo(() => [...new Set(usable.map(groupOf))].sort((a, b) => a.localeCompare(b)), [usable]);
+  const groups = useMemo(() => [...new Set(usable.map(groupOf))].sort(compareBuilding), [usable]);
   const inGroup = useMemo(
     () =>
       usable
         .filter((u) => groupOf(u) === value.group)
-        .sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true })),
+        .sort((a, b) => compareUnitNo(unitLabel(a), unitLabel(b))),
     [usable, value.group]
   );
   const unit = usable.find((u) => u.propertyCode === value.unit);

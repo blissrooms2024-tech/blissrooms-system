@@ -12,6 +12,7 @@ import { groupOf } from "@/lib/receiptMatch";
 import PropertyEditModal from "./PropertyEditModal";
 import UnitQuickFind from "./UnitQuickFind";
 import PlacementSheet from "./PlacementSheet";
+import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
 
 interface PropertyRow {
   propertyCode: string;
@@ -48,7 +49,8 @@ export default function UnitsClient({ role }: { role: string }) {
   // 设定楼盘 / 单位号码 for every unit at once (Boss / Admin).
   const canPlace = role === "ADMIN" || role === "BOSS";
   const [placing, setPlacing] = useState(false);
-  const unplaced = (tree ?? []).filter((u) => !u.unitNo || !u.building || u.building === u.name).length;
+  // Units the 楼盘 / 单位号码 sheet would fill in or tidy (an official condo name, a missing number…).
+  const unplaced = (tree ?? []).filter(needsPlacement).length;
   const canEdit = role === "ADMIN";
   const [depositCandidates, setDepositCandidates] = useState<
     { propertyCode: string; name: string; notes: string | null; parsedAmount: number }[] | null
@@ -130,8 +132,16 @@ export default function UnitsClient({ role }: { role: string }) {
   const unitNoOf = new Map((tree ?? []).map((u) => [u.propertyCode, u.unitNo]));
   // The list goes 楼盘 by 楼盘, like the dropdowns.
   const grouped = [...new Set(filteredProperties.map(groupOf))]
-    .sort((a, b) => a.localeCompare(b))
-    .map((g) => [g, filteredProperties.filter((p) => groupOf(p) === g)] as const);
+    .sort(compareBuilding)
+    .map(
+      (g) =>
+        [
+          g,
+          filteredProperties
+            .filter((p) => groupOf(p) === g)
+            .sort((a, b) => compareUnitNo(unitNoOf.get(a.propertyCode) ?? a.name, unitNoOf.get(b.propertyCode) ?? b.name)),
+        ] as const
+    );
 
   const total = (properties ?? []).reduce((n, p) => n + p.roomCount, 0);
   const let_ = (properties ?? []).reduce((n, p) => n + p.occupiedCount, 0);
@@ -181,15 +191,14 @@ export default function UnitsClient({ role }: { role: string }) {
         >
           {unplaced
             ? t(
-                `${unplaced} 个单位还没填楼盘或单位号码，下拉选单会先显示单位名字。点这里一次填好 →`,
-                `${unplaced} unit(s) still need a building or unit number; the dropdowns show their names for now. Fill them all in here →`
+                `${unplaced} 个单位的楼盘或单位号码还没设好。点这里，系统会先帮你自动填好 →`,
+                `${unplaced} unit(s) still need a building or unit number. Tap here — they're filled in for you to check →`
               )
             : t("改楼盘 / 单位号码", "Edit buildings & unit numbers")}
         </button>
       )}
       {placing && tree && (
         <PlacementSheet
-          units={tree}
           onClose={() => setPlacing(false)}
           onSaved={() => {
             setPlacing(false);
