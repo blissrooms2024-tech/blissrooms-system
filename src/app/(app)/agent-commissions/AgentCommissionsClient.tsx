@@ -337,7 +337,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                       <td className="px-2.5 py-1.5">{c.agentName}</td>
                       <td className="px-2.5 py-1.5">
                         <div className="font-semibold tabular-nums">{fmt(c.commAmount)}</div>
-                        <div className="text-xs text-gray-500">{howWorkedOut(c)}</div>
+                        {c.commStatus !== "Paid" && <div className="text-xs text-gray-500">{howWorkedOut(c)}</div>}
                       </td>
                       <td className="px-2.5 py-1.5">
                         {statusPill(c)}
