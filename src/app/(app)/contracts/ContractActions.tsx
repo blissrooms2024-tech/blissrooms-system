@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -31,7 +32,6 @@ import MoveFormModal from "./MoveFormModal";
 import PaymentModal from "./PaymentModal";
 import ContractPdfModal from "./ContractPdfModal";
 import RenewContractModal from "./RenewContractModal";
-import { COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 
 export interface ActionableContract {
   contractCode: string;
@@ -64,7 +64,8 @@ const ITEM_ICONS: Record<string, NavIcon> = {
 
 // Shared by the list row (compact: a couple of quick buttons + "更多" dropdown for the rest),
 // the phone contract card (card: the same split, with the rest in a bottom sheet) and the
-// contract detail page (full: everything laid out as one grid, no dropdown needed).
+// contract detail page (full: one drop-down list of every action plus a 确定 button, so nothing
+// — least of all 删除 or 终止 — runs from a single stray tap).
 export default function ContractActions({
   contract: c,
   role,
@@ -81,6 +82,9 @@ export default function ContractActions({
 }) {
   const toast = useToast();
   const t = useT();
+  const router = useRouter();
+  /** full only: the action picked in the drop-down, run when 确定 is pressed. */
+  const [choice, setChoice] = useState("");
   const [editing, setEditing] = useState(false);
   const [signing, setSigning] = useState(false);
   const [icUploading, setIcUploading] = useState(false);
@@ -94,8 +98,6 @@ export default function ContractActions({
   const [forceDeletePassword, setForceDeletePassword] = useState("");
   const [forceDeleteSaving, setForceDeleteSaving] = useState(false);
   const [renewing, setRenewing] = useState(false);
-  const [settingCompanyAgent, setSettingCompanyAgent] = useState(false);
-  const [savingCompanyAgent, setSavingCompanyAgent] = useState(false);
   const [terminating, setTerminating] = useState(false);
   const [terminateReason, setTerminateReason] = useState("");
   const [uploadingPdf, setUploadingPdf] = useState(false);
@@ -236,28 +238,7 @@ export default function ContractActions({
     }
   }
 
-  async function confirmSetCompanyAgent() {
-    setSavingCompanyAgent(true);
-    try {
-      const res = await fetch(`/api/contracts/${c.contractCode}/set-company-agent`, { method: "POST" });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message);
-        setSettingCompanyAgent(false);
-        onChanged();
-      } else {
-        toast.danger(data.message || t("出错，请稍后再试", "Something went wrong — please try again later"));
-      }
-    } catch {
-      toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
-    } finally {
-      setSavingCompanyAgent(false);
-    }
-  }
-
   const notClosed = c.status !== "TERMINATED" && c.status !== "MOVED_OUT" && c.status !== "RENEWED";
-  const canSetCompanyAgent =
-    c.agentName !== COMPANY.NAME && (!c.agentSignature || c.agentSignature === COMPANY_AUTO_SIGNATURE);
 
   type Item = { key: string; label: string; color: string; onClick?: () => void; href?: string; primary?: boolean };
   const items: Item[] = [];
@@ -293,14 +274,6 @@ export default function ContractActions({
   if (role === "ADMIN") {
     items.push({ key: "ic", label: `🪪 ${t("查看IC", "View IC")}`, color: "bg-violet-600", onClick: () => setIcUploading(true) });
     items.push({ key: "pdf", label: `📎 ${t("旧合同 PDF", "Legacy Contract PDF")}`, color: "bg-teal-600", onClick: () => setUploadingPdf(true) });
-  }
-  if (role === "ADMIN" && canSetCompanyAgent) {
-    items.push({
-      key: "companyAgent",
-      label: `🏢 ${t("Agent 换成公司", "Switch Agent to Company")}`,
-      color: "bg-indigo-700",
-      onClick: () => setSettingCompanyAgent(true),
-    });
   }
   if (role === "ADMIN" && c.status === "ACTIVE" && !c.renewedFromContractId) {
     items.push({ key: "movein", label: "📋 Move-in", color: "bg-cyan-600", onClick: () => setMoveForm(true) });
@@ -359,16 +332,6 @@ export default function ContractActions({
       {renewing && (
         <RenewContractModal contractCode={c.contractCode} onClose={() => setRenewing(false)} onRenewed={onChanged} />
       )}
-      <ConfirmDialog
-        open={settingCompanyAgent}
-        message={t(
-          `确定把 ${c.contractCode} 的 Agent 换成公司 (${COMPANY.NAME}) 吗？这张合同原本的 Agent (${c.agentName}) 将不再是这张合同的 Agent，也不会有佣金。如果这一步还没签名，会自动完成签名。`,
-          `Switch ${c.contractCode}'s Agent to the company (${COMPANY.NAME})? The current Agent (${c.agentName}) will no longer be this contract's Agent and won't earn a commission on it. If the Agent-sign step hasn't happened yet, it'll be auto-completed.`
-        )}
-        confirmLabel={savingCompanyAgent ? t("处理中...", "Processing...") : t("确定换成公司", "Confirm — Switch to Company")}
-        onConfirm={confirmSetCompanyAgent}
-        onCancel={() => setSettingCompanyAgent(false)}
-      />
       <ConfirmDialog
         open={deleting}
         danger
@@ -530,21 +493,44 @@ export default function ContractActions({
   }
 
   if (variant === "full") {
+    const all: Item[] = [{ key: "agreement", label: `📄 ${t("看合同", "View agreement")}`, color: "", href: `/agreement/${c.contractCode}` }, ...items];
+    const DOCUMENTS = ["ic", "pdf", "warning"];
+    const CAREFUL = ["terminate", "delete"];
+    const groups = [
+      { label: t("常用", "Everyday"), list: all.filter((i) => !DOCUMENTS.includes(i.key) && !CAREFUL.includes(i.key)) },
+      { label: t("文件", "Documents"), list: all.filter((i) => DOCUMENTS.includes(i.key)) },
+      { label: t("⚠️ 要小心", "⚠️ Careful"), list: all.filter((i) => CAREFUL.includes(i.key)) },
+    ].filter((g) => g.list.length > 0);
+    const run = () => {
+      const picked = all.find((i) => i.key === choice);
+      // Back to "选择…" straight away, so closing a dialog never leaves an action armed.
+      setChoice("");
+      if (picked?.href) router.push(picked.href);
+      else picked?.onClick?.();
+    };
     return (
       <>
-        <div className="flex flex-wrap gap-2">
-          {agreementLink}
-          {items.map((i) =>
-            i.href ? (
-              <ActionLink key={i.key} color={i.color} href={i.href}>
-                {i.label}
-              </ActionLink>
-            ) : (
-              <ActionBtn key={i.key} color={i.color} onClick={i.onClick!}>
-                {i.label}
-              </ActionBtn>
-            )
-          )}
+        <div className="flex gap-2">
+          <select
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+            aria-label={t("选择操作", "Choose an action")}
+            className="input min-w-0 flex-1"
+          >
+            <option value="">{t("选择要做什么…", "Choose an action…")}</option>
+            {groups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.list.map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button type="button" onClick={run} disabled={!choice} className="btn-primary shrink-0 px-5">
+            {t("确定", "Go")}
+          </button>
         </div>
         {modals}
       </>
