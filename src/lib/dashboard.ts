@@ -13,8 +13,12 @@ const DAY_MS = 24 * 3600 * 1000;
 const OPEN_MAINTENANCE = ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "PENDING_REVIEW"] as const;
 export const MOVE_IN_AHEAD_DAYS = 30;
 const MOVE_IN_LATE_DAYS = 7;
+/** 今日待办 opens a row in place, so the first few of each queue come down with the page. */
+const TODO_PEEK = RULES.TODO_PEEK;
 
 const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - myDay(from).getTime()) / DAY_MS);
+/** Date-only columns hold UTC midnight of the Malaysian day. */
+const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export async function getDashboardData(viewer: { id: string; role: string }) {
   const today = myDay();
@@ -45,6 +49,11 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     meterUnits,
     myMeetingIssues,
     todoNums,
+    reviewSlips,
+    overdueRows,
+    claimsToReview,
+    claimsToPay,
+    pendingUserRows,
   ] = await Promise.all([
     getReports(curP, Number(year)),
     prisma.room.groupBy({ by: ["status", "isCarpark"], _count: true }),
@@ -148,10 +157,55 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     // 会议记录: open issues this person handles or follows up.
     prisma.meetingIssue.findMany({
       where: { status: "OPEN", OR: [{ ownerId: viewer.id }, { followUpId: viewer.id }] },
-      select: { dueDate: true },
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      select: { issueCode: true, title: true, dueDate: true, ownerId: true, meeting: { select: { meetingCode: true, title: true } } },
     }),
     // 待办: mine, and (Boss / Admin) how many of the team's are late.
-    todoCounts(viewer),
+    todoCounts(viewer, TODO_PEEK),
+    // --- The first few of each queue, for 今日待办 ---
+    // Slips waiting longest first (paidDate is when the tenant uploaded it).
+    prisma.payment.findMany({
+      where: { status: "PENDING_REVIEW" },
+      orderBy: { paidDate: { sort: "asc", nulls: "last" } },
+      take: TODO_PEEK,
+      select: { paymentCode: true, roomCode: true, tenantName: true, type: true, customLabel: true, periodMonth: true, amountPaid: true, amountDue: true, paidDate: true },
+    }),
+    // Same set as the overdue count above, oldest due date first.
+    prisma.payment.findMany({
+      where: { status: { in: ["PENDING", "REJECTED"] }, dueDate: { lt: today } },
+      orderBy: { dueDate: "asc" },
+      take: TODO_PEEK,
+      select: {
+        paymentCode: true,
+        roomCode: true,
+        tenantName: true,
+        type: true,
+        customLabel: true,
+        periodMonth: true,
+        amountDue: true,
+        dueDate: true,
+        status: true,
+        contract: { select: { contractCode: true } },
+      },
+    }),
+    prisma.expenseClaim.findMany({
+      where: { status: "PENDING", submittedById: { not: viewer.id } },
+      orderBy: { createdAt: "asc" },
+      take: TODO_PEEK,
+      select: { claimCode: true, submittedByName: true, category: true, customLabel: true, amount: true, merchant: true, expenseDate: true },
+    }),
+    prisma.expenseClaim.findMany({
+      where: { status: "APPROVED", submittedById: { not: viewer.id } },
+      orderBy: { reviewedAt: { sort: "asc", nulls: "last" } },
+      take: TODO_PEEK,
+      select: { claimCode: true, submittedByName: true, category: true, customLabel: true, amount: true, merchant: true, expenseDate: true },
+    }),
+    prisma.user.findMany({
+      where: { status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: TODO_PEEK,
+      select: { userCode: true, name: true, role: true, phone: true, createdAt: true },
+    }),
   ]);
 
   // --- Rooms -------------------------------------------------------------------------------
@@ -222,6 +276,16 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     (a, b) => Math.max(...b.items.map((i) => i.daysOpen)) - Math.max(...a.items.map((i) => i.daysOpen))
   );
 
+  const claimRow = (c: (typeof claimsToReview)[number]) => ({
+    code: c.claimCode,
+    by: c.submittedByName,
+    category: c.category as string,
+    customLabel: c.customLabel,
+    merchant: c.merchant,
+    amount: Number(c.amount),
+    expenseDate: c.expenseDate.toISOString().slice(0, 10),
+  });
+
   const claimSum = (s: string) => {
     const g = claimGroups.find((x) => x.status === s);
     return { count: g?._count._all ?? 0, amount: Number(g?._sum.amount ?? 0) };
@@ -285,10 +349,54 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       meetingIssues: {
         count: myMeetingIssues.length,
         overdue: myMeetingIssues.filter((i) => i.dueDate && i.dueDate < today).length,
+        items: myMeetingIssues.slice(0, TODO_PEEK).map((i) => ({
+          code: i.issueCode,
+          title: i.title,
+          dueDate: dayStr(i.dueDate),
+          mine: i.ownerId === viewer.id,
+          meetingCode: i.meeting.meetingCode,
+          meetingTitle: i.meeting.title,
+        })),
       },
       todos: todoNums,
+      // The first few of each queue, for 今日待办.
+      reviewSlips: reviewSlips.map((p) => ({
+        code: p.paymentCode,
+        roomCode: p.roomCode,
+        tenantName: p.tenantName,
+        type: p.type as string,
+        customLabel: p.customLabel,
+        periodMonth: p.periodMonth,
+        amount: Number(p.amountPaid) || Number(p.amountDue),
+        uploadedAt: p.paidDate && !isNaN(p.paidDate.getTime()) ? p.paidDate.toISOString() : null,
+      })),
+      overdueList: overdueRows.map((p) => ({
+        code: p.paymentCode,
+        contractCode: p.contract.contractCode,
+        roomCode: p.roomCode,
+        tenantName: p.tenantName,
+        type: p.type as string,
+        customLabel: p.customLabel,
+        periodMonth: p.periodMonth,
+        amount: Number(p.amountDue),
+        rejected: p.status === "REJECTED",
+        daysLate: daysBetween(p.dueDate!, today),
+      })),
+      pendingUserList: pendingUserRows.map((u) => ({
+        userCode: u.userCode,
+        name: u.name,
+        role: u.role as string,
+        phone: u.phone,
+        // The Malaysian day they signed up on.
+        createdAt: myDay(u.createdAt).toISOString().slice(0, 10),
+      })),
     },
-    claims: { pending: claimSum("PENDING"), toPay: claimSum("APPROVED") },
+    claims: {
+      pending: claimSum("PENDING"),
+      toPay: claimSum("APPROVED"),
+      pendingList: claimsToReview.map(claimRow),
+      toPayList: claimsToPay.map(claimRow),
+    },
     activity: activity.map((a) => ({
       id: a.id,
       at: a.createdAt.toISOString(),

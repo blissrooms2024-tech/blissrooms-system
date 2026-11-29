@@ -122,14 +122,38 @@ export async function myMeetingItems(s: SessionPayload) {
 export type MeetingItem = Awaited<ReturnType<typeof myMeetingItems>>[number];
 
 /** For the home page: my open to-dos (and how many are late), and — for Boss / Admin — how many
- * of the team's to-dos are late. */
-export async function todoCounts(viewer: { id: string; role: string }) {
+ * of the team's to-dos are late. The first `peek` of each are listed too, soonest due first, so
+ * 今日待办 can open a row without asking the server again. */
+export async function todoCounts(viewer: { id: string; role: string }, peek = 10) {
   const today = dayToDate(todayMY());
-  const [mine, teamLate] = await Promise.all([
-    prisma.todo.findMany({ where: { ownerId: viewer.id, status: "OPEN" }, select: { dueDate: true } }),
-    viewer.role === "BOSS" || viewer.role === "ADMIN"
-      ? prisma.todo.count({ where: { status: "OPEN", dueDate: { lt: today }, ownerId: { not: viewer.id } } })
-      : Promise.resolve(0),
+  const manager = viewer.role === "BOSS" || viewer.role === "ADMIN";
+  const teamLateWhere = { status: "OPEN", dueDate: { lt: today }, ownerId: { not: viewer.id } };
+  const [mine, teamLate, teamLateRows] = await Promise.all([
+    prisma.todo.findMany({
+      where: { ownerId: viewer.id, status: "OPEN" },
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      select: { todoCode: true, title: true, dueDate: true, ownerId: true, createdById: true, createdByName: true },
+    }),
+    manager ? prisma.todo.count({ where: teamLateWhere }) : Promise.resolve(0),
+    manager
+      ? prisma.todo.findMany({
+          where: teamLateWhere,
+          orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+          take: peek,
+          select: { todoCode: true, title: true, dueDate: true, owner: { select: { name: true } } },
+        })
+      : Promise.resolve([]),
   ]);
-  return { count: mine.length, overdue: mine.filter((t) => t.dueDate && t.dueDate < today).length, teamOverdue: teamLate };
+  return {
+    count: mine.length,
+    overdue: mine.filter((t) => t.dueDate && t.dueDate < today).length,
+    teamOverdue: teamLate,
+    mine: mine.slice(0, peek).map((t) => ({
+      code: t.todoCode,
+      title: t.title,
+      dueDate: dayOf(t.dueDate),
+      givenBy: t.createdById === t.ownerId ? null : t.createdByName,
+    })),
+    teamLate: teamLateRows.map((t) => ({ code: t.todoCode, title: t.title, dueDate: dayOf(t.dueDate), owner: t.owner.name })),
+  };
 }

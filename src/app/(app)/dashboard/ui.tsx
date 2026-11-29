@@ -7,6 +7,16 @@ import { IconChevronRight } from "@/components/icons";
 /** "RM12,340" — whole ringgit, for tiles and headlines (lists keep fmtMoney's cents). */
 export const rm = (v: number) => `RM${Math.round(v).toLocaleString("en-US")}`;
 
+/** Times are shown in Malaysia time on both the server and the phone, so the first render and
+ * the hydrated one agree whatever timezone the server runs in. */
+export const myClock = (iso: string) => {
+  const s = new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString();
+  return { day: s.slice(0, 10), hm: s.slice(11, 16) };
+};
+
+/** Whole days from one "YYYY-MM-DD" to another (negative when `to` is earlier). */
+export const dayGap = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
 export function Section({
   id,
   title,

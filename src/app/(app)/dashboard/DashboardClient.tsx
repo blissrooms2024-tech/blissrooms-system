@@ -6,27 +6,10 @@ import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
-import {
-  IconAlert,
-  IconBed,
-  IconBolt,
-  IconListCheck,
-  IconNotes,
-  IconCar,
-  IconCash,
-  IconCheck,
-  IconChevronRight,
-  IconContract,
-  IconDoorIn,
-  IconHourglass,
-  IconReceipt,
-  IconReceiptCheck,
-  IconUsers,
-  IconWallet,
-} from "@/components/icons";
+import { IconBed, IconCar, IconChevronRight, IconDoorIn, IconHourglass, IconReceipt, IconUsers } from "@/components/icons";
 import { navMeta, TONE_CLASS, type NavIcon, type Tone } from "@/components/navMeta";
 import { fmtDate, fmtMoney } from "@/lib/format";
-import { COMPANY, contractStatusLabel, contractStatusTone, maintenanceStatusLabel, ROLE_LABELS } from "@/lib/config";
+import { COMPANY, maintenanceStatusLabel, ROLE_LABELS } from "@/lib/config";
 import { label, UTILITY_TYPE_LABELS } from "@/lib/unitInfo";
 import type { DashboardData } from "@/lib/dashboard";
 import { SIGN_STEP_LABELS, SIGN_STEP_TONE, type SignStep } from "@/lib/signStep";
@@ -37,18 +20,12 @@ import HomeHero from "./HomeHero";
 import QuickActions from "./QuickActions";
 import CollectionCard from "./CollectionCard";
 import FabMenu from "./FabMenu";
-import { ListRow, MoreLink, Pill, rm, Section } from "./ui";
+import TodayTodo, { OPEN_TODO_EVENT, todoCountsOf } from "./TodayTodo";
+import { ListRow, MoreLink, myClock, Pill, rm, Section } from "./ui";
 
 type Bill = DashboardData["todo"]["bills"][number];
 
 const openQuote = () => window.dispatchEvent(new Event("open-quick-quote"));
-
-/** Activity times are shown in Malaysia time on both the server and the phone, so the
- * first render and the hydrated one agree whatever timezone the server runs in. */
-const myClock = (iso: string) => {
-  const s = new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString();
-  return { day: s.slice(0, 10), hm: s.slice(11, 16) };
-};
 
 function Tile({
   href,
@@ -57,6 +34,7 @@ function Tile({
   value,
   label: text,
   sub,
+  onClick,
   children,
 }: {
   href: string;
@@ -65,6 +43,7 @@ function Tile({
   value: ReactNode;
   label: string;
   sub?: ReactNode;
+  onClick?: () => void;
   children?: ReactNode;
 }) {
   const body = (
@@ -84,7 +63,7 @@ function Tile({
   const cls = "block min-w-0 rounded-[18px] bg-white p-3.5 shadow-[0_1px_2px_rgba(30,27,46,0.04),0_12px_28px_-18px_rgba(76,29,149,0.22)] hover:bg-gray-50";
   // In-page anchors use a plain link so the browser jumps (instantly) to the list below.
   return href.startsWith("#") ? (
-    <a href={href} className={cls}>
+    <a href={href} onClick={onClick} className={cls}>
       {body}
     </a>
   ) : (
@@ -157,52 +136,7 @@ export default function DashboardClient({
 
   const billLabel = (b: Bill) => (b.kind === "OWNER_RENT" ? t("屋主租金", "Owner rent") : label(UTILITY_TYPE_LABELS, b.utilityType ?? "OTHER", locale));
 
-  const approvals: { n: number; l: string; href: string; icon: NavIcon; tone: Tone }[] = [
-    { n: todo.pendingReview, l: t("交易单待审核", "Payment slips to review"), href: "/payments/review", icon: IconWallet, tone: "teal" as Tone },
-    { n: todo.pendingApprove, l: t("合同待批准", "Contracts to approve"), href: "/contracts", icon: IconContract, tone: "violet" as Tone },
-    ...(isAdmin ? [{ n: todo.pendingUsers, l: t("新用户待激活", "New users to activate"), href: "/users", icon: IconUsers, tone: "slate" as Tone }] : []),
-    { n: claims.pending.count, l: t("报销待审批", "Claims to review"), href: "/claims", icon: IconReceiptCheck, tone: "teal" as Tone },
-    { n: claims.toPay.count, l: t("报销待付款", "Claims to pay out"), href: "/claims", icon: IconCash, tone: "teal" as Tone },
-    { n: todo.overdueBills.count, l: t(`租客逾期账单 · ${fmtMoney(todo.overdueBills.amount)}`, `Overdue tenant bills · ${fmtMoney(todo.overdueBills.amount)}`), href: "/payments/outstanding?show=overdue", icon: IconAlert, tone: "rose" as Tone },
-    {
-      n: todo.meterBilling.units.length,
-      l: t(
-        `${Number(todo.meterBilling.period.slice(5))}月还没抄表开单 · ${todo.meterBilling.units.map((u) => u.propertyCode).join("、")}`,
-        `${todo.meterBilling.period} meters not billed · ${todo.meterBilling.units.map((u) => u.propertyCode).join(", ")}`
-      ),
-      href: `/utilities?period=${todo.meterBilling.period}`,
-      icon: IconBolt,
-      tone: "amber" as Tone,
-    },
-    {
-      n: todo.meetingIssues.count,
-      l: todo.meetingIssues.overdue
-        ? t(`会议事项要跟进 · ${todo.meetingIssues.overdue} 项逾期`, `Meeting items to follow up · ${todo.meetingIssues.overdue} overdue`)
-        : t("会议事项要跟进", "Meeting items to follow up"),
-      href: "/meetings?tab=mine",
-      icon: IconNotes,
-      tone: (todo.meetingIssues.overdue ? "rose" : "slate") as Tone,
-    },
-    {
-      n: todo.todos.count,
-      l: todo.todos.overdue
-        ? t(`我的待办 · ${todo.todos.overdue} 项过期`, `My to-dos · ${todo.todos.overdue} late`)
-        : t("我的待办", "My to-dos"),
-      href: "/todos",
-      icon: IconListCheck,
-      tone: (todo.todos.overdue ? "rose" : "slate") as Tone,
-    },
-    {
-      n: todo.todos.teamOverdue,
-      l: t("同事的待办过了期限", "Team to-dos past their date"),
-      href: "/todos?tab=team",
-      icon: IconListCheck,
-      tone: "rose" as Tone,
-    },
-  ].filter((a) => a.n > 0);
-
-  const todoCount = approvals.reduce((s, a) => s + a.n, 0) + todo.moveIns.length + todo.bills.length;
-  const nothingToDo = todoCount === 0;
+  const todoCount = Object.values(todoCountsOf(data, isAdmin)).reduce((sum, n) => sum + n, 0);
 
   function scrollToTodo() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -265,6 +199,8 @@ export default function DashboardClient({
       </nav>
 
       <div className="mt-5 space-y-5">
+        <TodayTodo data={data} isAdmin={isAdmin} billLabel={billLabel} onPay={openPay} />
+
         <QuickActions role={role} userKey={userCode} badges={quickBadges} onQuote={openQuote} />
 
         {/* ---------------- Overview ---------------- */}
@@ -272,7 +208,8 @@ export default function DashboardClient({
           <h2 className="mb-2 px-1 text-[15px] font-semibold text-gray-900">{t("概览", "At a glance")}</h2>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Tile
-              href={todo.moveIns.length ? "#move-ins" : "#todo"}
+              href={todo.moveIns.length ? "#todo-moveIns" : "#todo"}
+              onClick={todo.moveIns.length ? () => window.dispatchEvent(new CustomEvent(OPEN_TODO_EVENT, { detail: "moveIns" })) : undefined}
               icon={IconDoorIn}
               tone="teal"
               value={moveIns30}
@@ -331,98 +268,6 @@ export default function DashboardClient({
 
         {/* Sections flow into two balanced columns on a wide screen; on a phone they stack in this order. */}
         <div className="lg:columns-2 lg:gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
-          {/* ---------------- To-do ---------------- */}
-          <Section id="todo" title={t(`待办${todoCount ? ` · ${todoCount}` : ""}`, `To-do${todoCount ? ` · ${todoCount}` : ""}`)}>
-            {nothingToDo && (
-              <p className="flex items-center justify-center gap-2 py-5 text-sm text-gray-400">
-                <IconCheck size={18} className="text-teal-600" />
-                {t("目前没有待办事项", "Nothing to do right now")}
-              </p>
-            )}
-
-            {approvals.length > 0 && (
-              <ul className="divide-y divide-gray-100">
-                {approvals.map((a) => (
-                  <li key={a.l}>
-                    <ListRow
-                      href={a.href}
-                      right={
-                        <span className="flex items-center gap-1">
-                          <span className="rounded-full bg-rose-500 px-2 py-0.5 text-xs font-bold text-white">{a.n}</span>
-                          <IconChevronRight size={16} className="text-gray-300" />
-                        </span>
-                      }
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${TONE_CLASS[a.tone]}`}>
-                          <a.icon size={17} />
-                        </span>
-                        <span className="text-gray-800">{a.l}</span>
-                      </span>
-                    </ListRow>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {todo.moveIns.length > 0 && (
-              <div id="move-ins" className="mt-4 scroll-mt-24 first:mt-0">
-                <h3 className="mb-1 text-xs font-semibold text-gray-500">{t(`30 天内入住 · ${todo.moveIns.length}`, `Moving in within 30 days · ${todo.moveIns.length}`)}</h3>
-                <ul className="divide-y divide-gray-100">
-                  {todo.moveIns.map((m) => (
-                    <li key={m.contractCode}>
-                      <ListRow
-                        href={`/contracts/${m.contractCode}`}
-                        right={
-                          <>
-                            <Pill tone={contractStatusTone(m.status)}>{contractStatusLabel(m.status, locale)}</Pill>
-                            {/* Already moved in with no check = red; within 3 days = amber. */}
-                            <span
-                              className={`mt-0.5 block text-[11px] ${
-                                m.daysUntil < 0 ? "font-medium text-rose-600" : m.daysUntil <= 3 ? "font-medium text-amber-700" : "text-gray-400"
-                              }`}
-                            >
-                              {t("未做入住检查", "No move-in check")}
-                            </span>
-                          </>
-                        }
-                      >
-                        <b className="font-semibold">{m.roomCode}</b> <span className="text-gray-600">{m.tenantName}</span>
-                        <span className="block text-xs text-gray-400">
-                          {fmtDate(m.date)} · <span className={m.daysUntil < 0 ? "font-medium text-rose-600" : ""}>{relDay(m.daysUntil)}</span>
-                          {m.contactNumber ? ` · ${m.contactNumber}` : ""}
-                        </span>
-                      </ListRow>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {todo.bills.length > 0 && (
-              <div className="mt-4 first:mt-0">
-                <h3 className="mb-1 text-xs font-semibold text-gray-500">{t(`7 天内要付 · ${todo.bills.length}`, `Bills due within 7 days · ${todo.bills.length}`)}</h3>
-                <ul className="divide-y divide-gray-100">
-                  {todo.bills.map((b) => (
-                    <li key={`${b.kind}-${b.id}-${b.period}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                      <Link href={`/units/${b.propertyCode}`} className="min-w-0">
-                        <b className="font-semibold">{b.propertyCode}</b> {billLabel(b)}
-                        <span className="block truncate text-xs text-gray-400">{[b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null].filter(Boolean).join(" · ")}</span>
-                        <span className={`block text-xs ${b.overdue ? "font-medium text-rose-600" : "text-amber-700"}`}>
-                          {fmtDate(b.dueDate)} {b.overdue ? t(`逾期 ${-b.daysLeft} 天`, `${-b.daysLeft} days overdue`) : `· ${relDay(b.daysLeft)}`}
-                        </span>
-                      </Link>
-                      <button type="button" onClick={() => openPay(b)} className="flex shrink-0 items-center gap-1 rounded-xl bg-brand-light px-3 py-2 text-xs font-semibold text-brand hover:bg-violet-100">
-                        <IconCheck size={15} />
-                        {t("已付", "Paid")}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </Section>
-
           <CollectionCard initial={collection} maxMonth={nextMonth} minMonth={`${reports.firstYear}-01`} />
 
           {/* ---------------- Contracts waiting to go live ---------------- */}
