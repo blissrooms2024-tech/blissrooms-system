@@ -12,7 +12,8 @@ import { useLanguage } from "./LanguageProvider";
 import LeaseExpiryReminder from "./LeaseExpiryReminder";
 import MobileTabBar from "./MobileTabBar";
 import GroupTabs from "./GroupTabs";
-import { IconHome } from "./icons";
+import { IconEye, IconHome } from "./icons";
+import ViewAsSheet, { OPEN_VIEW_AS } from "./ViewAsSheet";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
 
@@ -22,6 +23,8 @@ export interface CurrentUser {
   email: string;
   role: string;
   verified: boolean;
+  /** Set while Boss / Admin is viewing as this user (切换视角) — who is really looking. */
+  viewAsBy?: { name: string; role: string } | null;
 }
 
 export default function AppShell({
@@ -42,11 +45,26 @@ export default function AppShell({
   const [mtceHasUnseenCompleted, setMtceHasUnseenCompleted] = useState(false);
   const [warningCount, setWarningCount] = useState(0);
   const [sidebarAlerts, setSidebarAlerts] = useState<Record<string, number>>({});
+  const [viewAsOpen, setViewAsOpen] = useState(false);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
+  }
+
+  // 切换视角 can be opened from anywhere (header, 更多, the bar itself).
+  useEffect(() => {
+    const open = () => setViewAsOpen(true);
+    window.addEventListener(OPEN_VIEW_AS, open);
+    return () => window.removeEventListener(OPEN_VIEW_AS, open);
+  }, []);
+
+  async function exitViewAs() {
+    const res = await fetch("/api/auth/view-as", { method: "DELETE" }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    // A full load, so menus, home and data all switch back together.
+    window.location.assign(data?.home ?? "/");
   }
 
   const mtceHref = user.role === "TENANT" ? "/my-maintenance" : user.role === "ADMIN" || user.role === "BOSS" ? "/maintenance" : null;
@@ -170,7 +188,7 @@ export default function AppShell({
   return (
     <div className="min-h-screen">
       <div
-        className={`sticky top-0 z-20 flex items-center justify-between gap-2 bg-brand px-3 text-white sm:px-5 ${appNav ? "pb-2 md:pb-3" : "pb-3"}`}
+        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-brand px-3 text-white sm:px-5 ${appNav ? "pb-2 md:pb-3" : "pb-3"}`}
         style={{ paddingTop: appNav ? "max(0.5rem, env(safe-area-inset-top))" : "max(0.75rem, env(safe-area-inset-top))" }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -204,12 +222,23 @@ export default function AppShell({
             {ROLE_LABELS[user.role] ?? user.role}
           </span>
           <LanguageToggle />
-          <button
-            onClick={() => setShowChangePw(true)}
-            className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${appNav ? "hidden md:block" : ""}`}
-          >
-            {t("改密码", "Password")}
-          </button>
+          {appNav && !user.viewAsBy && (
+            <button
+              onClick={() => setViewAsOpen(true)}
+              className="hidden items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold hover:bg-white/25 md:flex"
+            >
+              <IconEye size={15} />
+              {t("切换视角", "View as")}
+            </button>
+          )}
+          {!user.viewAsBy && (
+            <button
+              onClick={() => setShowChangePw(true)}
+              className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${appNav ? "hidden md:block" : ""}`}
+            >
+              {t("改密码", "Password")}
+            </button>
+          )}
           <button
             onClick={logout}
             className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${appNav ? "hidden md:block" : ""}`}
@@ -217,6 +246,24 @@ export default function AppShell({
             {t("登出", "Logout")}
           </button>
         </div>
+        {user.viewAsBy && (
+          // 切换视角 bar: stays in the sticky header, so it's never out of sight.
+          <div role="status" className="flex w-full basis-full items-center gap-2 rounded-xl bg-amber-300 px-3 py-1.5 text-[12.5px] font-semibold text-amber-950">
+            <IconEye size={16} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              {t(
+                `切换视角：${user.name}（${ROLE_LABELS[user.role] ?? user.role}）· 只能看`,
+                `Viewing as ${user.name} (${ROLE_LABELS[user.role] ?? user.role}) · look only`
+              )}
+            </span>
+            <button type="button" onClick={() => setViewAsOpen(true)} className="shrink-0 rounded-lg bg-amber-950/10 px-2.5 py-1 hover:bg-amber-950/20">
+              {t("换人", "Switch")}
+            </button>
+            <button type="button" onClick={exitViewAs} className="shrink-0 rounded-lg bg-amber-950 px-2.5 py-1 text-amber-50 hover:bg-amber-900">
+              {t("退出", "Exit")}
+            </button>
+          </div>
+        )}
       </div>
 
       {!user.verified && (
@@ -266,6 +313,7 @@ export default function AppShell({
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
+      {(appNav || user.viewAsBy) && <ViewAsSheet open={viewAsOpen} onClose={() => setViewAsOpen(false)} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
       {(user.role === "TENANT" || isAlsoTenant) && <LeaseExpiryReminder />}
     </div>
