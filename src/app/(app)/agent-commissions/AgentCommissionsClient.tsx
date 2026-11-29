@@ -197,8 +197,8 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
       <h3 className="mb-2 text-base font-semibold text-brand">💰 {t("Agent 佣金", "Agent Commissions")}</h3>
       <p className="mb-3.5 text-xs leading-relaxed text-gray-500">
         {t(
-          "新合同自动算：一年合约 1 个月房租，半年合约半个月房租（公司开的、续约、旧合同没有）。租客做完入住检查、押金全部付清，才会变成「待发」。要改金额，在「编辑合同」里填。发放时会自动记一笔支出，发了金额就锁住。",
-          "New contracts are worked out for you: one month's rent for a year, half a month for half a year (none for company, renewal or imported contracts). It becomes payable once the tenant has done the move-in check and paid every deposit. To change an amount, type it in Edit Contract. Paying books a matching expense and locks the amount."
+          "新合同自动算：合约月数 ÷ 12 × 月租（一年合约 = 1 个月房租）。公司开的、续约、旧合同没有佣金。租客做完入住检查、押金全部付清，才会变成「待发」。特别情况按「改金额」。发放时会自动记一笔支出，发了金额就锁住。",
+          "New contracts are worked out for you: months ÷ 12 × monthly rent (a 1-year contract = one month's rent); none for company, renewal or imported contracts. It becomes payable once the tenant has done the move-in check and paid every deposit. For special cases, use Change. Paying books a matching expense and locks the amount."
         )}
       </p>
 
