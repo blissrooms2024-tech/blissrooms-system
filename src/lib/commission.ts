@@ -2,11 +2,12 @@ import { COMPANY } from "@/lib/config";
 
 /**
  * Agent 佣金规则（老板 2026-11-29 定）:
- * - 一年合约 = 1 个月房租；半年合约（6 个月或以下）= 半个月房租。
+ * - 佣金 = 合约月数 ÷ 12 × 月租：一年合约 = 1 个月房租，8 个月 = 8/12，3 个月 = 3/12。
+ * - 特别情况可以手动改金额（「Agent 佣金」页的「改金额」，或「编辑合同」）；填 0 = 这张没有佣金。
  * - 只有新租客的新合同才有：公司自己开的、续约的、旧合同导入的都没有。
  * - 租客做完入住检查（Move-in 表），押金（押金、水电押金、门卡押金）全部付清以后，
  *   才变成「待发」；在那之前是「等入住/押金」，不能发放。
- * - Admin 在「编辑合同」填了金额，就用填的；没填就照上面自动算。
+ * - 填了金额就用填的；没填就照上面自动算。
  *
  * Only contracts moving in on or after COMMISSION_AUTO_FROM get the automatic amount, so a
  * commission already paid outside the system never shows up again as owed. An older contract
@@ -15,8 +16,6 @@ import { COMPANY } from "@/lib/config";
  * Pure — imported by the edit-contract form as well as the server.
  */
 export const COMMISSION_AUTO_FROM = "2026-12-01";
-/** A contract this many months or shorter counts as 半年合约. */
-export const HALF_YEAR_MONTHS = 6;
 /** The move-in deposits that all have to be paid before a commission can go out. */
 export const COMMISSION_DEPOSIT_TYPES = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
 /** Contract states that end before move-in can ever happen — a commission still waiting on
@@ -62,22 +61,25 @@ export function tenureOf(c: Pick<CommissionTerms, "tenureMonths" | "commencement
   return null;
 }
 
-/** The automatic amount: one month's rent, or half of it for a 半年合约. */
+/** The automatic amount: months ÷ 12 × one month's rent (a contract of unknown length counts
+ * as a year). */
 export function autoCommission(c: Pick<CommissionTerms, "roomRental" | "tenureMonths" | "commencementDate" | "expiredDate">) {
-  const months = tenureOf(c);
-  const half = months !== null && months <= HALF_YEAR_MONTHS;
+  const months = tenureOf(c) ?? 12;
   const rent = Number(c.roomRental) || 0;
-  return { amount: Math.round(rent * (half ? 50 : 100)) / 100, half };
+  return { amount: Math.round((rent * months * 100) / 12) / 100, months };
 }
 
 export type CommissionState = "PAID" | "READY" | "WAITING";
 
 export interface CommissionView {
   amount: number;
-  /** Worked out by the rule (nothing typed into 编辑合同). */
+  /** Worked out by the rule (no amount typed in). */
   auto: boolean;
-  /** The automatic amount is half a month (半年合约). */
-  half: boolean;
+  /** The contract length the automatic amount was worked out from (null when typed in). */
+  months: number | null;
+  /** What the rule gives, for a new contract — shown when someone changes the amount by hand
+   * (null for an older contract, which has no automatic amount). */
+  autoAmount: number | null;
   state: CommissionState;
   /** What a WAITING one is still waiting for. */
   signed: boolean;
@@ -88,7 +90,8 @@ export interface CommissionView {
 /**
  * Where a contract's commission stands. `gated` = it's one of the new contracts the rule
  * covers, so it only becomes payable after move-in and every deposit; an older contract with an
- * amount typed in is payable straight away. Returns null when there's no commission at all.
+ * amount typed in is payable straight away. Returns null when there's no commission at all —
+ * including an amount set to 0 by hand (a paid one always stays, whatever its amount).
  */
 export function commissionView(
   c: CommissionTerms & { commAmount: unknown; commStatus: string | null },
@@ -97,10 +100,18 @@ export function commissionView(
 ): CommissionView | null {
   const typed = c.commAmount !== null && c.commAmount !== undefined;
   if (!typed && !gated) return null;
+  if (typed && Number(c.commAmount) === 0 && c.commStatus !== "Paid") return null;
   const rule = autoCommission(c);
   const amount = typed ? Number(c.commAmount) : rule.amount;
   const signed = !["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(c.status);
-  const base = { amount, auto: !typed, half: !typed && rule.half, signed, ...progress };
+  const base = {
+    amount,
+    auto: !typed,
+    months: typed ? null : rule.months,
+    autoAmount: gated ? rule.amount : null,
+    signed,
+    ...progress,
+  };
   if (c.commStatus === "Paid") return { ...base, state: "PAID" };
   const ready = !gated || (signed && progress.movedIn && progress.depositsOwed <= 0);
   return { ...base, state: ready ? "READY" : "WAITING" };

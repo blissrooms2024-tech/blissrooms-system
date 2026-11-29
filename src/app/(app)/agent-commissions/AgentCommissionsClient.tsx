@@ -17,9 +17,11 @@ interface CommissionRow {
   /** Paid = 已发, Pending = 待发 (can be paid now), Waiting = 等入住/押金 (not yet). */
   commStatus: "Paid" | "Pending" | "Waiting";
   commPaidAt: string | null;
-  /** Worked out by the rule (nothing typed into 编辑合同), and whether it's the half-year amount. */
+  /** Worked out by the rule (no amount typed in), from a contract this many months long. */
   auto: boolean;
-  half: boolean;
+  months: number | null;
+  /** What the rule gives (new contracts only) — offered when changing the amount by hand. */
+  autoAmount: number | null;
   /** What a Waiting one still needs. */
   signed: boolean;
   movedIn: boolean;
@@ -38,6 +40,10 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
   const [paying, setPaying] = useState<CommissionRow | null>(null);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [paySaving, setPaySaving] = useState(false);
+  /** 改金额: the commission being changed by hand, and the amount typed so far. */
+  const [editing, setEditing] = useState<CommissionRow | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -100,6 +106,39 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
     }
   }
 
+  function startEdit(c: CommissionRow) {
+    setEditing(c);
+    setEditValue(c.auto ? "" : String(c.commAmount));
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    const raw = editValue.trim();
+    const amount = raw === "" ? null : Number(raw);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+      toast.warning(t("请填正确的金额", "Please enter a valid amount"));
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const res = await fetch(`/api/contracts/${editing.contractCode}/commission`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message);
+        setEditing(null);
+        load();
+      } else toast.danger(data.message);
+    } catch {
+      toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
   function toggleSelected(code: string) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -138,11 +177,12 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
     return <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
   };
   const howWorkedOut = (c: CommissionRow) =>
-    !c.auto
-      ? t("手动填的金额", "Amount typed in")
-      : c.half
-        ? t("自动：半年合约，半个月房租", "Automatic: half-year, half a month's rent")
-        : t("自动：1 个月房租", "Automatic: one month's rent");
+    !c.auto || !c.months
+      ? t("手动改的金额", "Amount set by hand")
+      : c.months === 12
+        ? t("自动：一年合约，1 个月房租", "Automatic: 1-year contract, one month's rent")
+        : t(`自动：${c.months} 个月合约，${c.months}/12 个月房租`, `Automatic: ${c.months}-month contract, ${c.months}/12 of a month's rent`);
+  const editBtn = "shrink-0 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-brand ring-1 ring-gray-200 hover:bg-brand-light";
   const stillNeeds = (c: CommissionRow) =>
     [
       !c.signed && t("合同还没生效", "contract not active yet"),
@@ -265,14 +305,21 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                       )}
                     </div>
                   </div>
-                  {canPay && (
-                    <button
-                      type="button"
-                      onClick={() => setPaying(c)}
-                      className="mt-2.5 w-full rounded-xl bg-amber-500 py-2 text-sm font-semibold text-white hover:bg-amber-600"
-                    >
-                      💰 {t("发放", "Pay")}
-                    </button>
+                  {canAct && c.commStatus !== "Paid" && (
+                    <div className="mt-2.5 flex justify-end gap-2">
+                      {canPay && (
+                        <button
+                          type="button"
+                          onClick={() => setPaying(c)}
+                          className="flex-1 rounded-xl bg-amber-500 py-2 text-sm font-semibold text-white hover:bg-amber-600"
+                        >
+                          💰 {t("发放", "Pay")}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => startEdit(c)} className={editBtn}>
+                        {t("改金额", "Change")}
+                      </button>
+                    </div>
                   )}
                 </li>
               );
@@ -345,13 +392,21 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                       </td>
                       <td className="px-2.5 py-1.5 text-gray-600">{fmtDate(c.commPaidAt)}</td>
                       {canAct && (
-                        <td className="px-2.5 py-1.5">
+                        <td className="whitespace-nowrap px-2.5 py-1.5">
                           {canPay && (
                             <button
                               onClick={() => setPaying(c)}
-                              className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
+                              className="mr-1.5 rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
                             >
                               💰 {t("发放", "Pay")}
+                            </button>
+                          )}
+                          {c.commStatus !== "Paid" && (
+                            <button
+                              onClick={() => startEdit(c)}
+                              className="rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-200"
+                            >
+                              {t("改金额", "Change")}
                             </button>
                           )}
                         </td>
@@ -375,6 +430,42 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
         confirmLabel={paySaving ? t("处理中...", "Processing...") : t("确定发放", "Confirm Pay")}
         onConfirm={confirmPayOne}
         onCancel={() => setPaying(null)}
+      />
+
+      <ConfirmDialog
+        open={!!editing}
+        title={t("改佣金金额", "Change commission")}
+        message={
+          editing && (
+            <div className="space-y-2.5">
+              <p>
+                {editing.roomCode} {editing.tenantName} · {editing.agentName}
+              </p>
+              <div>
+                <label className="mb-1 block text-xs text-gray-500">{t("佣金金额 RM", "Commission RM")}</label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  value={editValue}
+                  onChange={(e) => setEditValue(e.target.value)}
+                  placeholder={editing.autoAmount !== null ? t(`自动 ${fmt(editing.autoAmount)}`, `Auto ${fmt(editing.autoAmount)}`) : ""}
+                  className="input w-full"
+                  autoFocus
+                />
+              </div>
+              <p className="text-xs text-gray-500">
+                {editing.autoAmount !== null
+                  ? t(`留空 = 用回自动算的 ${fmt(editing.autoAmount)}；填 0 = 这张不发佣金。`, `Blank = back to the automatic ${fmt(editing.autoAmount)}; 0 = no commission on this one.`)
+                  : t("留空或填 0 = 这张不发佣金。", "Blank or 0 = no commission on this one.")}
+              </p>
+            </div>
+          )
+        }
+        confirmLabel={editSaving ? t("保存中...", "Saving...") : t("保存", "Save")}
+        onConfirm={saveEdit}
+        onCancel={() => setEditing(null)}
       />
 
       <ConfirmDialog

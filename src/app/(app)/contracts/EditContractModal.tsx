@@ -332,8 +332,8 @@ export default function EditContractModal({
           {autoComm && !commAlreadyPaid && (
             <p className="-mt-1 text-xs text-gray-500">
               {t(
-                `留空就自动算：${autoComm.half ? "半年合约，半个月房租" : "1 个月房租"} = ${fmtMoney(autoComm.amount)}。租客做完入住检查、押金全部付清以后，才会在「Agent 佣金」变成待发。`,
-                `Left blank it's worked out for you: ${autoComm.half ? "half-year contract, half a month's rent" : "one month's rent"} = ${fmtMoney(autoComm.amount)}. It becomes payable on the Agent Commissions page once the tenant has done the move-in check and paid every deposit.`
+                `留空就自动算：${autoComm.months}/12 × 月租 = ${fmtMoney(autoComm.amount)}。填 0 = 这张没有佣金。租客做完入住检查、押金全部付清以后，才会在「Agent 佣金」变成待发。`,
+                `Left blank it's worked out for you: ${autoComm.months}/12 × monthly rent = ${fmtMoney(autoComm.amount)}. 0 = no commission on this one. It becomes payable on the Agent Commissions page once the tenant has done the move-in check and paid every deposit.`
               )}
             </p>
           )}

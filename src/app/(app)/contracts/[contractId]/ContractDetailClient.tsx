@@ -172,9 +172,12 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
                 <span className={c._commission.state === "PAID" ? "text-green-700" : c._commission.state === "READY" ? "text-amber-600" : "text-gray-500"}>
                   ({c._commission.state === "PAID" ? t("已发", "Paid") : c._commission.state === "READY" ? t("待发", "To pay") : t("等入住/押金", "Waiting")})
                 </span>
-                {c._commission.auto && (
+                {c._commission.auto && c._commission.months && (
                   <span className="block text-xs text-gray-500">
-                    {c._commission.half ? t("自动：半年合约，半个月房租", "Automatic: half-year, half a month's rent") : t("自动：1 个月房租", "Automatic: one month's rent")}
+                    {t(
+                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月房租`,
+                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent`
+                    )}
                   </span>
                 )}
               </>
