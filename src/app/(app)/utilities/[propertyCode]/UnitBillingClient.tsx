@@ -10,6 +10,7 @@ import { IconBolt, IconCamera, IconCheck, IconChat, IconChevronLeft, IconCopy, I
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { compressImage, readAsDataURL } from "@/lib/imageUpload";
 import { KIND_LABELS, UTILITY_KINDS, finalBills, overrideKey, round2, splitUsage, type MeterUsage, type SplitBy, type UtilityKind } from "@/lib/utilitySplit";
+import { AIRCON_MONTHLY_BILLING, BILLED_KINDS } from "@/lib/features";
 import { whatsappText } from "@/lib/utilityText";
 import type { TenancyRow, UnitBilling, UnitHistory } from "@/lib/utilityBilling";
 import MonthSwitcher from "../MonthSwitcher";
@@ -549,7 +550,7 @@ export default function UnitBillingClient({
                               </Pill>
                             ) : null
                           )}
-                          {UTILITY_KINDS.filter((k) => (tn.credit[k] ?? 0) > 0).map((k) => (
+                          {BILLED_KINDS.filter((k) => (tn.credit[k] ?? 0) > 0).map((k) => (
                             <Pill key={`cr-${k}`} tone="teal">
                               {t(`${KIND_LABELS[k].zh}预付余额 ${fmtMoney(tn.credit[k]!)}`, `${KIND_LABELS[k].en} prepaid ${fmtMoney(tn.credit[k]!)}`)}
                             </Pill>
@@ -584,7 +585,7 @@ export default function UnitBillingClient({
                             {t("豁免", "Exemptions")}
                             {tn.exemptions.length > 0 ? ` (${tn.exemptions.length})` : ""}
                           </button>
-                          {(bill?.lines.some((l) => l.kind === "AC") || (tn.credit.AC ?? 0) > 0) && (
+                          {AIRCON_MONTHLY_BILLING && (bill?.lines.some((l) => l.kind === "AC") || (tn.credit.AC ?? 0) > 0) && (
                             <button
                               type="button"
                               onClick={() => setCreditFor({ contractCode: tn.contractCode, tenantName: tn.tenantName, value: String(tn.credit.AC ?? 0) })}
@@ -705,7 +706,7 @@ export default function UnitBillingClient({
         <ExemptionSheet
           key={exemptFor ?? "none"}
           tenancy={exemptTenancy}
-          kinds={kinds.length ? kinds : UTILITY_KINDS}
+          kinds={kinds.length ? kinds : BILLED_KINDS}
           period={data.period}
           onClose={() => setExemptFor(null)}
           onChanged={() => load(data.period, false)}

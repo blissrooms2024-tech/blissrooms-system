@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { AIRCON_MONTHLY_BILLING } from "@/lib/features";
 import { getCurrentUser } from "@/lib/auth/session";
 import { ROLE_HOME } from "@/lib/roleHome";
 import UnitBillingClient from "./UnitBillingClient";
@@ -15,7 +16,7 @@ export default async function UnitBillingPage({ params, searchParams }: PageProp
       propertyCode={propertyCode}
       initialPeriod={period}
       openSetup={sp.setup === "1" || sp.setup === "ac"}
-      setupKind={sp.setup === "ac" ? "AC" : undefined}
+      setupKind={sp.setup === "ac" && AIRCON_MONTHLY_BILLING ? "AC" : undefined}
       isAdmin={session.role === "ADMIN"}
     />
   );

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { myDay } from "@/lib/bills";
-import { billingOverview, defaultBillingPeriod, getRates, PERIOD_RE, prepaidAirconRooms } from "@/lib/utilityBilling";
+import { BILLED_METERS, billingOverview, defaultBillingPeriod, getRates, PERIOD_RE, prepaidAirconRooms } from "@/lib/utilityBilling";
 
 /** GET /api/utilities?period=YYYY-MM — every unit with meters and whether that month is billed. */
 export async function GET(req: NextRequest) {
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     billingOverview(period),
     getRates(),
     prisma.property.findMany({
-      where: { utilityMeters: { none: { active: true } }, OR: [{ status: null }, { status: { not: "Inactive" } }] },
+      where: { utilityMeters: { none: { active: true, ...BILLED_METERS } }, OR: [{ status: null }, { status: { not: "Inactive" } }] },
       select: { propertyCode: true, name: true },
       orderBy: { propertyCode: "asc" },
     }),

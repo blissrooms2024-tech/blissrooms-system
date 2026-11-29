@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
+import { AIRCON_MONTHLY_BILLING, AIRCON_MONTHLY_OFF } from "@/lib/features";
 import { findUnit, myMonth, unitRooms } from "@/lib/utilityBilling";
 import { meterSchema } from "@/lib/utilitySchemas";
 import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
@@ -17,6 +18,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ prop
   const parsed = meterSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, message: "电表资料不完整" }, { status: 400 });
   const d = parsed.data;
+  if (d.kind === "AC" && !AIRCON_MONTHLY_BILLING) return NextResponse.json({ success: false, message: AIRCON_MONTHLY_OFF }, { status: 409 });
   if (d.roomId) {
     const rooms = await unitRooms(unit);
     if (!rooms.some((r) => r.id === d.roomId)) return NextResponse.json({ success: false, message: "这个房间不在这个单位" }, { status: 400 });

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { addMonths } from "@/lib/bills";
 import { newId } from "@/lib/id";
 import { billNote, whatsappText } from "@/lib/utilityText";
+import { AIRCON_MONTHLY_BILLING } from "@/lib/features";
 import {
   DEFAULT_RATES,
   KIND_LABELS,
@@ -40,6 +41,10 @@ export const myMonth = (d: Date) => new Date(d.getTime() + 8 * 3600_000).toISOSt
  * month they were registered. */
 export const meterStart = (m: { startPeriod: string | null; createdAt: Date }) => m.startPeriod ?? myMonth(m.createdAt);
 
+/** Meters that are billed at all right now: aircon meters sit out while 冷气月结 is off (see
+ * lib/features.ts), so registering one early can't bill anybody. */
+export const BILLED_METERS = AIRCON_MONTHLY_BILLING ? {} : { kind: { not: "AC" } };
+
 // ---------------------------------------------------------------------------------- rates
 const rateKey = (k: UtilityKind) => `rate.${k}`;
 
@@ -71,6 +76,7 @@ export async function setRates(rates: Partial<Record<UtilityKind, number>>, by: 
  * monthly from the room's aircon meter in 抄表开单. SWITCHING: an aircon meter is registered
  * but only starts next month, so top-ups carry on until then. `from` = first billed month. */
 export async function airconPlan(roomId: string) {
+  if (!AIRCON_MONTHLY_BILLING) return { plan: "PREPAID" as const, from: null };
   const meters = await prisma.utilityMeter.findMany({
     where: { roomId, kind: "AC", active: true },
     select: { startPeriod: true, createdAt: true },
@@ -82,6 +88,7 @@ export async function airconPlan(roomId: string) {
 
 /** Aircon rooms with no aircon meter in 抄表开单 yet — still on prepaid top-up — by unit. */
 export async function prepaidAirconRooms() {
+  if (!AIRCON_MONTHLY_BILLING) return [];
   const [rooms, units] = await Promise.all([
     prisma.room.findMany({
       where: { hasAircon: true, isCarpark: false, status: { not: "STORE" }, utilityMeters: { none: { kind: "AC", active: true } } },
@@ -246,7 +253,7 @@ export async function getUnitBilling(unit: { id: string; propertyCode: string; n
   const [rooms, meters, rates, run] = await Promise.all([
     unitRooms(unit),
     prisma.utilityMeter.findMany({
-      where: { propertyId: unit.id, active: true },
+      where: { propertyId: unit.id, active: true, ...BILLED_METERS },
       include: { room: { select: { roomCode: true } } },
       orderBy: [{ kind: "asc" }, { createdAt: "asc" }],
     }),
@@ -529,12 +536,12 @@ export async function voidRun(runCode: string) {
 /** Units with meters, and whether `period` has been billed — for the overview and the home page. */
 export async function billingOverview(period: string) {
   const units = await prisma.property.findMany({
-    where: { utilityMeters: { some: { active: true } } },
+    where: { utilityMeters: { some: { active: true, ...BILLED_METERS } } },
     select: {
       id: true,
       propertyCode: true,
       name: true,
-      utilityMeters: { where: { active: true }, select: { kind: true, roomId: true, createdAt: true, startPeriod: true } },
+      utilityMeters: { where: { active: true, ...BILLED_METERS }, select: { kind: true, roomId: true, createdAt: true, startPeriod: true } },
       utilityRuns: {
         where: { period },
         select: {

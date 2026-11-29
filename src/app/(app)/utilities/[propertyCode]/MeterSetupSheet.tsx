@@ -6,7 +6,8 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { IconPlus, IconTrash } from "@/components/icons";
-import { KIND_LABELS, UTILITY_KINDS, type UtilityKind } from "@/lib/utilitySplit";
+import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
+import { BILLED_KINDS } from "@/lib/features";
 import type { UnitBilling } from "@/lib/utilityBilling";
 
 type Meter = UnitBilling["meters"][number];
@@ -144,7 +145,7 @@ export default function MeterSetupSheet({
         <h3 className="mb-2 text-sm font-semibold text-gray-900">{t("加一个电表", "Add a meter")}</h3>
         <div className="space-y-3">
           <div className="flex rounded-xl bg-gray-100 p-0.5">
-            {UTILITY_KINDS.map((k) => (
+            {BILLED_KINDS.map((k) => (
               <button key={k} type="button" onClick={() => pickKind(k)} className={segBtn(form.kind === k)}>
                 {t(KIND_LABELS[k].zh, KIND_LABELS[k].en)}
               </button>

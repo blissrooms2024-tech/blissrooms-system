@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
+import { AIRCON_MONTHLY_BILLING, AIRCON_MONTHLY_OFF } from "@/lib/features";
 import { creditSchema } from "@/lib/utilitySchemas";
 import { KIND_LABELS, round2, type UtilityKind } from "@/lib/utilitySplit";
 
@@ -14,6 +15,7 @@ async function handlePUT(req: NextRequest) {
   const parsed = creditSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, message: "请填正确的金额" }, { status: 400 });
   const d = parsed.data;
+  if (d.kind === "AC" && !AIRCON_MONTHLY_BILLING) return NextResponse.json({ success: false, message: AIRCON_MONTHLY_OFF }, { status: 409 });
   const contract = await prisma.contract.findUnique({ where: { contractCode: d.contractCode }, select: { id: true, tenantName: true } });
   if (!contract) return NextResponse.json({ success: false, message: "找不到合同" }, { status: 404 });
 

@@ -9,6 +9,7 @@ import { useToast } from "@/components/Toast";
 import { IconBolt, IconChevronRight, IconPlus, IconSliders } from "@/components/icons";
 import { fmtMoney } from "@/lib/format";
 import { KIND_LABELS, UTILITY_KINDS, type UtilityKind } from "@/lib/utilitySplit";
+import { BILLED_KINDS } from "@/lib/features";
 import MonthSwitcher from "./MonthSwitcher";
 
 type Overview = {
@@ -129,7 +130,7 @@ export default function UtilitiesClient({ isAdmin, initialPeriod }: { isAdmin: b
           className={`flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left text-sm shadow-sm ${isAdmin ? "hover:bg-gray-50" : "cursor-default"}`}
         >
           <span className="flex flex-wrap gap-x-3 gap-y-1 text-gray-600">
-            {UTILITY_KINDS.map((k) => (
+            {BILLED_KINDS.map((k) => (
               <span key={k}>
                 {t(KIND_LABELS[k].zh, KIND_LABELS[k].en)} <b className="text-gray-900">RM{data.rates[k].toFixed(2)}</b>
               </span>
@@ -280,7 +281,7 @@ export default function UtilitiesClient({ isAdmin, initialPeriod }: { isAdmin: b
         {editRates && (
           <>
             <div className="space-y-3">
-              {UTILITY_KINDS.map((k) => (
+              {BILLED_KINDS.map((k) => (
                 <label key={k} className="flex items-center justify-between gap-3">
                   <span className="text-sm text-gray-700">{t(KIND_LABELS[k].zh, KIND_LABELS[k].en)}</span>
                   <span className="flex items-center gap-2 text-sm text-gray-500">

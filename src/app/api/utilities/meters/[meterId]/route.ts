@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { AIRCON_MONTHLY_BILLING, AIRCON_MONTHLY_OFF } from "@/lib/features";
 import { withActivity } from "@/lib/activity";
 import { unitRooms } from "@/lib/utilityBilling";
 import { meterPatchSchema } from "@/lib/utilitySchemas";
@@ -23,6 +24,7 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   const { meterId } = await params;
   const meter = await load(meterId);
   if (!meter) return NextResponse.json({ success: false, message: "找不到这个电表" }, { status: 404 });
+  if (meter.kind === "AC" && !AIRCON_MONTHLY_BILLING) return NextResponse.json({ success: false, message: AIRCON_MONTHLY_OFF }, { status: 409 });
   const parsed = meterPatchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, message: "电表资料不对" }, { status: 400 });
   const d = parsed.data;
