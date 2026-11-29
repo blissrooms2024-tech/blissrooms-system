@@ -281,8 +281,8 @@ export default function TodayTodo({
       key: "expiring",
       count: counts.expiring,
       label: t(
-        `份合同 ${RULES.NOTICE_MONTHS} 个月内到期`,
-        en(counts.expiring, `contract ending within ${RULES.NOTICE_MONTHS} months`, `contracts ending within ${RULES.NOTICE_MONTHS} months`)
+        `份合同 ${RULES.EXPIRING_SOON_DAYS} 天内到期`,
+        en(counts.expiring, `contract ending within ${RULES.EXPIRING_SOON_DAYS} days`, `contracts ending within ${RULES.EXPIRING_SOON_DAYS} days`)
       ),
       sub: t(`${renewing} 要续约 · ${undecided} 未决定`, `${renewing} renewing · ${undecided} undecided`),
       urgent: false,

@@ -9,7 +9,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { IconBed, IconCar, IconChevronRight, IconDoorIn, IconHourglass, IconReceipt, IconUsers } from "@/components/icons";
 import { navMeta, TONE_CLASS, type NavIcon, type Tone } from "@/components/navMeta";
 import { fmtDate, fmtMoney } from "@/lib/format";
-import { COMPANY, maintenanceStatusLabel, ROLE_LABELS } from "@/lib/config";
+import { COMPANY, maintenanceStatusLabel, ROLE_LABELS, RULES } from "@/lib/config";
 import { label, UTILITY_TYPE_LABELS } from "@/lib/unitInfo";
 import type { DashboardData } from "@/lib/dashboard";
 import { SIGN_STEP_LABELS, SIGN_STEP_TONE, type SignStep } from "@/lib/signStep";
@@ -221,7 +221,7 @@ export default function DashboardClient({
               icon={IconHourglass}
               tone="amber"
               value={rooms.expiring.length}
-              label={t("两个月内到期", "Ending in 2 months")}
+              label={t(`${RULES.EXPIRING_SOON_DAYS} 天内到期`, `Ending in ${RULES.EXPIRING_SOON_DAYS} days`)}
               sub={rooms.expiring.length ? t(`${renewing} 要续约 · ${undecided} 未决定`, `${renewing} renewing · ${undecided} undecided`) : t("暂时没有", "None")}
             />
             <Tile
@@ -308,11 +308,13 @@ export default function DashboardClient({
           {/* ---------------- Ending soon ---------------- */}
           <Section
             id="expiring"
-            title={t(`两个月内到期 · ${rooms.expiring.length}`, `Ending within 2 months · ${rooms.expiring.length}`)}
+            title={t(`${RULES.EXPIRING_SOON_DAYS} 天内到期 · ${rooms.expiring.length}`, `Ending within ${RULES.EXPIRING_SOON_DAYS} days · ${rooms.expiring.length}`)}
             action={rooms.expiring.length > 0 ? <MoreLink href={isAdmin ? "/contracts/renewal" : "/contracts"}>{t("续约管理", "Renewals")}</MoreLink> : undefined}
           >
             {rooms.expiring.length === 0 ? (
-              <p className="py-3 text-center text-sm text-gray-400">{t("两个月内没有合同到期", "No contracts ending in the next 2 months")}</p>
+              <p className="py-3 text-center text-sm text-gray-400">
+                {t(`${RULES.EXPIRING_SOON_DAYS} 天内没有合同到期`, `No contracts ending in the next ${RULES.EXPIRING_SOON_DAYS} days`)}
+              </p>
             ) : (
               <ul className="divide-y divide-gray-100">
                 {rooms.expiring.slice(0, 8).map((c) => (

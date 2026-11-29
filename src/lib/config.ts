@@ -35,6 +35,7 @@ export const RULES = {
   LEASE_EXPIRY_GRACE_DAYS: 5, // 合同过期后5天宽限期，第6天自动停用租客账号 (除非已续约/还有其他未过期合同)
   RENEWAL_LIST_HIDE_AFTER_DAYS: 10, // 续约管理列表：过期超过10天就不显示了，当作租客已经搬走
   TODO_PEEK: 10, // 首页「今日待办」点开一行，最多先列出几项（其余去那一页看）
+  EXPIRING_SOON_DAYS: 60, // 首页「60 天内到期」：几天内到期的合同要开始跟进续约
 } as const;
 
 export const COMPANY = {

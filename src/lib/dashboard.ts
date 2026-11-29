@@ -24,8 +24,8 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
   const today = myDay();
   const curP = periodOf(today);
   const year = curP.slice(0, 4);
-  // Date.UTC rolls an impossible day (e.g. 31 Feb) into the next month instead of failing.
-  const expiryCutoff = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + RULES.NOTICE_MONTHS, today.getUTCDate()));
+  // 「60 天内到期」: contracts ending within this many days, counted in days so the label is exact.
+  const expiryCutoff = new Date(today.getTime() + RULES.EXPIRING_SOON_DAYS * DAY_MS);
   const expiryHideBefore = new Date(today.getTime() - RULES.RENEWAL_LIST_HIDE_AFTER_DAYS * DAY_MS);
 
   const [
