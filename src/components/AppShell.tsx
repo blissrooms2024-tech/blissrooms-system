@@ -16,6 +16,8 @@ import { IconEye, IconHome } from "./icons";
 import ViewAsSheet, { OPEN_VIEW_AS } from "./ViewAsSheet";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
+/** Short role names for the 切换视角 bar (zh, en). */
+const VIEW_ROLE: Record<string, [string, string]> = { TENANT: ["租客", "Tenant"], AGENT: ["Agent", "Agent"], WORKER: ["员工", "Worker"] };
 
 export interface CurrentUser {
   userCode: string;
@@ -250,11 +252,12 @@ export default function AppShell({
           // 切换视角 bar: stays in the sticky header, so it's never out of sight.
           <div role="status" className="flex w-full basis-full items-center gap-2 rounded-xl bg-amber-300 px-3 py-1.5 text-[12.5px] font-semibold text-amber-950">
             <IconEye size={16} className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {t(
-                `切换视角：${user.name}（${ROLE_LABELS[user.role] ?? user.role}）· 只能看`,
-                `Viewing as ${user.name} (${ROLE_LABELS[user.role] ?? user.role}) · look only`
-              )}
+            {/* A long name gets cut short, never "只能看". */}
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              <span className="truncate">
+                {user.name}（{t(VIEW_ROLE[user.role]?.[0] ?? user.role, VIEW_ROLE[user.role]?.[1] ?? user.role)}）
+              </span>
+              <span className="shrink-0">· {t("只能看", "look only")}</span>
             </span>
             <button type="button" onClick={() => setViewAsOpen(true)} className="shrink-0 rounded-lg bg-amber-950/10 px-2.5 py-1 hover:bg-amber-950/20">
               {t("换人", "Switch")}
