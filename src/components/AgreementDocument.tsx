@@ -74,16 +74,36 @@ const DOC_STYLE = `
 @media print{.contractDoc .np{display:none;}}
 `;
 
-function Sig({ name, ic, img, date, role }: { name: string; ic: string | null; img: string | null; date: string | null; role: string }) {
+function Sig({
+  name,
+  ic,
+  img,
+  date,
+  role,
+  stamp,
+}: {
+  name: string;
+  ic: string | null;
+  img: string | null;
+  date: string | null;
+  role: string;
+  /** 公司盖章 — shown in place of a signature when the company signs this part itself. */
+  stamp?: string | null;
+}) {
   // The company itself (no real external Agent, nothing to actually sign) — see
   // COMPANY_AUTO_SIGNATURE. It's a sentinel, never a real uploaded image, so it must never be
-  // handed to <img src>.
+  // handed to <img src>; the company stamp goes there instead once one has been uploaded.
   const isCompanyAuto = img === COMPANY_AUTO_SIGNATURE;
+  // The company as negotiator: its registration number, not a person's IC (a renewal keeps the
+  // original agent on file, whose IC would otherwise print here).
+  const isCompany = isCompanyAuto || name === COMPANY.NAME;
   return (
     <div className="sigbox">
       <div style={{ marginBottom: img ? 6 : 26 }}>
         Signature :{" "}
-        {isCompanyAuto ? (
+        {isCompanyAuto && stamp ? (
+          <img src={stamp} alt="company stamp" style={{ maxHeight: 90, maxWidth: 180, verticalAlign: "middle" }} />
+        ) : isCompanyAuto ? (
           <i>(Authorized — {COMPANY.NAME})</i>
         ) : img ? (
           <img src={img} alt="signature" style={{ maxHeight: 50 }} />
@@ -98,8 +118,8 @@ function Sig({ name, ic, img, date, role }: { name: string; ic: string | null; i
             <td>: {name || ""}</td>
           </tr>
           <tr>
-            <td>IC/Passport</td>
-            <td>: {ic || ""}</td>
+            <td>{isCompany ? "Reg. No." : "IC/Passport"}</td>
+            <td>: {isCompany ? COMPANY.REG_NO : ic || ""}</td>
           </tr>
           <tr>
             <td>Date</td>
@@ -114,7 +134,7 @@ function Sig({ name, ic, img, date, role }: { name: string; ic: string | null; i
   );
 }
 
-export default function AgreementDocument({ c }: { c: AgreementContract }) {
+export default function AgreementDocument({ c, companyStamp }: { c: AgreementContract; companyStamp?: string | null }) {
   const utilItems = utilExcludedItems(c);
   const NP = <div className="np">— NEW PAGE 新的一页 —</div>;
   // Either the main room itself IS the carpark, or there's a separate linked carpark add-on.
@@ -221,7 +241,7 @@ export default function AgreementDocument({ c }: { c: AgreementContract }) {
       </table>
       <div className="sigrow">
         <Sig name={c.tenantName} ic={c.tenantIc} img={c.tenantSignature} date={c.tenantSignDate} role="Tenant" />
-        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" />
+        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" stamp={companyStamp} />
       </div>
 
       {NP}
@@ -348,7 +368,7 @@ export default function AgreementDocument({ c }: { c: AgreementContract }) {
       </ol>
       <div className="sigrow">
         <Sig name={c.tenantName} ic={c.tenantIc} img={c.tenantSignature} date={c.tenantSignDate} role="Tenant" />
-        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" />
+        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" stamp={companyStamp} />
       </div>
       <p style={{ fontSize: 11 }}>
         In the event that the Tenant is less than 18 years old, the Tenant’s guardian shall execute this Agreement
@@ -459,7 +479,7 @@ export default function AgreementDocument({ c }: { c: AgreementContract }) {
       </div>
       <div className="sigrow">
         <Sig name={c.tenantName} ic={c.tenantIc} img={c.tenantSignature} date={c.tenantSignDate} role="Tenant" />
-        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" />
+        <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" stamp={companyStamp} />
       </div>
 
       {NP}
