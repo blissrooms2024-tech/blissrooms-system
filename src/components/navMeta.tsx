@@ -57,7 +57,7 @@ export const NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [
 /** Phone bottom bar — two layouts on preview for the owner to choose from; the other goes.
  * 1: 首页 · 楼盘 · 租务 · 收款 · 更多 — 财务 and 团队 live in 更多.
  * 2: 楼盘 · 租务 · 收款 · 财务 · 团队 — 首页 is the house in the header; settings live in 团队. */
-export const BOTTOM_NAV = 1 as 1 | 2;
+export const BOTTOM_NAV = 2 as 1 | 2;
 
 /** Groups with a bottom tab of their own; every other page lights 更多 (or 团队). */
 export const TAB_GROUPS: NavGroup[] = BOTTOM_NAV === 1 ? ["property", "tenancy", "payments"] : ["property", "tenancy", "payments", "money"];
