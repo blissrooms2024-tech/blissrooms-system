@@ -30,7 +30,7 @@ export async function GET() {
   }
   const [units, buildings] = await Promise.all([
     prisma.property.findMany({
-      select: { propertyCode: true, name: true, address: true, building: { select: { name: true } }, info: { select: { unitNo: true } } },
+      select: { propertyCode: true, name: true, address: true, status: true, building: { select: { name: true } }, info: { select: { unitNo: true } } },
       orderBy: { propertyCode: "asc" },
     }),
     prisma.building.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
@@ -43,6 +43,7 @@ export async function GET() {
       address: u.address,
       building: u.building?.name ?? null,
       unitNo: u.info?.unitNo ?? null,
+      status: u.status,
     })),
     buildings: buildings.map((b) => b.name),
   });

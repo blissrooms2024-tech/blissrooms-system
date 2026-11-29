@@ -25,6 +25,8 @@ export interface PickUnit {
   /** The condo / apartment (楼盘) it's in. */
   building: string | null;
   unitNo: string | null;
+  /** "Testing" for a test unit (management only sees it). */
+  status?: string | null;
   rooms?: PickRoom[];
 }
 

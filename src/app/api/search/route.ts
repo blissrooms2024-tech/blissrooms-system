@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { AGENT_VISIBLE_ROOM, AGENT_VISIBLE_UNIT } from "@/lib/unitStatus";
 
 /** GET /api/search?q= — the home page's one search box: units, rooms, and contracts (by contract
  * number, tenant name or phone), best matches first. Boss / Admin see everything; an Agent sees
@@ -20,9 +21,13 @@ export async function GET(req: NextRequest) {
 
   const [units, rooms, contracts] = await Promise.all([
     prisma.property.findMany({
+      where: user.role === "AGENT" ? AGENT_VISIBLE_UNIT : undefined,
       select: { propertyCode: true, name: true, building: { select: { name: true } }, info: { select: { unitNo: true } }, address: true },
     }),
-    prisma.room.findMany({ select: { roomCode: true, propertyName: true, status: true, roomType: true, isCarpark: true } }),
+    prisma.room.findMany({
+      where: user.role === "AGENT" ? AGENT_VISIBLE_ROOM : undefined,
+      select: { roomCode: true, propertyName: true, status: true, roomType: true, isCarpark: true },
+    }),
     prisma.contract.findMany({
       where: user.role === "AGENT" ? { agentId: user.sub } : {},
       select: { contractCode: true, tenantName: true, contactNumber: true, status: true, expiredDate: true, room: { select: { roomCode: true } } },

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { RENT_ARREARS, RULES } from "@/lib/config";
 import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -31,7 +32,8 @@ export async function GET() {
         select: { contractId: true, type: true, status: true, amountDue: true, amountPaid: true },
       }),
       prisma.room.findMany({
-        where: { status: "VACANT" },
+        // An agent never gets a test unit's room to sign a tenant into.
+        where: { status: "VACANT", ...(user.role === "AGENT" ? AGENT_VISIBLE_ROOM : {}) },
         select: { roomCode: true, propertyName: true, isCarpark: true },
       }),
       user.role === "ADMIN"

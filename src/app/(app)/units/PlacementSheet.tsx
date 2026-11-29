@@ -5,6 +5,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { IconCheck } from "@/components/icons";
 import { compareBuilding, compareUnitNo, guessPlacement, isPlaced, knownBuilding, KNOWN_BUILDINGS, normUnitNo } from "@/lib/buildingNames";
+import { isTestUnit } from "@/lib/unitStatus";
 
 interface Unit {
   propertyCode: string;
@@ -12,6 +13,7 @@ interface Unit {
   address: string | null;
   building: string | null;
   unitNo: string | null;
+  status: string | null;
 }
 interface Row {
   building: string;
@@ -40,6 +42,7 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
   const [others, setOthers] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [saving, setSaving] = useState(false);
+  const [tests, setTests] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -48,7 +51,10 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
       .then((d) => {
         if (!live) return;
         if (!d.success) return toast.danger(d.message);
-        const list: Unit[] = d.units;
+        // A test unit needs no 楼盘 or number: it isn't listed.
+        const all: Unit[] = d.units;
+        const list = all.filter((u) => !isTestUnit(u));
+        setTests(all.filter(isTestUnit).map((u) => u.propertyCode));
         const guess = Object.fromEntries(list.map((u) => [u.propertyCode, guessPlacement(u)]));
         // Not-yet-placed units first (they need a choice), then condo by condo in floor-plan order.
         list.sort((a, b) => {
@@ -216,6 +222,11 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
               );
             })}
           </ul>
+          {tests.length > 0 && (
+            <p className="mt-3 text-[12px] text-gray-400">
+              {t(`测试单位不用设，没有列出来：${tests.join("、")}`, `Test units need nothing and aren't listed: ${tests.join(", ")}`)}
+            </p>
+          )}
         </>
       )}
     </Sheet>

@@ -7,6 +7,7 @@ import { contractFormSchema } from "@/lib/schemas/contract";
 import { RULES, COMPANY } from "@/lib/config";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { isTestUnit } from "@/lib/unitStatus";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -52,7 +53,7 @@ async function handlePOST(req: NextRequest) {
   }
 
   const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode }, include: { property: true } });
-  if (!room) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
+  if (!room || (user.role === "AGENT" && isTestUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
   if (room.status !== "VACANT") {
     return NextResponse.json(
       { success: false, message: `这间房不是空房 (${room.status}), 不能开合同` },
