@@ -372,12 +372,12 @@ export default function ContractForm({
         <p className="-mt-1 mb-1 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
           ✨{" "}
           {t(
-            "押金系统自动算好：押金 = 2 个月房租 (车位不算)，水电押 = 半个月房租，门卡 RM100，Admin Fee RM200。Pro-rata 只要填天数，金额自动算。只有特别情况才需要自己改。",
-            "Deposits are worked out for you: security = 2 months' room rent (carpark not included), pro-rata just needs the number of days, utilities = half a month's room rent, access card RM100, admin fee RM200. Only change them for special cases."
+            "标「✓ 自动计算」的格子，系统已经帮你算好，不用填。Pro-rata 只要填天数，金额自动计算。",
+            "Fields marked \"✓ Auto-calculated\" are worked out for you. For pro-rata just enter the days — the amount is calculated."
           )}
         </p>
         <Grid>
-          {auto("roomRental", t("房租 RM", "Rent RM"), "number", {
+          {auto("roomRental", t("房租 (Advance Rental) RM", "Rent (Advance Rental) RM"), "number", {
             invalid: errors.rent,
             hint: listing && !(listing.roomRental && listing.roomRental > 0) ? t("这间房还没设定租金，请自己填", "No listed rent for this room — please enter it") : undefined,
           })}
@@ -407,6 +407,19 @@ export default function ContractForm({
           })}
           {Number(values.prorataAmount) > 0 && auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
         </Grid>
+        <div className="mt-1 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 text-xs leading-relaxed text-gray-700">
+          <div className="mb-1 font-semibold text-gray-800">{t("押金默认为：", "Default deposits:")}</div>
+          <ul className="list-disc space-y-0.5 pl-4">
+            <li>2 months deposit (refundable){t(" · 2 个月押金 (可退)", "")}</li>
+            <li>1 month Advance Rental{t(" · 1 个月预付租金", "")}</li>
+            <li>0.5 month utilities deposit (refundable){t(" · 半个月水电押 (可退)", "")}</li>
+            <li>Access card RM100/set (refundable){t(" · 门卡 (可退)", "")}</li>
+            <li>Admin fee RM200 (non refundable){t(" · 不可退", "")}</li>
+          </ul>
+          <div className="mt-1.5 font-semibold text-amber-800">
+            ⚠️ {t("如果金额不对，请自行更改。", "If an amount is wrong, please change it yourself.")}
+          </div>
+        </div>
         <div className="mt-1 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2.5 text-sm">
           <span className="text-gray-600">{t("交钥匙前总共要收", "Total to collect before key handover")}</span>
           <b className="text-base text-brand">{fmtMoney(total)}</b>
@@ -550,16 +563,7 @@ function AutoField({
 }) {
   return (
     <div className="col-span-1 min-w-0">
-      <label className="mb-1 flex items-center justify-between gap-1 text-xs text-gray-600">
-        <span className="truncate">{label}</span>
-        {isManual ? (
-          <button type="button" onClick={onReset} className="shrink-0 text-[11px] font-semibold text-amber-700 hover:underline">
-            ↺ {t("自动", "Auto")}
-          </button>
-        ) : (
-          <span className="shrink-0 rounded bg-teal-50 px-1.5 text-[10.5px] font-semibold text-teal-700">{t("自动", "Auto")}</span>
-        )}
-      </label>
+      <label className="mb-1 block truncate text-xs text-gray-600">{label}</label>
       <input
         type={type}
         inputMode={type === "number" ? "decimal" : undefined}
@@ -568,6 +572,18 @@ function AutoField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
+      {/* Tells the Agent whether the system worked this figure out or they typed it themselves. */}
+      <div className="mt-1">
+        {isManual ? (
+          <button type="button" onClick={onReset} className="text-[11px] font-semibold leading-snug text-amber-700 hover:underline">
+            ✎ {t("已手动改 · ↺ 恢复自动计算", "Edited · ↺ back to auto-calculated")}
+          </button>
+        ) : (
+          <span className="inline-block rounded bg-teal-50 px-1.5 py-px text-[11px] font-semibold text-teal-700">
+            ✓ {t("自动计算", "Auto-calculated")}
+          </span>
+        )}
+      </div>
       {hint && <div className="mt-0.5 text-[11px] leading-snug text-gray-400">{hint}</div>}
     </div>
   );
