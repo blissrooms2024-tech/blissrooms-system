@@ -11,6 +11,7 @@ import LanguageToggle from "./LanguageToggle";
 import { useLanguage } from "./LanguageProvider";
 import LeaseExpiryReminder from "./LeaseExpiryReminder";
 import MobileTabBar from "./MobileTabBar";
+import GroupTabs from "./GroupTabs";
 import { IconHome } from "./icons";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
@@ -258,11 +259,12 @@ export default function AppShell({
             appNav ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5" : ""
           }`}
         >
+          {appNav && <GroupTabs menu={menu} alerts={sidebarAlerts} />}
           {children}
         </div>
       </div>
 
-      {appNav && <MobileTabBar alerts={sidebarAlerts} />}
+      {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
       {(user.role === "TENANT" || isAlsoTenant) && <LeaseExpiryReminder />}
