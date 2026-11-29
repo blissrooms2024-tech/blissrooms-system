@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
-import ContractsClient from "./ContractsClient";
 import ManageContracts from "./ManageContracts";
 
 export default async function ContractsPage() {
@@ -8,7 +7,7 @@ export default async function ContractsPage() {
   if (!session) redirect("/login");
   if (!["BOSS", "ADMIN", "AGENT"].includes(session.role)) redirect("/my-tenancy");
 
-  // Boss/Admin get the phone-friendly card list; Agents keep their current page for now.
-  if (session.role === "AGENT") return <ContractsClient role={session.role} />;
+  // Everyone gets the phone-friendly card list (Agents see only their own contracts — the API
+  // filters by agent; the Admin-only tools stay hidden for them).
   return <ManageContracts role={session.role} />;
 }

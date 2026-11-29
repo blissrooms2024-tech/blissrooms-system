@@ -8,6 +8,7 @@ import { RULES, COMPANY } from "@/lib/config";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { isTestUnit } from "@/lib/unitStatus";
+import { uploadDataUrl } from "@/lib/storage";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -50,6 +51,15 @@ async function handlePOST(req: NextRequest) {
   const d = parsed.data;
   if (d.prorataAmount > 0 && !d.prorataDueDate) {
     return NextResponse.json({ success: false, message: "填了 Pro-rata 租金就一定要选到期日" }, { status: 400 });
+  }
+
+  // No booking receipt, no contract: the Agent must show the tenant has actually paid the
+  // booking before a contract can be generated.
+  if (!/^data:(image\/[a-z0-9.+-]+|application\/pdf);base64,/i.test(d.bookingReceipt)) {
+    return NextResponse.json(
+      { success: false, message: "请先上传租客的 Booking 收据 (Receipt)，才能建立合同" },
+      { status: 400 }
+    );
   }
 
   const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode }, include: { property: true } });
@@ -110,6 +120,16 @@ async function handlePOST(req: NextRequest) {
     d.carparkRental +
     d.prorataAmount;
 
+  let bookingReceiptLink: string;
+  try {
+    bookingReceiptLink = await uploadDataUrl(d.bookingReceipt, `BOOKING_${room.roomCode}_${Date.now()}.png`);
+  } catch (e) {
+    return NextResponse.json(
+      { success: false, message: "收据上传失败: " + (e instanceof Error ? e.message : String(e)) },
+      { status: 500 }
+    );
+  }
+
   const now = new Date();
   const autoDeleteAt = new Date(now.getTime() + RULES.DRAFT_AUTO_DELETE_DAYS * 24 * 60 * 60 * 1000);
 
@@ -160,6 +180,7 @@ async function handlePOST(req: NextRequest) {
       // A brand-new tenant's booking fee (earnestDeposit, above) covers their first full
       // calendar month's rent — the monthly-rent cron consumes this flag on that first bill.
       waiveFirstMonthRent: true,
+      bookingReceiptLink,
     },
   });
 
