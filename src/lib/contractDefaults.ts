@@ -5,11 +5,13 @@
  *
  * Same rules as the quick quotation (QUOTE_DEFAULTS in quote.ts), so a quote sent on WhatsApp
  * and the contract opened afterwards come out the same:
- *  - Security deposit = 2 months of (room + carpark) rent
+ *  - Security deposit = 2 months of room rent (carpark not included)
  *  - Utilities deposit = 0.5 month of room rent
  *  - Access card RM100 · Admin fee RM200 · 12-month tenure
  *  - Tenancy starts on the 1st of the month after move-in (or the move-in day if it's the 1st);
- *    the days in between are charged as pro-rata rent, due on the move-in day.
+ *    the days in between are charged as pro-rata rent, due on the move-in day. Move-in dates
+ *    often shift, so the Agent can type the number of pro-rata days instead; the amount is then
+ *    days × (monthly rent ÷ days in that month).
  */
 import { QUOTE_DEFAULTS, addMonthsDay, defaultCommencement, isoDay, parseDay } from "./quote";
 
@@ -24,6 +26,8 @@ export interface ContractDefaultsInput {
   /** YYYY-MM-DD, may be empty — when empty the default (1st of next month) is used. */
   commencementDate: string;
   tenureMonths: number;
+  /** Agent-entered pro-rata days; null/undefined = count them from move-in to tenancy start. */
+  prorataDays?: number | null;
 }
 
 export interface ContractDefaults {
@@ -36,6 +40,8 @@ export interface ContractDefaults {
   expiredDate: string;
   prorataAmount: number;
   prorataDays: number;
+  /** Days in the month the pro-rata days are charged against (the daily rate's divisor). */
+  prorataMonthDays: number;
   prorataDueDate: string;
 }
 
@@ -62,22 +68,31 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
 
   const expiredDate = start !== null ? isoDay(parseDay(addMonthsDay(commencementDate, Math.round(tenure)))! - DAY) : "";
 
-  // Pro-rata: each day from move-in up to (not including) the tenancy start, at monthly rent ÷
-  // days in that calendar month. Capped at ~3 months so a typo'd year can't produce a huge bill.
-  let prorata = 0;
-  let days = 0;
+  // Pro-rata: days from move-in up to (not including) the tenancy start — or the Agent's own
+  // count — each charged at monthly rent ÷ days in that month (the month before the tenancy
+  // starts). Capped at ~3 months so a typo'd year can't produce a huge bill.
   const monthly = room + carpark;
-  if (moveIn !== null && start !== null && start > moveIn && (start - moveIn) / DAY <= 92 && monthly > 0) {
-    for (let t = moveIn; t < start; t += DAY) {
-      const d = new Date(t);
-      const dim = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-      prorata += monthly / dim;
-      days++;
-    }
+  let countedDays = 0;
+  if (moveIn !== null && start !== null && start > moveIn && (start - moveIn) / DAY <= 92) {
+    countedDays = Math.round((start - moveIn) / DAY);
   }
+  const manualDays = i.prorataDays;
+  const days =
+    manualDays !== null && manualDays !== undefined && Number.isFinite(manualDays) && manualDays >= 0
+      ? Math.min(Math.round(manualDays), 92)
+      : countedDays;
+  const refDay = start !== null ? start - DAY : moveIn;
+  const monthDays =
+    refDay !== null
+      ? (() => {
+          const d = new Date(refDay);
+          return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+        })()
+      : 30;
+  const prorata = monthly > 0 ? (monthly / monthDays) * days : 0;
 
   return {
-    securityDeposit: round2(CONTRACT_DEFAULT_RULES.securityMonths * monthly),
+    securityDeposit: round2(CONTRACT_DEFAULT_RULES.securityMonths * room),
     utilitiesDeposit: round2(CONTRACT_DEFAULT_RULES.utilitiesMonths * room),
     accessCardDeposit: CONTRACT_DEFAULT_RULES.accessCard,
     adminFee: CONTRACT_DEFAULT_RULES.adminFee,
@@ -86,7 +101,8 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
     expiredDate,
     prorataAmount: round2(prorata),
     prorataDays: days,
-    prorataDueDate: days > 0 ? i.moveInDate : "",
+    prorataMonthDays: monthDays,
+    prorataDueDate: days > 0 ? i.moveInDate || new Date().toLocaleDateString("en-CA") : "",
   };
 }
 

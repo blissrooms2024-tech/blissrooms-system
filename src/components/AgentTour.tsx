@@ -90,11 +90,11 @@ const PAGE_GUIDES: { match: (p: string) => boolean; key: string; steps: Step[] }
         targets: ["contract-money"],
         zh: [
           "③ 租金 & 押金",
-          "房租从房间资料带出来；押金、水电押、门卡、Admin Fee、Pro-rata 全部自动算。标「自动」的不用动。要改就直接改，按「↺ 自动」可以变回来。",
+          "房租从房间资料带出来；押金 (2 个月房租，车位不算)、水电押、门卡、Admin Fee 全部自动算。Pro-rata 只要填天数，金额自动算。标「自动」的不用动。要改就直接改，按「↺ 自动」可以变回来。",
         ],
         en: [
           "③ Rent & deposits",
-          "Rent comes from the room listing; deposits, access card, admin fee and pro-rata are calculated. Leave \"Auto\" fields alone; to change one just type over it, tap \"↺ Auto\" to undo.",
+          "Rent comes from the room listing; deposits (2 months' room rent, carpark excluded), access card and admin fee are calculated; for pro-rata just enter the days. Leave \"Auto\" fields alone; to change one just type over it, tap \"↺ Auto\" to undo.",
         ],
       },
       {

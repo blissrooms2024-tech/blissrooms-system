@@ -32,6 +32,7 @@ type AutoKey =
   | "utilitiesDeposit"
   | "accessCardDeposit"
   | "adminFee"
+  | "prorataDays"
   | "prorataAmount"
   | "prorataDueDate";
 
@@ -51,6 +52,7 @@ const initialForm = {
   utilitiesDeposit: "",
   accessCardDeposit: "",
   adminFee: "",
+  prorataDays: "",
   prorataAmount: "",
   prorataDueDate: "",
   // Not agent-editable here — nationality/occupation/company/carPlate/emergency contact are
@@ -139,6 +141,7 @@ export default function ContractForm({
       moveInDate: form.moveInDate,
       commencementDate,
       tenureMonths: num(tenureMonths),
+      prorataDays: isManual("prorataDays") ? num(form.prorataDays) : null,
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
@@ -152,10 +155,12 @@ export default function ContractForm({
       utilitiesDeposit: pick("utilitiesDeposit", numText(d.utilitiesDeposit)),
       accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
       adminFee: pick("adminFee", numText(d.adminFee)),
+      prorataDays: pick("prorataDays", String(d.prorataDays)),
       prorataAmount: pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
       prorataDueDate: pick("prorataDueDate", d.prorataDueDate),
-      prorataDays: d.prorataDays,
-    } satisfies Record<AutoKey, string> & { prorataDays: number };
+      prorataMonthDays: d.prorataMonthDays,
+      monthlyRent: num(roomRental) + num(carparkRental),
+    } satisfies Record<AutoKey, string> & { prorataMonthDays: number; monthlyRent: number };
   }, [form, manual, listing, carparkListing]);
 
   const total = useMemo(() => {
@@ -367,8 +372,8 @@ export default function ContractForm({
         <p className="-mt-1 mb-1 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
           ✨{" "}
           {t(
-            "押金系统自动算好：押金 = 2 个月租金 (房+车位)，水电押 = 半个月房租，门卡 RM100，Admin Fee RM200。只有特别情况才需要自己改。",
-            "Deposits are worked out for you: security = 2 months' rent (room + carpark), utilities = half a month's room rent, access card RM100, admin fee RM200. Only change them for special cases."
+            "押金系统自动算好：押金 = 2 个月房租 (车位不算)，水电押 = 半个月房租，门卡 RM100，Admin Fee RM200。Pro-rata 只要填天数，金额自动算。只有特别情况才需要自己改。",
+            "Deposits are worked out for you: security = 2 months' room rent (carpark not included), pro-rata just needs the number of days, utilities = half a month's room rent, access card RM100, admin fee RM200. Only change them for special cases."
           )}
         </p>
         <Grid>
@@ -391,10 +396,13 @@ export default function ContractForm({
           {auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
           {auto("accessCardDeposit", t("门卡押 RM", "Access Card RM"))}
           {auto("adminFee", "Admin Fee RM")}
+          {auto("prorataDays", t("Pro-rata 天数", "Pro-rata Days"), "number", {
+            hint: t("提早入住几天，默认按入住日算", "Days of early move-in — counted from the move-in date by default"),
+          })}
           {auto("prorataAmount", t("Pro-rata 租金 RM", "Pro-rata Rent RM"), "number", {
             hint:
-              values.prorataDays > 0 && !manual.has("prorataAmount")
-                ? t(`提早入住 ${values.prorataDays} 天`, `${values.prorataDays} days early move-in`)
+              Number(values.prorataDays) > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
+                ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${values.prorataDays} ${t("天", "days")}`
                 : undefined,
           })}
           {Number(values.prorataAmount) > 0 && auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
