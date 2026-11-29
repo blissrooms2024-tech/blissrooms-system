@@ -26,8 +26,15 @@ export function isCompressibleImage(file: File): boolean {
  * here — they're shrunk on upload — so this only ever blocks big PDFs / unusual files.
  */
 export function isOversized(file: File, maxBytes = MAX_UPLOAD_BYTES): boolean {
-  return !isCompressibleImage(file) && file.size > maxBytes;
+  if (isCompressibleImage(file)) return false;
+  // PDFs are turned into a compressed image before upload, so a bigger one is fine here.
+  if (isPdf(file)) return file.size > MAX_PDF_BYTES;
+  return file.size > maxBytes;
 }
+
+/** Largest PDF accepted before compression (it's converted to a ~500KB image on upload). */
+export const MAX_PDF_BYTES = 15 * 1024 * 1024;
+export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 
 async function decode(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close: () => void }> {
   if (typeof createImageBitmap === "function") {
@@ -113,7 +120,18 @@ function fileToDataURL(file: Blob): Promise<string> {
   });
 }
 
-/** Compresses photos first, then returns a base64 data-URL ready to POST. */
+/**
+ * Compresses first — photos are shrunk, PDFs are turned into one compressed image — then
+ * returns a base64 data-URL ready to POST. A PDF that can't be converted (password-protected,
+ * damaged) is sent as it is if it's small enough, otherwise this throws.
+ */
 export async function readAsDataURL(file: File): Promise<string> {
+  if (isPdf(file)) {
+    const { pdfToJpeg } = await import("./pdfCompress");
+    const jpeg = await pdfToJpeg(file);
+    if (jpeg) return fileToDataURL(jpeg);
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error("PDF 太大又不能压缩，请截图上传 / PDF too large — please upload a screenshot");
+    return fileToDataURL(file);
+  }
   return fileToDataURL(await compressImage(file));
 }
