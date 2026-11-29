@@ -315,7 +315,7 @@ export default function EditContractModal({
                 className="input disabled:bg-gray-100 disabled:text-gray-500"
                 disabled={commAlreadyPaid}
                 value={form.commAmount}
-                placeholder={autoComm ? t(`留空 = 自动 ${fmtMoney(autoComm.amount)}`, `Blank = automatic ${fmtMoney(autoComm.amount)}`) : undefined}
+                placeholder={autoComm ? t(`自动 ${fmtMoney(autoComm.amount)}`, `Auto ${fmtMoney(autoComm.amount)}`) : undefined}
                 onChange={(e) => set("commAmount", e.target.value)}
               />
             </Field>
