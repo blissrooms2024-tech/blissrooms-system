@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { IconAlert, IconBuilding, IconCheck, IconHome, IconPen, IconPlus, IconTrash } from "@/components/icons";
 import { fmtDate } from "@/lib/format";
+import { compareBuilding } from "@/lib/buildingNames";
 
 type Note = { id: string; text: string; by: string; at: string };
 type Building = { id: string; name: string; units: { code: string; name: string }[] };
@@ -367,7 +368,7 @@ function BuildingSheet({ propertyCode, data, onClose, onSaved }: { propertyCode:
         <div>
           <span className="mb-1 block text-sm text-gray-600">{t(`${data.unit.code} 属于`, `${data.unit.code} is in`)}</span>
           <select value={choice} onChange={(e) => setChoice(e.target.value)} className="input">
-            {data.buildings.map((b) => (
+            {[...data.buildings].sort((a, b) => compareBuilding(a.name, b.name)).map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name} {t(`（${b.units} 个单位）`, `(${b.units} unit${b.units === 1 ? "" : "s"})`)}
               </option>
@@ -380,7 +381,7 @@ function BuildingSheet({ propertyCode, data, onClose, onSaved }: { propertyCode:
               onChange={(e) => setNewName(e.target.value)}
               maxLength={120}
               className="input mt-2"
-              placeholder={t("例如：Pixel City Residence", "e.g. Pixel City Residence")}
+              placeholder={t("例如：Pixel City Sentral", "e.g. Pixel City Sentral")}
               aria-label={t("新的名字", "New building name")}
             />
           )}

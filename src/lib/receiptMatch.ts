@@ -1,7 +1,9 @@
+import { namesKnownBuilding } from "./buildingNames";
 /**
  * The parts of reading a claim's receipt that touch neither the network nor the database:
  * tidying what the model returned, working out which unit a receipt is for, and spotting the
- * same receipt claimed twice. Kept free of imports so it can be unit-tested on its own.
+ * same receipt claimed twice. Imports nothing but other pure helpers, so it can be unit-tested
+ * on its own.
  */
 
 /** What a receipt says, as read off its photos. */
@@ -142,11 +144,14 @@ export function matchUnit(r: Pick<Reading, "accountNumbers" | "address">, units:
   const addr = r.address;
   if (!addr) return NO_MATCH;
   const addrName = normName(addr);
-  const inCondo = units.filter((u) =>
-    [u.building, u.name].some((n) => {
-      const k = n ? normName(n) : "";
-      return k.length >= 4 && addrName.includes(k);
-    })
+  const inCondo = units.filter(
+    (u) =>
+      [u.building, u.name].some((n) => {
+        const k = n ? normName(n) : "";
+        return k.length >= 4 && addrName.includes(k);
+      }) ||
+      // A bill prints the official name: "Residensi Piksel Permaisuri" for Pixel City Sentral.
+      namesKnownBuilding(addr, u.building)
   );
   if (!inCondo.length) return NO_MATCH;
 

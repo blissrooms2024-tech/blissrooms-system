@@ -19,6 +19,36 @@ const schema = z.object({
 });
 
 /**
+ * GET /api/properties/placement — every unit with what the 楼盘 / 单位号码 sheet needs to work
+ * out where it is: its name and address as well as the 楼盘 and unit number already set, plus
+ * the 楼盘 names in use. Boss / Admin.
+ */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user || (user.role !== "ADMIN" && user.role !== "BOSS")) {
+    return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以看" }, { status: 403 });
+  }
+  const [units, buildings] = await Promise.all([
+    prisma.property.findMany({
+      select: { propertyCode: true, name: true, address: true, building: { select: { name: true } }, info: { select: { unitNo: true } } },
+      orderBy: { propertyCode: "asc" },
+    }),
+    prisma.building.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+  ]);
+  return NextResponse.json({
+    success: true,
+    units: units.map((u) => ({
+      propertyCode: u.propertyCode,
+      name: u.name,
+      address: u.address,
+      building: u.building?.name ?? null,
+      unitNo: u.info?.unitNo ?? null,
+    })),
+    buildings: buildings.map((b) => b.name),
+  });
+}
+
+/**
  * PUT /api/properties/placement — set many units' 楼盘 (condo) and 单位号码 at once, for the
  * 楼盘 → 单位号码 → 房间 dropdowns. Boss / Admin. Rows go one by one, in order, so two units
  * named into the same new condo end up together.
