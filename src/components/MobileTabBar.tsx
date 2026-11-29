@@ -3,27 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
-import { IconBuilding, IconContract, IconGrid, IconHome, IconPie, IconUsers, IconWallet } from "./icons";
-import { BOTTOM_NAV, menuHrefFor, navMeta, TAB_GROUPS, type NavGroup, type NavIcon } from "./navMeta";
+import { IconBuilding, IconContract, IconGrid, IconHome, IconWallet } from "./icons";
+import { menuHrefFor, navMeta, TAB_GROUPS, type NavGroup, type NavIcon } from "./navMeta";
 
-/** A tab is home, one of the menu groups, or "the rest" (更多 / 团队). */
+/** A tab is home, one of the menu groups, or "the rest" (更多). */
 type Tab = { href: string; zh: string; en: string; icon: NavIcon; covers: NavGroup | "home" | "rest" };
 
 const HOME: Tab = { href: "/dashboard", zh: "首页", en: "Home", icon: IconHome, covers: "home" };
 const PROPERTY: Tab = { href: "/units", zh: "楼盘", en: "Properties", icon: IconBuilding, covers: "property" };
 const TENANCY: Tab = { href: "/contracts", zh: "租务", en: "Tenancy", icon: IconContract, covers: "tenancy" };
 const PAYMENTS: Tab = { href: "/payments/review", zh: "收款", en: "Payments", icon: IconWallet, covers: "payments" };
-const MONEY: Tab = { href: "/finance", zh: "财务", en: "Finance", icon: IconPie, covers: "money" };
 const MORE: Tab = { href: "/more", zh: "更多", en: "More", icon: IconGrid, covers: "rest" };
-const TEAM: Tab = { href: "/more", zh: "团队", en: "Team", icon: IconUsers, covers: "rest" };
 
-const TABS = BOTTOM_NAV === 1 ? [HOME, PROPERTY, TENANCY, PAYMENTS, MORE] : [PROPERTY, TENANCY, PAYMENTS, MONEY, TEAM];
+const TABS = [HOME, PROPERTY, TENANCY, PAYMENTS, MORE];
 
 /**
- * Phone-only bottom navigation for Boss/Admin, laid out by the same groups as the side menu.
- * The tab of the group you're in stays lit on every page of that group — 报修 or a contract
- * keeps 租务 lit — and a page in a group without its own tab lights 更多 (团队). The badge on a
- * tab adds up the alerts of its group's pages.
+ * Phone-only bottom navigation for Boss/Admin: 首页 · 楼盘 · 租务 · 收款 · 更多, the same groups
+ * as the side menu (财务 and 团队 live in 更多). The tab of the group you're in stays lit on every
+ * page of that group — 报修 or a contract keeps 租务 lit — and a page in a group without its own
+ * tab lights 更多. The badge on a tab adds up the alerts of its group's pages.
  */
 export default function MobileTabBar({ alerts, hrefs }: { alerts: Record<string, number>; hrefs: string[] }) {
   const pathname = usePathname();

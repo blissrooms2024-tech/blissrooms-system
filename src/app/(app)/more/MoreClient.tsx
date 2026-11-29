@@ -8,7 +8,7 @@ import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { IconBank, IconChevronRight, IconCopy, IconGlobe, IconLock, IconLogout, IconUser } from "@/components/icons";
-import { BOTTOM_NAV, NAV_GROUPS, navMeta, plainLabel, TAB_GROUPS, TONE_CLASS, type NavGroup, type NavIcon } from "@/components/navMeta";
+import { NAV_GROUPS, navMeta, plainLabel, TONE_CLASS, type NavGroup, type NavIcon } from "@/components/navMeta";
 import { MENUS } from "@/lib/menus";
 import { COMPANY, ROLE_LABELS } from "@/lib/config";
 
@@ -68,10 +68,7 @@ export default function MoreClient({ user }: { user: User }) {
   }, []);
 
   const items = (MENUS[user.role] ?? []).filter((m) => m.href !== "/dashboard");
-  // With five group tabs (layout 2) this page is the 团队 tab: only the groups without a tab of their own.
-  const groups = NAV_GROUPS.filter((g) => BOTTOM_NAV === 1 || !TAB_GROUPS.includes(g.key))
-    .map((g) => ({ ...g, items: items.filter((m) => navMeta(m.href).group === g.key) }))
-    .filter((g) => g.items.length);
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: items.filter((m) => navMeta(m.href).group === g.key) })).filter((g) => g.items.length);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
