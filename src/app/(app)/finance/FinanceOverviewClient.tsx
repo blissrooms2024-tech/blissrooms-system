@@ -6,8 +6,9 @@ import { fmtMoney, fmtDate } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 import { REPORT_DOC_STYLE } from "@/lib/reportDocStyle";
 import { useT } from "@/components/LanguageProvider";
+import FinancePhone from "./FinancePhone";
 
-type Period = "month" | "year" | "all";
+export type Period = "month" | "year" | "all";
 
 interface MasterLeaseProperty {
   propertyCode: string;
@@ -45,7 +46,7 @@ interface ExpenseTransaction {
   amount: number;
   notes: string | null;
 }
-interface Overview {
+export interface Overview {
   period: Period;
   month: string;
   year: number;
@@ -149,7 +150,22 @@ export default function FinanceOverviewClient() {
   const years = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
 
   return (
-    <div className="space-y-4">
+    <>
+      {/* Phones get their own layout; the report below is what prints, and what a computer shows. */}
+      <div className="md:hidden">
+        <FinancePhone
+          data={data}
+          error={error}
+          period={period}
+          setPeriod={setPeriod}
+          month={month}
+          setMonth={setMonth}
+          year={year}
+          setYear={setYear}
+          onPrint={printReport}
+        />
+      </div>
+      <div className="hidden space-y-4 md:block">
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 no-print">
           <h3 className="text-base font-semibold text-brand">{tt("💰 财务总览 — 现金流 & 押金", "💰 Finance Overview — Cash Flow & Deposits")}</h3>
@@ -631,6 +647,7 @@ export default function FinanceOverviewClient() {
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
