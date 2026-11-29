@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { groupOf } from "@/lib/receiptMatch";
+import { useRoomRefs } from "./RoomRef";
 import { compareBuilding, compareUnitNo } from "@/lib/buildingNames";
 
 export interface PickTenant {
@@ -155,6 +156,8 @@ export default function UnitRoomSelect({
   invalid?: boolean;
 }) {
   const { t } = useLanguage();
+  // Room codes (PXC250305) shown after each room in the 房间 dropdown.
+  const refs = useRoomRefs();
   const filter = mode === "filter";
 
   const usable = useMemo(() => {
@@ -227,6 +230,7 @@ export default function UnitRoomSelect({
         roomList.map((r) => (
           <option key={r.roomCode} value={r.roomCode}>
             {roomText ? roomText(r, unit) : roomLabel(r.roomCode, unit.propertyCode)}
+            {refs?.[r.roomCode] ? ` · ${refs[r.roomCode]}` : ""}
           </option>
         ))}
     </select>

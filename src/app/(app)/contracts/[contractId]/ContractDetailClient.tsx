@@ -12,6 +12,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import ContractActions, { type ActionableContract } from "../ContractActions";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
+import RoomRef from "@/components/RoomRef";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -147,7 +148,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <Info label={t("房间", "Room")}>
             <Link href={`/rooms/${c.room.roomCode}`} className="text-brand hover:underline">
-              {c.room.roomCode}
+              {c.room.roomCode} <RoomRef roomCode={c.room.roomCode} />
             </Link>
           </Info>
           <Info label={t("楼盘地址", "Property Address")}>{c.propertyAddress || c.room.propertyName}</Info>

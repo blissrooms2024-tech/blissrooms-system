@@ -10,6 +10,7 @@ import Sheet from "@/components/Sheet";
 import { useLanguage } from "@/components/LanguageProvider";
 import { IconBed, IconBuilding, IconCamera, IconCheck, IconChevronRight, IconDots, IconPen, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@/components/icons";
 import RoomEditModal from "./RoomEditModal";
+import RoomRef from "@/components/RoomRef";
 
 interface Room {
   roomCode: string;
@@ -300,6 +301,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                     <Link href={`/rooms/${r.roomCode}`} className="min-w-0 flex-1">
                       <p className="flex min-w-0 items-baseline gap-1.5">
                         <b className="shrink-0 text-[15px] font-semibold text-gray-900">{r.roomCode}</b>
+                        <RoomRef roomCode={r.roomCode} className="shrink-0" />
                         <span className="truncate text-[13px] text-gray-700">
                           {r.isCarpark ? `🅿️ ${r.carparkLotNumber || t("车位", "Carpark")}` : r.roomType}
                         </span>
@@ -382,6 +384,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                         <Link href={`/rooms/${r.roomCode}`} className="font-semibold text-brand hover:underline">
                           {r.roomCode}
                         </Link>
+                        <RoomRef roomCode={r.roomCode} className="ml-1.5" />
                         {r.isCarpark && (
                           <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
                             🅿️ {r.carparkLotNumber || t("车位", "Carpark")}

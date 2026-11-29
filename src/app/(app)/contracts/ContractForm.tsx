@@ -8,6 +8,7 @@ import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import TenantPicker, { TenantOption } from "./TenantPicker";
+import RoomRef, { useRoomRefs } from "@/components/RoomRef";
 import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 
 interface VacantRoom {
@@ -89,6 +90,7 @@ export default function ContractForm({
   const [manual, setManual] = useState<Set<AutoKey>>(new Set());
   // 楼盘 → 单位号码 → 空房; the room chosen is form.roomCode.
   const tree = useUnitTree();
+  const refs = useRoomRefs();
   const [roomPick, setRoomPick] = useState<UnitRoomValue>(EMPTY_PICK);
   const vacantSet = useMemo(() => new Set(vacantRooms.map((r) => r.roomCode)), [vacantRooms]);
   const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
@@ -334,6 +336,17 @@ export default function ContractForm({
           roomLabelText={t("空房", "Vacant room")}
           roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)}${r.isCarpark ? ` · ${t("车位", "carpark")}` : ""}`}
         />
+        {form.roomCode && (
+          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/60 px-3 py-2 text-sm">
+            <span className="text-xs text-gray-500">Room code</span>
+            <RoomRef roomCode={form.roomCode} className="text-sm" />
+            {refs && !refs[form.roomCode] && (
+              <span className="text-xs text-gray-400">
+                {form.roomCode} · {t("这栋楼还没设代号 / 单位号码", "building code or unit number not set yet")}
+              </span>
+            )}
+          </div>
+        )}
         <Grid>
           {role === "ADMIN" && (
             <Field label={t("负责 Agent", "Assigned Agent")}>

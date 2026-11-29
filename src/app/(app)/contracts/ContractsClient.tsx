@@ -8,6 +8,7 @@ import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import ContractActions, { type ActionableContract } from "./ContractActions";
+import RoomRef from "@/components/RoomRef";
 
 export interface Contract extends ActionableContract {
   roomCode?: string;
@@ -310,7 +311,9 @@ export function ContractsTable({
                   {c.contractCode}
                 </Link>
               </Td>
-              <Td>{c.room?.roomCode}</Td>
+              <Td>
+                {c.room?.roomCode} <RoomRef roomCode={c.room?.roomCode} />
+              </Td>
               <Td>{c.tenantName}</Td>
               <Td>{c.agentName}</Td>
               <Td>{fmt(c._due)}</Td>
