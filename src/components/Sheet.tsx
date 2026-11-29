@@ -14,6 +14,7 @@ export default function Sheet({
   title,
   children,
   tall = false,
+  footer,
 }: {
   open: boolean;
   onClose: () => void;
@@ -21,6 +22,8 @@ export default function Sheet({
   children: ReactNode;
   /** Use most of the screen height (forms); otherwise size to content. */
   tall?: boolean;
+  /** Pinned under the scrolling body — a save button that stays in reach on a long list. */
+  footer?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   // Callers pass a fresh arrow function every render; keep the latest one in a ref so the
@@ -70,6 +73,7 @@ export default function Sheet({
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+        {footer && <div className="shrink-0 border-t border-gray-100 px-5 pb-3 pt-2.5">{footer}</div>}
       </div>
     </div>
   );

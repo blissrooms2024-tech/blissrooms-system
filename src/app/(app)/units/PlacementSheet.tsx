@@ -120,7 +120,24 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
   const sample = (building: string) => (knownBuilding(building) === "Pangsapuri Cemara" ? "A-09-07" : "27-01");
 
   return (
-    <Sheet open onClose={() => !saving && onClose()} title={t("设定楼盘 / 单位号码", "Buildings & unit numbers")} tall>
+    <Sheet
+      open
+      onClose={() => !saving && onClose()}
+      title={t("设定楼盘 / 单位号码", "Buildings & unit numbers")}
+      tall
+      footer={
+        units && (
+          <button type="button" onClick={save} disabled={saving} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
+            <IconCheck size={17} />
+            {saving
+              ? t("保存中…", "Saving…")
+              : changed.length
+                ? t(`保存（${changed.length} 个单位）`, `Save (${changed.length} unit${changed.length === 1 ? "" : "s"})`)
+                : t("没有改动，关掉", "Nothing changed — close")}
+          </button>
+        )
+      }
+    >
       {!units ? (
         <p className="py-8 text-center text-sm text-gray-400">{t("载入中…", "Loading…")}</p>
       ) : (
@@ -199,16 +216,6 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
               );
             })}
           </ul>
-          <div className="sticky bottom-0 -mx-5 -mb-5 mt-3 bg-white px-5 pb-5 pt-2.5">
-            <button type="button" onClick={save} disabled={saving} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
-              <IconCheck size={17} />
-              {saving
-                ? t("保存中…", "Saving…")
-                : changed.length
-                  ? t(`保存（${changed.length} 个单位）`, `Save (${changed.length} unit${changed.length === 1 ? "" : "s"})`)
-                  : t("没有改动，关掉", "Nothing changed — close")}
-            </button>
-          </div>
         </>
       )}
     </Sheet>
