@@ -54,6 +54,18 @@ export const NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [
   { key: "team", zh: "团队", en: "Team" },
 ];
 
+/** Groups with a bottom tab of their own on the phone (首页 · 楼盘 · 租务 · 收款 · 更多); every
+ * other page — 财务, 团队, 我的资料 — lights 更多. */
+export const TAB_GROUPS: NavGroup[] = ["property", "tenancy", "payments"];
+
+/** The menu page a path sits under — the longest menu link it starts with, so a contract
+ * (/contracts/CT-1) belongs to 合同 and a meter page (/utilities/PXC) to 抄表开单. */
+export function menuHrefFor(pathname: string, hrefs: string[]) {
+  let best: string | null = null;
+  for (const h of hrefs) if ((pathname === h || pathname.startsWith(h + "/")) && (!best || h.length > best.length)) best = h;
+  return best;
+}
+
 const meta = (icon: NavIcon, group: NavGroup) => ({ icon, group, tone: GROUP_TONE[group] });
 
 export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: Tone }> = {
