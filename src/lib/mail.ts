@@ -32,7 +32,13 @@ const MAINTENANCE_STATUS_LABELS_EN: Record<string, string> = {
 
 // Falls back to Vercel's own auto-provided deployment URL when NEXT_PUBLIC_APP_URL isn't
 // set, so email links never silently point at localhost in production.
+// On a Vercel *Preview* the links must point back at that same preview: it has its own database,
+// so a password-reset / verify link sent from a preview but opening the live site (whose
+// database never saw that token) would always say "链接无效".
 const APP_URL =
+  (process.env.VERCEL_ENV === "preview" && (process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL)
+    ? `https://${process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL}`
+    : null) ||
   process.env.NEXT_PUBLIC_APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
 
