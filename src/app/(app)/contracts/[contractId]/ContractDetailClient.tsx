@@ -5,6 +5,7 @@ import Link from "next/link";
 import { contractStatusLabel, contractStatusTone } from "@/lib/config";
 import { PILL } from "@/components/Pill";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
+import type { CommissionView } from "@/lib/commission";
 import { useLanguage } from "@/components/LanguageProvider";
 import UnitNotes from "@/components/UnitNotes";
 import Breadcrumbs from "@/components/Breadcrumbs";
@@ -42,6 +43,8 @@ interface ContractDetail extends ActionableContract {
   utilElectric: boolean;
   commAmount: number | null;
   commStatus: string | null;
+  /** Staff only — the commission as the 佣金 page has it (automatic for new contracts). */
+  _commission?: CommissionView | null;
   remarks: string | null;
   pdfLink: string | null;
   icFront: string | null;
@@ -163,7 +166,24 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <Info label={t("到期日", "Expiry Date")}>{fmtDate(c.expiredDate)}</Info>
           <Info label={t("租期", "Tenure")}>{c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}</Info>
           <Info label={t("佣金", "Commission")}>
-            {fmt(c.commAmount)} {c.commAmount ? `(${c.commStatus === "Paid" ? t("已付", "Paid") : t("待付", "Pending")})` : ""}
+            {c._commission ? (
+              <>
+                {fmt(c._commission.amount)}{" "}
+                <span className={c._commission.state === "PAID" ? "text-green-700" : c._commission.state === "READY" ? "text-amber-600" : "text-gray-500"}>
+                  ({c._commission.state === "PAID" ? t("已发", "Paid") : c._commission.state === "READY" ? t("待发", "To pay") : t("等入住/押金", "Waiting")})
+                </span>
+                {c._commission.auto && c._commission.months && (
+                  <span className="block text-xs text-gray-500">
+                    {t(
+                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月房租`,
+                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent`
+                    )}
+                  </span>
+                )}
+              </>
+            ) : (
+              "-"
+            )}
           </Info>
         </div>
       </div>

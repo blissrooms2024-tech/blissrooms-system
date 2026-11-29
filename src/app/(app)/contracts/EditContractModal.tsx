@@ -5,6 +5,8 @@ import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { monthsBetween, endDateFromTenure } from "@/lib/tenure";
+import { autoCommission, autoCommissionApplies, type CommissionTerms } from "@/lib/commission";
+import { fmtMoney } from "@/lib/format";
 
 function dv(v: unknown) {
   return v ? String(v).slice(0, 10) : "";
@@ -34,6 +36,8 @@ export default function EditContractModal({
   // — the amount is locked here to avoid drifting out of sync with it, and the status itself can
   // only ever be flipped through that dedicated payout flow, never by resaving this form.
   const [commAlreadyPaid, setCommAlreadyPaid] = useState(false);
+  // What decides whether the automatic commission applies (new tenant, agent's own contract).
+  const [commTerms, setCommTerms] = useState<CommissionTerms | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -77,6 +81,14 @@ export default function EditContractModal({
       setUtils({ electric: !!c.utilElectric, aircond: !!c.utilAircond, dryer: !!c.utilDryer });
       setProrataAlreadyBilled(Number(c.prorataAmount) > 0);
       setCommAlreadyPaid(c.commStatus === "Paid");
+      setCommTerms({
+        agentName: c.agentName,
+        renewedFromContractId: c.renewedFromContractId,
+        agentSignature: c.agentSignature,
+        tenantSignature: c.tenantSignature,
+        status: c.status,
+        roomRental: c.roomRental,
+      });
 
       const carparks: { roomCode: string; propertyName: string }[] = pageData.success ? pageData.vacantCarparks : [];
       // The contract's own already-assigned carpark isn't globally "vacant" anymore, but it
@@ -134,6 +146,18 @@ export default function EditContractModal({
       setLoading(false);
     }
   }
+
+  // The amount the commission rule gives, from what's on the form right now — shown while the
+  // amount field is left blank (blank = use it).
+  const autoComm =
+    form && commTerms && autoCommissionApplies({ ...commTerms, moveInDate: form.moveInDate || null, commencementDate: form.commencementDate || null })
+      ? autoCommission({
+          roomRental: form.roomRental,
+          tenureMonths: Number(form.tenureMonths) || null,
+          commencementDate: form.commencementDate || null,
+          expiredDate: form.expiredDate || null,
+        })
+      : null;
 
   return (
     <Modal onClose={onClose} wide>
@@ -291,6 +315,7 @@ export default function EditContractModal({
                 className="input disabled:bg-gray-100 disabled:text-gray-500"
                 disabled={commAlreadyPaid}
                 value={form.commAmount}
+                placeholder={autoComm ? t(`自动 ${fmtMoney(autoComm.amount)}`, `Auto ${fmtMoney(autoComm.amount)}`) : undefined}
                 onChange={(e) => set("commAmount", e.target.value)}
               />
             </Field>
@@ -304,6 +329,14 @@ export default function EditContractModal({
               )}
             </Field>
           </Row>
+          {autoComm && !commAlreadyPaid && (
+            <p className="-mt-1 text-xs text-gray-500">
+              {t(
+                `留空就自动算：${autoComm.months}/12 × 月租 = ${fmtMoney(autoComm.amount)}。填 0 = 这张没有佣金。租客做完入住检查、押金全部付清以后，才会在「Agent 佣金」变成待发。`,
+                `Left blank it's worked out for you: ${autoComm.months}/12 × monthly rent = ${fmtMoney(autoComm.amount)}. 0 = no commission on this one. It becomes payable on the Agent Commissions page once the tenant has done the move-in check and paid every deposit.`
+              )}
+            </p>
+          )}
 
           <div className="flex gap-4 pt-1 text-sm">
             <label className="flex cursor-pointer items-center gap-1.5">

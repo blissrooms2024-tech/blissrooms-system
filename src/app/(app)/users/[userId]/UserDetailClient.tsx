@@ -152,8 +152,8 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                         {c.commAmount !== null ? (
                           <>
                             {fmt(c.commAmount)}{" "}
-                            <span className={c.commStatus === "Paid" ? "text-green-700" : "text-amber-600"}>
-                              ({c.commStatus === "Paid" ? t("已付", "Paid") : t("待付", "Pending")})
+                            <span className={c.commStatus === "Paid" ? "text-green-700" : c.commStatus === "Waiting" ? "text-gray-500" : "text-amber-600"}>
+                              ({c.commStatus === "Paid" ? t("已付", "Paid") : c.commStatus === "Waiting" ? t("等入住/押金", "Waiting") : t("待付", "Pending")})
                             </span>
                           </>
                         ) : (
