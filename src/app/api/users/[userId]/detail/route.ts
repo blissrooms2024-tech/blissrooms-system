@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { commStatusOf, loadCommissions } from "@/lib/commissions";
 
 /** Admin/Boss drill-down into one user's full history — for a TENANT: every contract they're
  * on with its outstanding, every fee/deposit/rental bill ever issued to them, and every
@@ -106,19 +107,24 @@ export async function GET(
       paidDate: p.paidDate,
     }));
 
-    const agentContractsOut = agentContracts.map((c) => ({
-      contractCode: c.contractCode,
-      roomCode: c.room.roomCode,
-      tenantName: c.tenantName,
-      status: c.status,
-      commAmount: c.commAmount !== null ? Number(c.commAmount) : null,
-      commStatus: c.commAmount !== null ? c.commStatus : null,
-    }));
+    // Commission per contract as the 佣金 page has it (automatic ones included).
+    const commissions = new Map((agentContracts.length ? await loadCommissions({ agentId: u.id }) : []).map((r) => [r.id, r.commission]));
+    const agentContractsOut = agentContracts.map((c) => {
+      const comm = commissions.get(c.id);
+      return {
+        contractCode: c.contractCode,
+        roomCode: c.room.roomCode,
+        tenantName: c.tenantName,
+        status: c.status,
+        commAmount: comm ? comm.amount : null,
+        commStatus: comm ? commStatusOf(comm) : null,
+      };
+    });
     const commissionPaid = agentContractsOut
       .filter((c) => c.commStatus === "Paid")
       .reduce((s, c) => s + (c.commAmount ?? 0), 0);
     const commissionPending = agentContractsOut
-      .filter((c) => c.commAmount !== null && c.commStatus !== "Paid")
+      .filter((c) => c.commStatus === "Pending")
       .reduce((s, c) => s + (c.commAmount ?? 0), 0);
 
     return NextResponse.json({

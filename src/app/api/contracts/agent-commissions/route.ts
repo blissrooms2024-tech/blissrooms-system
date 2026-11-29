@@ -1,36 +1,37 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
+import { commStatusOf, loadCommissions } from "@/lib/commissions";
 
-/** Every contract with a commission amount on file, for the Admin-only 💰 Agent 佣金 page —
- * entering the amount (Edit Contract) and actually paying it out (here) are kept separate, so
- * this is the one place Admin sees everything owed/paid across every agent at once instead of
- * having to open each contract individually. */
+/** Every agent commission, for the Admin / Boss 💰 Agent 佣金 page: the new contracts' automatic
+ * ones (等入住/押金 until the tenant has done the move-in check and paid every deposit, then
+ * 待发) and the older contracts' typed-in ones, plus everything already paid. */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || (user.role !== "ADMIN" && user.role !== "BOSS")) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
 
-  const contracts = await prisma.contract.findMany({
-    where: { commAmount: { not: null } },
-    orderBy: { createdAt: "desc" },
-    include: { room: { select: { roomCode: true } }, agent: { select: { name: true, userCode: true } } },
-  });
-
+  const rows = await loadCommissions();
   return NextResponse.json({
     success: true,
     contracts: serialize(
-      contracts.map((c) => ({
+      rows.map((c) => ({
         contractCode: c.contractCode,
         roomCode: c.room.roomCode,
         tenantName: c.tenantName,
         agentName: c.agent.name,
         agentUserCode: c.agent.userCode,
-        commAmount: c.commAmount,
-        commStatus: c.commStatus,
+        contractStatus: c.status,
+        moveInDate: c.moveInDate,
+        commAmount: c.commission.amount,
+        commStatus: commStatusOf(c.commission),
         commPaidAt: c.commPaidAt,
+        auto: c.commission.auto,
+        half: c.commission.half,
+        signed: c.commission.signed,
+        movedIn: c.commission.movedIn,
+        depositsOwed: c.commission.depositsOwed,
       }))
     ),
   });

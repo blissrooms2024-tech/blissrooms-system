@@ -12,7 +12,8 @@ interface ContractRow {
   commStatus: string | null;
 }
 interface Data {
-  stats: { commissionPaid: number; commissionPending: number };
+  /** Pending = 可以发了；Waiting = 租客还没做入住检查或押金还没付清。 */
+  stats: { commissionPaid: number; commissionPending: number; commissionWaiting?: number };
   contracts: ContractRow[];
 }
 
@@ -51,12 +52,15 @@ export default function AgentCommissionClient() {
         <div className="flex flex-wrap gap-3.5">
           <Box n={fmtMoney(data.stats.commissionPaid)} l={t("佣金已发", "Commission Paid")} color="text-green-700" />
           <Box n={fmtMoney(data.stats.commissionPending)} l={t("佣金待发", "Commission Pending")} color="text-amber-600" />
+          {!!data.stats.commissionWaiting && (
+            <Box n={fmtMoney(data.stats.commissionWaiting)} l={t("等租客入住/付押金", "Waiting on move-in / deposit")} color="text-gray-600" />
+          )}
         </div>
       </div>
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         {rows.length === 0 ? (
-          <div className="py-6 text-center text-sm text-gray-400">{t("Admin 还没有帮任何合同填佣金金额", "Admin hasn't filled in a commission amount for any contract yet")}</div>
+          <div className="py-6 text-center text-sm text-gray-400">{t("还没有佣金记录", "No commissions yet")}</div>
         ) : (
           <>
             <div className="mb-2 text-xs text-gray-500">{t(`共 ${rows.length} 份合同`, `${rows.length} contracts total`)}</div>
@@ -77,11 +81,15 @@ export default function AgentCommissionClient() {
                   <td className="px-2.5 py-1.5 font-semibold">{fmtMoney(c.commAmount)}</td>
                   <td className="px-2.5 py-1.5">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        c.commStatus === "Paid" ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
+                      className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        c.commStatus === "Paid"
+                          ? "bg-green-50 text-green-700"
+                          : c.commStatus === "Waiting"
+                            ? "bg-gray-100 text-gray-600"
+                            : "bg-amber-50 text-amber-700"
                       }`}
                     >
-                      {c.commStatus === "Paid" ? t("已发", "Paid") : t("待发", "Pending")}
+                      {c.commStatus === "Paid" ? t("已发", "Paid") : c.commStatus === "Waiting" ? t("等入住/押金", "Waiting") : t("待发", "Pending")}
                     </span>
                   </td>
                 </tr>

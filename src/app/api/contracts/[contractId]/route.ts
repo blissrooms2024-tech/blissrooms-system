@@ -5,6 +5,7 @@ import { serialize } from "@/lib/serialize";
 import { contractEditSchema } from "@/lib/schemas/contract";
 import { RENT_ARREARS } from "@/lib/config";
 import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { loadCommission } from "@/lib/commissions";
 import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
@@ -67,6 +68,8 @@ export async function GET(
     }),
   ]);
   const pendingReview = Number(pendingReviewAgg._sum.amountPaid ?? 0);
+  // Staff only: the agent commission as the 佣金 page has it (automatic for new contracts).
+  const commission = user.role === "TENANT" ? null : ((await loadCommission(contract.id))?.commission ?? null);
   // Single source of truth for 总款/已收/还欠 — shared with the Payments breakdown, the
   // Contracts list, the lump-sum form and the user-detail drill-down, so this page can never
   // again show a different "还欠" than those other pages do for the same contract (it used to:
@@ -89,6 +92,7 @@ export async function GET(
       _outstanding: totalOutstanding,
       _rentEscalated: !!escalatedBill,
       _moveInDone: !!moveInForm,
+      _commission: commission,
       // Same rule as the Contracts list's "⛔ 已过期" badge — an ACTIVE contract past its own
       // expiredDate with no renewal yet, so the status badge here doesn't keep saying "生效中"
       // once the lease term is actually over.

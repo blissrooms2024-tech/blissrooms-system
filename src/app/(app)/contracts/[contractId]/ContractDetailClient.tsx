@@ -5,6 +5,7 @@ import Link from "next/link";
 import { contractStatusLabel, contractStatusTone } from "@/lib/config";
 import { PILL } from "@/components/Pill";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
+import type { CommissionView } from "@/lib/commission";
 import { useLanguage } from "@/components/LanguageProvider";
 import UnitNotes from "@/components/UnitNotes";
 import Breadcrumbs from "@/components/Breadcrumbs";
@@ -42,6 +43,8 @@ interface ContractDetail extends ActionableContract {
   utilElectric: boolean;
   commAmount: number | null;
   commStatus: string | null;
+  /** Staff only — the commission as the 佣金 page has it (automatic for new contracts). */
+  _commission?: CommissionView | null;
   remarks: string | null;
   pdfLink: string | null;
   icFront: string | null;
@@ -163,7 +166,21 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <Info label={t("到期日", "Expiry Date")}>{fmtDate(c.expiredDate)}</Info>
           <Info label={t("租期", "Tenure")}>{c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}</Info>
           <Info label={t("佣金", "Commission")}>
-            {fmt(c.commAmount)} {c.commAmount ? `(${c.commStatus === "Paid" ? t("已付", "Paid") : t("待付", "Pending")})` : ""}
+            {c._commission ? (
+              <>
+                {fmt(c._commission.amount)}{" "}
+                <span className={c._commission.state === "PAID" ? "text-green-700" : c._commission.state === "READY" ? "text-amber-600" : "text-gray-500"}>
+                  ({c._commission.state === "PAID" ? t("已发", "Paid") : c._commission.state === "READY" ? t("待发", "To pay") : t("等入住/押金", "Waiting")})
+                </span>
+                {c._commission.auto && (
+                  <span className="block text-xs text-gray-500">
+                    {c._commission.half ? t("自动：半年合约，半个月房租", "Automatic: half-year, half a month's rent") : t("自动：1 个月房租", "Automatic: one month's rent")}
+                  </span>
+                )}
+              </>
+            ) : (
+              "-"
+            )}
           </Info>
         </div>
       </div>
