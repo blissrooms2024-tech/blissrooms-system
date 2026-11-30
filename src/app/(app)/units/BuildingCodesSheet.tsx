@@ -21,6 +21,11 @@ const SUGGEST: [RegExp, string][] = [
   [/pixel|piksel/i, "PXC"],
   [/golden\s*triangle\s*1|\bgt\s*1\b/i, "GT1"],
   [/^\s*1\s*world/i, "1W"],
+  [/lumayan/i, "TLA"],
+  [/lestari/i, "PL"],
+  [/midah/i, "MR"],
+  [/cemara/i, "PC"],
+  [/platinum\s*splendo/i, "PS"],
 ];
 const suggest = (name: string) => SUGGEST.find(([re]) => re.test(name))?.[1] ?? "";
 
