@@ -12,6 +12,7 @@ import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
 import NewClaimSheet, { type ClaimUnit } from "./NewClaimSheet";
 import { sameReceipt } from "@/lib/receiptMatch";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type ClaimStatus = "PENDING" | "APPROVED" | "REJECTED" | "PAID";
 
@@ -59,6 +60,7 @@ function StatusBadge({ status }: { status: ClaimStatus }) {
 }
 
 export default function ClaimsClient({ role, openNew = false }: { role: string; openNew?: boolean }) {
+  const codeText = useCodeText();
   const { t, locale } = useLanguage();
   const toast = useToast();
 
@@ -132,11 +134,23 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
     const q = search.trim().toLowerCase();
     if (!q) return list;
     return list.filter((c) =>
-      [c.claimCode, c.submittedByName, c.propertyCode, c.propertyName, c.roomCode, c.notes, c.customLabel, c.merchant, c.receiptNo]
+      [
+        c.claimCode,
+        c.submittedByName,
+        c.propertyCode,
+        codeText.unit(c.propertyCode),
+        c.propertyName,
+        c.roomCode,
+        codeText.room(c.roomCode),
+        c.notes,
+        c.customLabel,
+        c.merchant,
+        c.receiptNo,
+      ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [tab, mine, claims, search]);
+  }, [tab, mine, claims, search, codeText]);
 
   // Claims that look like the same receipt as another one on screen (someone pressed 还是提交,
   // or two people claimed one receipt) — the reviewer should see that before approving.
@@ -314,6 +328,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
                         ? `${c.propertyCode}${c.roomCode ? ` / ${c.roomCode}` : ""}`
                         : t("🏢 公司开销", "🏢 Company overhead")}
                     </b>
+                    {c.roomCode ? <RoomRef roomCode={c.roomCode} className="ml-1" /> : <UnitRef propertyCode={c.propertyCode} className="ml-1" />}
                     {c.propertyName && <span className="text-gray-500"> · {c.propertyName}</span>}
                   </div>
                   <div>

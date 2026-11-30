@@ -8,6 +8,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { fmtDate } from "@/lib/format";
 import { FEES, RULES } from "@/lib/config";
 import { renewalDates } from "@/lib/tenure";
+import RoomRef from "@/components/RoomRef";
 
 interface Candidate {
   contractCode: string;
@@ -168,7 +169,7 @@ export default function RenewalClient() {
                     <Link href={`/contracts/${c.contractCode}`} className="font-semibold text-brand hover:underline">
                       {c.contractCode}
                     </Link>{" "}
-                    · {c.tenantName} · {c.roomCode} · {c.agentName}
+                    · {c.tenantName} · {c.roomCode} <RoomRef roomCode={c.roomCode} /> · {c.agentName}
                     <div className="text-xs text-gray-500">
                       {t("到期日", "Expiry Date")}: {fmtDate(c.expiredDate)}{" "}
                       {c.daysToExpiry !== null && c.daysToExpiry < 0 ? (

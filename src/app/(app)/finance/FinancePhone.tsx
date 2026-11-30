@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { useT } from "@/components/LanguageProvider";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 import type { Overview, Period } from "./FinanceOverviewClient";
+import RoomRef, { UnitRef } from "@/components/RoomRef";
 
 const DEPOSIT_TYPES: Record<string, [string, string]> = {
   DEPOSIT: ["押金", "Security"],
@@ -50,6 +51,27 @@ function More({ label, children }: { label: string; children: ReactNode }) {
       </summary>
       <ul className="mt-1 divide-y divide-gray-100">{children}</ul>
     </details>
+  );
+}
+
+/** "a · b · c" for a mix of text and code pills; empty parts are skipped. */
+function dots(parts: ReactNode[]) {
+  return parts
+    .filter((p) => p !== null && p !== undefined && p !== false && p !== "")
+    .map((p, i) => (
+      <Fragment key={i}>
+        {i > 0 && " · "}
+        {p}
+      </Fragment>
+    ));
+}
+
+/** "PXC-2503 [PXC2503] Pixel City 25-03" — a unit as it reads everywhere else. */
+function UnitTitle({ code, name }: { code: string; name: string }) {
+  return (
+    <>
+      {code} <UnitRef propertyCode={code} /> {name}
+    </>
   );
 }
 
@@ -150,7 +172,18 @@ export default function FinancePhone({
                   <Line
                     key={i}
                     title={x.tenantName}
-                    sub={[fmtDate(x.paidDate), x.roomCode || x.carparkCode || x.contractCode, `${x.typeLabel}${x.periodMonth ? `（${x.periodMonth}）` : ""}`, x.method].filter(Boolean).join(" · ")}
+                    sub={dots([
+                      fmtDate(x.paidDate),
+                      x.roomCode || x.carparkCode ? (
+                        <>
+                          {x.roomCode || x.carparkCode} <RoomRef roomCode={x.roomCode || x.carparkCode} />
+                        </>
+                      ) : (
+                        x.contractCode
+                      ),
+                      `${x.typeLabel}${x.periodMonth ? `（${x.periodMonth}）` : ""}`,
+                      x.method,
+                    ])}
                     amount={fmtMoney(x.amount)}
                   />
                 ))}
@@ -170,7 +203,11 @@ export default function FinancePhone({
                   <Line
                     key={i}
                     title={e.label}
-                    sub={[fmtDate(e.expenseDate), e.propertyCode ? `${e.propertyCode} ${e.propertyName}` : t("公司开销", "Company overhead"), e.notes].filter(Boolean).join(" · ")}
+                    sub={dots([
+                      fmtDate(e.expenseDate),
+                      e.propertyCode ? <UnitTitle code={e.propertyCode} name={e.propertyName} /> : t("公司开销", "Company overhead"),
+                      e.notes,
+                    ])}
                     amount={fmtMoney(e.amount)}
                   />
                 ))}
@@ -198,7 +235,7 @@ export default function FinancePhone({
                 {data.obligations.masterLeaseProperties.map((p) => (
                   <Line
                     key={`m-${p.propertyCode}`}
-                    title={`${p.propertyCode} ${p.name}`}
+                    title={<UnitTitle code={p.propertyCode} name={p.name} />}
                     sub={[t("整租", "Master lease"), p.landlord, p.ownerDeposit !== null ? t(`押金 ${fmtMoney(p.ownerDeposit)}`, `deposit ${fmtMoney(p.ownerDeposit)}`) : null].filter(Boolean).join(" · ")}
                     amount={t(`${fmtMoney(p.ownerRentalAmount)}/月`, `${fmtMoney(p.ownerRentalAmount)}/mo`)}
                   />
@@ -206,7 +243,7 @@ export default function FinancePhone({
                 {data.obligations.managedProperties.map((p) => (
                   <Line
                     key={`g-${p.propertyCode}`}
-                    title={`${p.propertyCode} ${p.name}`}
+                    title={<UnitTitle code={p.propertyCode} name={p.name} />}
                     sub={[t("代管", "Managed"), p.landlord, t(`管理费 ${(p.feeRate * 100).toFixed(1)}%`, `fee ${(p.feeRate * 100).toFixed(1)}%`), t(`已收 ${fmtMoney(p.collected)}`, `collected ${fmtMoney(p.collected)}`)]
                       .filter(Boolean)
                       .join(" · ")}
@@ -231,7 +268,7 @@ export default function FinancePhone({
                 />
               ))}
               {data.deposits.tenant.byProperty.map((p) => (
-                <Line key={p.propertyCode} title={`${p.propertyCode} ${p.name}`} sub={t("租客押金持有中", "Tenant deposits held")} amount={fmtMoney(p.amount)} />
+                <Line key={p.propertyCode} title={<UnitTitle code={p.propertyCode} name={p.name} />} sub={t("租客押金持有中", "Tenant deposits held")} amount={fmtMoney(p.amount)} />
               ))}
             </More>
           </Card>

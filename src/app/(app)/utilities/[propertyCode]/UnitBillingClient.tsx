@@ -17,6 +17,7 @@ import MonthSwitcher from "../MonthSwitcher";
 import MeterSetupSheet from "./MeterSetupSheet";
 import ExemptionSheet from "./ExemptionSheet";
 import RunView from "./RunView";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type Draft = { previous: string; reading: string; usage: string; direct: boolean; photoUrl: string | null; uploading: boolean };
 
@@ -49,6 +50,7 @@ export default function UnitBillingClient({
   /** The 水电 tab on the unit's page: no back link or title, and the URL keeps its ?tab=. */
   embedded?: boolean;
 }) {
+  const codeText = useCodeText();
   const { t } = useLanguage();
   const toast = useToast();
   const [data, setData] = useState<UnitBilling | null>(null);
@@ -243,11 +245,13 @@ export default function UnitBillingClient({
   }
 
   const kindLabel = (k: UtilityKind) => t(KIND_LABELS[k].zh, KIND_LABELS[k].en);
+  // " PXC-01 PXC250301" for the line below (text only, so it reads in one sentence).
+  const roomWithRef = (roomCode: string | null) => (roomCode ? ` ${[roomCode, codeText.room(roomCode)].filter(Boolean).join(" ")}` : "");
   // Meters that only start in a later month, e.g. aircon moving from top-up to monthly billing.
   const upcomingText = data?.upcoming.length
     ? t(
-        `还没开始收：${data.upcoming.map((m) => `${KIND_LABELS[m.kind].zh}${m.roomCode ? ` ${m.roomCode}` : ""}（${monthZh(m.startPeriod)}起）`).join("、")}`,
-        `Not billed yet: ${data.upcoming.map((m) => `${KIND_LABELS[m.kind].en}${m.roomCode ? ` ${m.roomCode}` : ""} (from ${m.startPeriod})`).join(", ")}`
+        `还没开始收：${data.upcoming.map((m) => `${KIND_LABELS[m.kind].zh}${roomWithRef(m.roomCode)}（${monthZh(m.startPeriod)}起）`).join("、")}`,
+        `Not billed yet: ${data.upcoming.map((m) => `${KIND_LABELS[m.kind].en}${roomWithRef(m.roomCode)} (from ${m.startPeriod})`).join(", ")}`
       )
     : "";
   const roomOf = (tn: TenancyRow) => calc?.result.tenants.find((x) => x.tenancy.contractId === tn.contractId);
@@ -295,6 +299,7 @@ export default function UnitBillingClient({
           ) : (
             <h1 className="text-xl font-semibold text-gray-900">
               {propertyCode}
+              <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
               {data && <span className="ml-1.5 text-base font-normal text-gray-500">{data.unit.name}</span>}
             </h1>
           )}
@@ -365,7 +370,7 @@ export default function UnitBillingClient({
                           <KindIcon kind={m.kind} />
                         </span>
                         <span className="truncate">
-                          {kindLabel(m.kind)} · {m.roomCode ?? t("整个单位", "whole unit")}
+                          {kindLabel(m.kind)} · {m.roomCode ?? t("整个单位", "whole unit")} <RoomRef roomCode={m.roomCode} />
                         </span>
                       </span>
                       <button
@@ -492,7 +497,7 @@ export default function UnitBillingClient({
                     <li key={tn.contractId} className={`py-3 ${skipped ? "opacity-50" : ""}`}>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="min-w-0">
-                          <b className="font-semibold">{tn.roomCode}</b> <span className="text-sm text-gray-600">{tn.tenantName}</span>
+                          <b className="font-semibold">{tn.roomCode}</b> <RoomRef roomCode={tn.roomCode} /> <span className="text-sm text-gray-600">{tn.tenantName}</span>
                         </span>
                         <b className="shrink-0 text-lg tabular-nums">{skipped ? "—" : fmtMoney(round2(total))}</b>
                       </div>

@@ -9,6 +9,7 @@ import { IconPlus, IconTrash } from "@/components/icons";
 import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
 import { BILLED_KINDS } from "@/lib/features";
 import type { UnitBilling } from "@/lib/utilityBilling";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type Meter = UnitBilling["meters"][number];
 
@@ -36,6 +37,7 @@ export default function MeterSetupSheet({
   initialKind?: UtilityKind;
   onChanged: () => void;
 }) {
+  const codeText = useCodeText();
   const { t } = useLanguage();
   const toast = useToast();
   // First month to bill: last month, this month or next month. Starts on the month being
@@ -114,14 +116,23 @@ export default function MeterSetupSheet({
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={t(`${data.unit.propertyCode} 的电表`, `${data.unit.propertyCode} meters`)} tall>
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={
+          <>
+            {data.unit.propertyCode} <UnitRef propertyCode={data.unit.propertyCode} className="align-middle" /> {t("的电表", "meters")}
+          </>
+        }
+        tall
+      >
         {allMeters.length > 0 ? (
           <ul className="mb-4 divide-y divide-gray-100 rounded-2xl border border-gray-100">
             {allMeters.map((m) => (
               <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-gray-900">
-                    {t(KIND_LABELS[m.kind].zh, KIND_LABELS[m.kind].en)} · {where(m)}
+                    {t(KIND_LABELS[m.kind].zh, KIND_LABELS[m.kind].en)} · {where(m)} <RoomRef roomCode={m.roomCode} />
                   </span>
                   <span className="block text-xs text-gray-500">
                     {t(`${monthZh(m.startPeriod)}起`, `From ${m.startPeriod}`)} ·{" "}
@@ -158,6 +169,7 @@ export default function MeterSetupSheet({
               {data.rooms.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.roomCode}
+                  {codeText.room(r.roomCode) ? ` ${codeText.room(r.roomCode)}` : ""}
                   {roomsWithAc.has(r.id) && form.kind === "AC" ? t("（已有冷气电表）", " (has an aircon meter)") : ""}
                 </option>
               ))}

@@ -32,14 +32,25 @@ function roomPart(roomCode: string, propertyCode: string): string {
 }
 
 export function roomRef(i: RoomRefInput): string | null {
+  const unit = unitRef(i);
+  if (!unit) return null;
+  const room = roomPart(i.roomCode, i.propertyCode);
+  if (!room) return null;
+  return `${unit}${i.isCarpark && !room.startsWith("CP") ? "CP" : ""}${room}`;
+}
+
+/**
+ * The unit's part of the Room code — building code + unit number, e.g. PXC2503 (Pixel City
+ * 25-03), PCA0907 (Cemara A-09-07). Shown wherever something belongs to a whole unit rather than
+ * one room (报销, 水电, 屋主账单…), so a unit reads the same everywhere as its rooms do.
+ */
+export function unitRef(i: Pick<RoomRefInput, "buildingCode" | "unitNo" | "unitName">): string | null {
   const code = (i.buildingCode ?? "").trim().toUpperCase();
   if (!code) return null;
   const unit = i.unitNo || findUnitNo(i.unitName);
   if (!unit) return null;
   const unitPart = unit.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-  const room = roomPart(i.roomCode, i.propertyCode);
-  if (!unitPart || !room) return null;
-  return `${code}${unitPart}${i.isCarpark && !room.startsWith("CP") ? "CP" : ""}${room}`;
+  return unitPart ? `${code}${unitPart}` : null;
 }
 
 /** Building code as typed by Boss / Admin: letters and digits only, upper case, max 6. */

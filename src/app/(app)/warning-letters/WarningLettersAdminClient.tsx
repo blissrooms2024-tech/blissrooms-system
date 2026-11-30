@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate } from "@/lib/format";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface Letter {
   letterCode: string;
@@ -18,6 +19,7 @@ interface Letter {
 }
 
 export default function WarningLettersAdminClient({ role }: { role: string }) {
+  const codeText = useCodeText();
   const { t } = useLanguage();
   const [letters, setLetters] = useState<Letter[] | null>(null);
   const [error, setError] = useState("");
@@ -68,7 +70,8 @@ export default function WarningLettersAdminClient({ role }: { role: string }) {
         (l) =>
           l.tenantName.toLowerCase().includes(keyword) ||
           l.contractCode.toLowerCase().includes(keyword) ||
-          l.roomCode.toLowerCase().includes(keyword)
+          l.roomCode.toLowerCase().includes(keyword) ||
+          codeText.room(l.roomCode).toLowerCase().includes(keyword)
       )
     : letters!;
 
@@ -101,7 +104,7 @@ export default function WarningLettersAdminClient({ role }: { role: string }) {
                   <Link href={`/contracts/${l.contractCode}`} className="text-brand hover:underline">
                     {l.contractCode}
                   </Link>{" "}
-                  · {l.roomCode}
+                  · {l.roomCode} <RoomRef roomCode={l.roomCode} />
                 </div>
                 <div className="text-xs text-gray-400">
                   {fmtDate(l.createdAt)} ·{" "}

@@ -5,6 +5,7 @@ import { IconChevronRight } from "@/components/icons";
 import TenantContact from "@/components/TenantContact";
 import UnitRoomSelect, { roomLabel, unitLabel, type PickUnit, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { contractStatusLabel, ROOM_STATUS_BADGE, roomStatusLabel } from "@/lib/config";
+import RoomRef, { UnitRef } from "@/components/RoomRef";
 
 /**
  * Top of the 楼盘 page: 楼盘 → 单位号码 → 房间. Picking a 楼盘 narrows the list below; a unit
@@ -39,6 +40,7 @@ export default function UnitQuickFind({ units, value, onChange }: { units: PickU
             <span className="ml-1.5 text-[12px] font-normal text-brand/70">
               {unit.name} · {unit.propertyCode}
             </span>
+            <UnitRef propertyCode={unit.propertyCode} className="ml-1.5 align-middle" />
           </span>
           <IconChevronRight size={16} className="shrink-0" />
         </Link>
@@ -48,6 +50,7 @@ export default function UnitQuickFind({ units, value, onChange }: { units: PickU
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <b className="text-[15px] font-semibold text-gray-900">{room.roomCode}</b>
+            <RoomRef roomCode={room.roomCode} className="shrink-0" />
             {room.roomType && <span className="truncate text-[12px] text-gray-500">{room.roomType}</span>}
             <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${ROOM_STATUS_BADGE[room.status ?? ""] ?? "bg-gray-100 text-gray-600"}`}>
               {roomStatusLabel(room.status ?? "", locale)}

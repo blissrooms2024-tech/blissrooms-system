@@ -5,6 +5,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import UnitRoomSelect, { EMPTY_PICK, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
+import RoomRef from "@/components/RoomRef";
 
 interface TenantOption {
   contractCode: string;
@@ -228,7 +229,7 @@ export default function BulkBillClient() {
                       onChange={() => toggle(tn.contractCode)}
                     />
                     <span>
-                      {tn.contractCode} · {tn.roomCode} · {tn.tenantName}
+                      {tn.contractCode} · {tn.roomCode} <RoomRef roomCode={tn.roomCode} /> · {tn.tenantName}
                     </span>
                     {form.type === "AC" && (
                       <span className={tn.hasAircon ? "text-xs text-sky-600" : "text-xs text-red-500"}>

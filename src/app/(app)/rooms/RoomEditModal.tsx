@@ -5,6 +5,7 @@ import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { ROOM_TYPE_OPTIONS } from "@/lib/config";
+import RoomRef from "@/components/RoomRef";
 
 const isPresetType = (t: string) => (ROOM_TYPE_OPTIONS as readonly string[]).includes(t);
 
@@ -83,7 +84,7 @@ export default function RoomEditModal({
   return (
     <Modal onClose={onClose}>
       <h3 className="mb-3.5 text-lg font-bold text-brand">
-        ✏️ {t("编辑房间", "Edit Room")} — {room.roomCode}
+        ✏️ {t("编辑房间", "Edit Room")} — {room.roomCode} <RoomRef roomCode={room.roomCode} className="align-middle" />
       </h3>
       <div className="space-y-3">
         <div>

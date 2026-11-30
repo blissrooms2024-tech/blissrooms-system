@@ -7,6 +7,7 @@ import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EditUserModal, { EditableUser } from "./EditUserModal";
 import { useLanguage } from "@/components/LanguageProvider";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface UserRow {
   userCode: string;
@@ -21,6 +22,7 @@ interface UserRow {
 }
 
 export default function UsersClient() {
+  const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [users, setUsers] = useState<UserRow[] | null>(null);
@@ -142,7 +144,10 @@ export default function UsersClient() {
         u.email.toLowerCase().includes(keyword) ||
         u.userCode.toLowerCase().includes(keyword) ||
         (u.phone ?? "").toLowerCase().includes(keyword) ||
-        (u.roomCode ?? "").toLowerCase().includes(keyword)
+        (u.roomCode ?? "").toLowerCase().includes(keyword) ||
+        (u.roomCode ?? "")
+          .split(", ")
+          .some((rc) => codeText.room(rc).toLowerCase().includes(keyword))
       );
     }) ?? null;
 
@@ -234,6 +239,9 @@ export default function UsersClient() {
                           <Link href={`/rooms/${u.roomCode.split(", ")[0]}`} className="text-brand hover:underline">
                             {u.roomCode}
                           </Link>
+                          {u.roomCode.split(", ").map((rc) => (
+                            <RoomRef key={rc} roomCode={rc} className="ml-1" />
+                          ))}
                           {u.roomContractStatus && (
                             <span className="ml-1 text-xs text-gray-400">
                               ({contractStatusLabel(u.roomContractStatus, locale)})

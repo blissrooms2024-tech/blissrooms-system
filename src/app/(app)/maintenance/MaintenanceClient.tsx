@@ -12,6 +12,7 @@ import UnitRoomSelect, { EMPTY_PICK, pickOf, roomLabel, useUnitTree, type PickRo
 import { maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -91,6 +92,7 @@ interface AssignDraft {
 /** `propertyCode`: the 维修 tab on a unit's page — only that unit's requests, and new ones are
  * opened for its rooms. */
 export default function MaintenanceClient({ canAct, propertyCode }: { canAct: boolean; propertyCode?: string }) {
+  const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [items, setItems] = useState<MaintenanceRow[] | null>(null);
@@ -388,6 +390,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       r.requestCode.toLowerCase().includes(closedQ) ||
       r.contractCode.toLowerCase().includes(closedQ) ||
       r.roomCode.toLowerCase().includes(closedQ) ||
+      codeText.room(r.roomCode).toLowerCase().includes(closedQ) ||
       r.title.toLowerCase().includes(closedQ) ||
       (r.assignedTo ?? "").toLowerCase().includes(closedQ) ||
       (r.tenantName ?? "").toLowerCase().includes(closedQ)
@@ -426,7 +429,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       <Link href={`/contracts/${r.contractCode}`} className="text-brand hover:underline">
                         {r.contractCode}
                       </Link>{" "}
-                      · {r.roomCode} · {r.tenantName}
+                      · {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName}
                     </div>
                     <div className="mt-0.5 text-sm">
                       <b>{r.title}</b>
@@ -721,7 +724,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                 <div key={r.requestCode} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-50 py-2 text-sm last:border-none">
                   <div>
                     <span className="text-gray-400">{r.requestCode} · </span>
-                    <b>{r.contractCode}</b> · {r.roomCode} · {r.title}
+                    <b>{r.contractCode}</b> · {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.title}
                     {r.assignedTo && <span className="text-gray-400"> · {r.assignedTo}</span>}
                     {r.cost != null && (
                       <span className={costUnpaid ? "font-semibold text-amber-600" : "text-gray-500"}>
