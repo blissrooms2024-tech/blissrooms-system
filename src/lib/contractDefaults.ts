@@ -8,12 +8,12 @@
  *  - Security deposit = 2 months of room rent (carpark not included)
  *  - Utilities deposit = 0.5 month of room rent
  *  - Access card RM100 · Admin fee RM200 · 12-month tenure
- *  - Tenancy starts on the 1st of the month after move-in (or the move-in day if it's the 1st);
- *    the days in between are charged as pro-rata rent, due on the move-in day. Move-in dates
+ *  - The tenancy start date is picked by the Agent (not guessed from move-in); expiry follows
+ *    from it. Pro-rata rent is ticked and its days typed by the Agent, due on the move-in day. Move-in dates
  *    often shift, so the Agent can type the number of pro-rata days instead; the amount is then
  *    days × (monthly rent ÷ days in that month).
  */
-import { QUOTE_DEFAULTS, addMonthsDay, defaultCommencement, isoDay, parseDay } from "./quote";
+import { QUOTE_DEFAULTS, addMonthsDay, isoDay, parseDay } from "./quote";
 
 const DAY = 24 * 3600 * 1000;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -59,11 +59,9 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
   const tenure = Number.isFinite(i.tenureMonths) && i.tenureMonths > 0 ? i.tenureMonths : CONTRACT_DEFAULT_RULES.tenureMonths;
 
   const moveIn = parseDay(i.moveInDate);
-  const commencementDate = i.commencementDate && parseDay(i.commencementDate) !== null
-    ? i.commencementDate
-    : moveIn !== null
-      ? defaultCommencement(i.moveInDate)
-      : "";
+  // The tenancy start is never guessed from move-in (a tenant can move in on the 2nd with the
+  // tenancy starting on the 1st) — the Agent picks it.
+  const commencementDate = i.commencementDate && parseDay(i.commencementDate) !== null ? i.commencementDate : "";
   const start = commencementDate ? parseDay(commencementDate) : null;
 
   const expiredDate = start !== null ? isoDay(parseDay(addMonthsDay(commencementDate, Math.round(tenure)))! - DAY) : "";

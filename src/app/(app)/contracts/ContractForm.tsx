@@ -26,7 +26,6 @@ interface Agent {
 type AutoKey =
   | "roomRental"
   | "carparkRental"
-  | "commencementDate"
   | "tenureMonths"
   | "expiredDate"
   | "securityDeposit"
@@ -102,7 +101,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -127,10 +126,10 @@ export default function ContractForm({
       roomRental: num(roomRental),
       carparkRental: num(carparkRental),
       moveInDate: form.moveInDate,
-      commencementDate: isManual("commencementDate") ? form.commencementDate : "",
+      commencementDate: form.commencementDate,
       tenureMonths: isManual("tenureMonths") ? num(form.tenureMonths) : CONTRACT_DEFAULT_RULES.tenureMonths,
     });
-    const commencementDate = isManual("commencementDate") ? form.commencementDate : base.commencementDate;
+    const commencementDate = base.commencementDate;
 
     let tenureMonths: string;
     if (isManual("tenureMonths")) tenureMonths = form.tenureMonths;
@@ -163,7 +162,7 @@ export default function ContractForm({
       prorataDueDate: !hasProrata ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
       monthlyRent: num(roomRental) + num(carparkRental),
-    } satisfies Record<AutoKey, string> & { prorataMonthDays: number; monthlyRent: number };
+    } satisfies Record<AutoKey, string> & { commencementDate: string; prorataMonthDays: number; monthlyRent: number };
   }, [form, manual, listing, carparkListing, hasProrata]);
 
   const total = useMemo(() => {
@@ -240,12 +239,13 @@ export default function ContractForm({
     e.preventDefault();
     const rentOk = Number(values.roomRental) > 0;
     const prorataBad = hasProrata && !(Number(form.prorataDays) > 0 && Number(values.prorataAmount) > 0 && values.prorataDueDate);
-    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad };
-    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata) {
+    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate };
+    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata || nextErrors.start) {
       setErrors(nextErrors);
       const missing = [
         nextErrors.roomCode && t("房间", "room"),
         nextErrors.tenant && t("租客", "tenant"),
+        nextErrors.start && t("租约开始日", "tenancy start"),
         nextErrors.rent && t("房租", "rent"),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
         nextErrors.prorata && t("Pro-rata 天数", "pro-rata days"),
@@ -389,9 +389,18 @@ export default function ContractForm({
           <Field label={t("Move-in 入住日", "Move-in Date")}>
             <input type="date" className="input" value={form.moveInDate} onChange={(e) => set("moveInDate", e.target.value)} />
           </Field>
-          {auto("commencementDate", t("租约开始日", "Tenancy Start"), "date", {
-            hint: t("默认：入住后下个月 1 号", "Default: 1st of the month after move-in"),
-          })}
+          <Field label={t("租约开始日", "Tenancy Start")}>
+            <input
+              type="date"
+              className={`input ${errors.start ? "border-red-400 ring-1 ring-red-300" : ""}`}
+              value={form.commencementDate}
+              onChange={(e) => {
+                set("commencementDate", e.target.value);
+                setErrors((x) => ({ ...x, start: false }));
+              }}
+            />
+            <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("请自己选，不会跟入住日自动变", "Pick it yourself — it doesn't follow the move-in date")}</div>
+          </Field>
           {auto("tenureMonths", t("租期 (月)", "Tenure (months)"))}
           {auto("expiredDate", t("到期日", "Expiry Date"), "date")}
         </Grid>

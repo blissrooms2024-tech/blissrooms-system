@@ -83,8 +83,8 @@ const PAGE_GUIDES: { match: (p: string) => boolean; key: string; steps: Step[] }
       },
       {
         targets: ["contract-dates"],
-        zh: ["② 填 Move-in 日期", "租约开始日 (下个月 1 号)、租期 12 个月、到期日，全部自动计算。特别情况才改。"],
-        en: ["② Move-in date", "Tenancy start (1st of next month), 12-month tenure and expiry are all filled in for you. Only change them for special cases."],
+        zh: ["② 填入住日和租约开始日", "租约开始日请自己选（不会跟入住日自动变）；租期 12 个月和到期日自动计算。"],
+        en: ["② Move-in & tenancy start", "Pick the tenancy start yourself (it doesn't follow move-in); the 12-month tenure and expiry are filled in for you."],
       },
       {
         targets: ["contract-money"],
