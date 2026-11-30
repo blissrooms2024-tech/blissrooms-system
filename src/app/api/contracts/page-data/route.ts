@@ -34,7 +34,7 @@ export async function GET() {
       prisma.room.findMany({
         // An agent never gets a test unit's room to sign a tenant into.
         where: { status: "VACANT", ...(user.role === "AGENT" ? AGENT_VISIBLE_ROOM : {}) },
-        select: { roomCode: true, propertyName: true, isCarpark: true },
+        select: { roomCode: true, propertyName: true, isCarpark: true, roomRental: true, carparkRental: true, securityDeposit: true },
       }),
       user.role === "ADMIN"
         ? prisma.user.findMany({
@@ -93,14 +93,22 @@ export async function GET() {
       });
     });
 
+    // Listing prices as plain numbers — the new-contract form pre-fills rent and works out the
+    // deposits from them.
+    const vacantNums = vacantRooms.map((r) => ({
+      ...r,
+      roomRental: Number(r.roomRental),
+      carparkRental: Number(r.carparkRental),
+      securityDeposit: Number(r.securityDeposit),
+    }));
     return NextResponse.json({
       success: true,
       contracts: list,
       // "vacant" is every vacant room including carparks — a carpark can itself be the main
       // room on a carpark-only contract. "vacantCarparks" is only carparks, for the separate
       // optional carpark-add-on picker on a non-carpark contract.
-      vacant: vacantRooms,
-      vacantCarparks: vacantRooms.filter((r) => r.isCarpark),
+      vacant: vacantNums,
+      vacantCarparks: vacantNums.filter((r) => r.isCarpark),
       agents,
     });
   } catch (e) {

@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useState, FormEvent } from "react";
-import { monthsBetween, endDateFromTenure } from "@/lib/tenure";
+import { useCallback, useMemo, useRef, useState, FormEvent } from "react";
+import { monthsBetween } from "@/lib/tenure";
+import { computeContractDefaults, numText, CONTRACT_DEFAULT_RULES } from "@/lib/contractDefaults";
+import { fmtMoney } from "@/lib/format";
+import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import TenantPicker, { TenantOption } from "./TenantPicker";
@@ -10,29 +13,48 @@ import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type
 interface VacantRoom {
   roomCode: string;
   propertyName: string;
+  roomRental?: number;
+  carparkRental?: number;
 }
 interface Agent {
   userCode: string;
   name: string;
 }
 
+/** Fields the system fills in by itself; the Agent types over one only when the deal differs. */
+type AutoKey =
+  | "roomRental"
+  | "carparkRental"
+  | "commencementDate"
+  | "tenureMonths"
+  | "expiredDate"
+  | "securityDeposit"
+  | "utilitiesDeposit"
+  | "accessCardDeposit"
+  | "adminFee"
+  | "prorataDays"
+  | "prorataAmount"
+  | "prorataDueDate";
+
 const initialForm = {
   roomCode: "",
   carparkRoomCode: "",
   agentId: "",
   moveInDate: "",
-  commencementDate: "",
-  expiredDate: "",
-  tenureMonths: "",
+  remarks: "",
+  // Manual values for the auto fields — only used once that field is in `manual`.
   roomRental: "",
-  carparkRental: "0",
+  carparkRental: "",
+  commencementDate: "",
+  tenureMonths: "",
+  expiredDate: "",
   securityDeposit: "",
   utilitiesDeposit: "",
-  accessCardDeposit: "0",
+  accessCardDeposit: "",
   adminFee: "",
+  prorataDays: "",
   prorataAmount: "",
   prorataDueDate: "",
-  remarks: "",
   // Not agent-editable here — nationality/occupation/company/carPlate/emergency contact are
   // secondary personal info the tenant fills in themselves after signup (my-tenancy → 个人资料),
   // same as bank details (我的资料). contactNumber/email are still silently pre-filled from the
@@ -40,6 +62,13 @@ const initialForm = {
   contactNumber: "",
   email: "",
 };
+type FormState = typeof initialForm;
+
+interface Receipt {
+  name: string;
+  dataUrl: string;
+  isPdf: boolean;
+}
 
 export default function ContractForm({
   role,
@@ -56,7 +85,8 @@ export default function ContractForm({
 }) {
   const toast = useToast();
   const t = useT();
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState<FormState>(initialForm);
+  const [manual, setManual] = useState<Set<AutoKey>>(new Set());
   // 楼盘 → 单位号码 → 空房; the room chosen is form.roomCode.
   const tree = useUnitTree();
   const [roomPick, setRoomPick] = useState<UnitRoomValue>(EMPTY_PICK);
@@ -64,42 +94,158 @@ export default function ContractForm({
   const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
   const [tenant, setTenant] = useState<TenantOption | null>(null);
   const [utils, setUtils] = useState({ electric: false, aircond: false, dryer: false });
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [readingReceipt, setReadingReceipt] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean }>({});
 
-  function selectTenant(t: TenantOption | null) {
-    setTenant(t);
-    if (t) setErrors((e) => ({ ...e, tenant: false }));
-    if (t) {
+  // ---------------------------------------------------------------- automatic figures
+  const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
+  const carparkListing = useMemo(
+    () => vacantCarparks.find((r) => r.roomCode === form.carparkRoomCode),
+    [vacantCarparks, form.carparkRoomCode]
+  );
+
+  const values = useMemo(() => {
+    const isManual = (k: AutoKey) => manual.has(k);
+    const num = (s: string) => (s.trim() === "" ? 0 : Number(s));
+
+    const autoRoom = listing?.roomRental && listing.roomRental > 0 ? numText(listing.roomRental) : "";
+    const autoCarpark = carparkListing
+      ? numText((carparkListing.roomRental || 0) > 0 ? carparkListing.roomRental! : carparkListing.carparkRental || 0)
+      : "0";
+    const roomRental = isManual("roomRental") ? form.roomRental : autoRoom;
+    const carparkRental = isManual("carparkRental") ? form.carparkRental : autoCarpark;
+
+    // First pass for the start date (needs only move-in).
+    const base = computeContractDefaults({
+      roomRental: num(roomRental),
+      carparkRental: num(carparkRental),
+      moveInDate: form.moveInDate,
+      commencementDate: isManual("commencementDate") ? form.commencementDate : "",
+      tenureMonths: isManual("tenureMonths") ? num(form.tenureMonths) : CONTRACT_DEFAULT_RULES.tenureMonths,
+    });
+    const commencementDate = isManual("commencementDate") ? form.commencementDate : base.commencementDate;
+
+    let tenureMonths: string;
+    if (isManual("tenureMonths")) tenureMonths = form.tenureMonths;
+    else if (isManual("expiredDate") && commencementDate && form.expiredDate) {
+      const m = monthsBetween(commencementDate, form.expiredDate);
+      tenureMonths = m > 0 ? String(m) : String(CONTRACT_DEFAULT_RULES.tenureMonths);
+    } else tenureMonths = String(CONTRACT_DEFAULT_RULES.tenureMonths);
+
+    const d = computeContractDefaults({
+      roomRental: num(roomRental),
+      carparkRental: num(carparkRental),
+      moveInDate: form.moveInDate,
+      commencementDate,
+      tenureMonths: num(tenureMonths),
+      prorataDays: isManual("prorataDays") ? num(form.prorataDays) : null,
+    });
+
+    const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
+    return {
+      roomRental,
+      carparkRental,
+      commencementDate,
+      tenureMonths,
+      expiredDate: pick("expiredDate", d.expiredDate),
+      securityDeposit: pick("securityDeposit", numText(d.securityDeposit)),
+      utilitiesDeposit: pick("utilitiesDeposit", numText(d.utilitiesDeposit)),
+      accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
+      adminFee: pick("adminFee", numText(d.adminFee)),
+      prorataDays: pick("prorataDays", String(d.prorataDays)),
+      prorataAmount: pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
+      prorataDueDate: pick("prorataDueDate", d.prorataDueDate),
+      prorataMonthDays: d.prorataMonthDays,
+      monthlyRent: num(roomRental) + num(carparkRental),
+    } satisfies Record<AutoKey, string> & { prorataMonthDays: number; monthlyRent: number };
+  }, [form, manual, listing, carparkListing]);
+
+  const total = useMemo(() => {
+    const n = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0);
+    // Same sum the server stores as totalOutstanding: 1st month rent (booking) + carpark +
+    // deposits + access card + admin fee + pro-rata.
+    return (
+      n(values.roomRental) +
+      n(values.carparkRental) +
+      n(values.securityDeposit) +
+      n(values.utilitiesDeposit) +
+      n(values.accessCardDeposit) +
+      n(values.adminFee) +
+      n(values.prorataAmount)
+    );
+  }, [values]);
+
+  // ---------------------------------------------------------------- handlers
+  function selectTenant(tn: TenantOption | null) {
+    setTenant(tn);
+    if (tn) {
+      setErrors((e) => ({ ...e, tenant: false }));
       setForm((f) => ({
         ...f,
-        email: f.email || t.email,
-        contactNumber: f.contactNumber || t.phone || "",
+        email: f.email || tn.email,
+        contactNumber: f.contactNumber || tn.phone || "",
       }));
     }
   }
 
-  function set<K extends keyof typeof initialForm>(key: K, value: string) {
+  function set<K extends keyof FormState>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
     if (key === "roomCode" && value) setErrors((e) => ({ ...e, roomCode: false }));
   }
 
-  function onDateChange(field: "commencementDate" | "expiredDate" | "tenureMonths", value: string) {
-    const next = { ...form, [field]: value };
-    if (next.commencementDate && next.expiredDate && field !== "tenureMonths") {
-      const m = monthsBetween(next.commencementDate, next.expiredDate);
-      if (m > 0) next.tenureMonths = String(m);
-    } else if (next.commencementDate && next.tenureMonths && (field === "tenureMonths" || !next.expiredDate)) {
-      next.expiredDate = endDateFromTenure(next.commencementDate, parseInt(next.tenureMonths, 10));
+  /** Agent types over an automatic figure → that field stops following the automatic value. */
+  function setManualValue(key: AutoKey, value: string) {
+    setForm((f) => ({ ...f, [key]: value }));
+    setManual((m) => (m.has(key) ? m : new Set(m).add(key)));
+    if (key === "roomRental") setErrors((e) => ({ ...e, rent: false }));
+  }
+  function backToAuto(key: AutoKey) {
+    setManual((m) => {
+      const next = new Set(m);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  async function pickReceipt(file: File | undefined) {
+    if (!file) return;
+    if (!/^image\//i.test(file.type) && file.type !== "application/pdf") {
+      toast.warning(t("只能上传照片或 PDF", "Only a photo or PDF can be uploaded"));
+      return;
     }
-    setForm(next);
+    if (isOversized(file)) {
+      toast.warning(t("文件太大 (最多 3MB)，请换一张", "File too large (max 3MB) — please pick another"));
+      return;
+    }
+    setReadingReceipt(true);
+    try {
+      const dataUrl = await readAsDataURL(file);
+      setReceipt({ name: file.name, dataUrl, isPdf: file.type === "application/pdf" });
+      setErrors((e) => ({ ...e, receipt: false }));
+    } catch {
+      toast.danger(t("读取文件失败，请再试一次", "Couldn't read the file — please try again"));
+    } finally {
+      setReadingReceipt(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!form.roomCode || !tenant) {
-      setErrors({ roomCode: !form.roomCode, tenant: !tenant });
-      toast.warning(t("房间和租客一定要选", "Room and tenant are both required"));
+    const rentOk = Number(values.roomRental) > 0;
+    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt };
+    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt) {
+      setErrors(nextErrors);
+      const missing = [
+        nextErrors.roomCode && t("房间", "room"),
+        nextErrors.tenant && t("租客", "tenant"),
+        nextErrors.rent && t("房租", "rent"),
+        nextErrors.receipt && t("Booking 收据", "booking receipt"),
+      ].filter(Boolean);
+      toast.warning(t(`还没填：${missing.join("、")}`, `Still missing: ${missing.join(", ")}`));
       return;
     }
     setLoading(true);
@@ -108,19 +254,39 @@ export default function ContractForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
-          tenantCode: tenant.userCode,
+          roomCode: form.roomCode,
+          carparkRoomCode: form.carparkRoomCode,
+          agentId: form.agentId,
+          moveInDate: form.moveInDate,
+          commencementDate: values.commencementDate,
+          expiredDate: values.expiredDate,
+          tenureMonths: values.tenureMonths,
+          roomRental: values.roomRental,
+          carparkRental: values.carparkRental || "0",
+          securityDeposit: values.securityDeposit || "0",
+          utilitiesDeposit: values.utilitiesDeposit || "0",
+          accessCardDeposit: values.accessCardDeposit || "0",
+          adminFee: values.adminFee || "0",
+          prorataAmount: values.prorataAmount || "0",
+          prorataDueDate: Number(values.prorataAmount) > 0 ? values.prorataDueDate : "",
+          remarks: form.remarks,
+          contactNumber: form.contactNumber,
+          email: form.email,
+          tenantCode: tenant!.userCode,
           utilElectric: utils.electric,
           utilAircond: utils.aircond,
           utilDryer: utils.dryer,
+          bookingReceipt: receipt!.dataUrl,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
       if (data.success) {
         toast.success(data.message);
         setForm(initialForm);
+        setManual(new Set());
         setRoomPick(EMPTY_PICK);
         setTenant(null);
+        setReceipt(null);
         setUtils({ electric: false, aircond: false, dryer: false });
         onCreated();
       } else {
@@ -133,10 +299,27 @@ export default function ContractForm({
     }
   }
 
+  // Small helper so every automatic field looks and behaves the same.
+  const auto = (key: AutoKey, label: string, type: "number" | "date" = "number", extra?: { hint?: string; invalid?: boolean }) => (
+    <AutoField
+      label={label}
+      type={type}
+      value={values[key]}
+      isManual={manual.has(key)}
+      onChange={(v) => setManualValue(key, v)}
+      onReset={() => backToAuto(key)}
+      hint={extra?.hint}
+      invalid={extra?.invalid}
+      t={t}
+    />
+  );
+
   return (
-    <div className="rounded-xl bg-white p-5 shadow-sm">
-      <h3 className="mb-3.5 text-base font-semibold text-brand">📝 {t("开新合同", "New Contract")}</h3>
-      <form onSubmit={submit} className="space-y-2.5">
+    <form onSubmit={submit} className="space-y-3" data-tour="contract-form">
+      <h2 className="px-1 text-base font-semibold text-brand">📝 {t("开新合同", "New Contract")}</h2>
+
+      {/* 1. Room & tenant */}
+      <Section n={1} title={t("房间 & 租客", "Room & Tenant")} tour="contract-room">
         <UnitRoomSelect
           units={tree ?? []}
           value={roomPick}
@@ -151,7 +334,7 @@ export default function ContractForm({
           roomLabelText={t("空房", "Vacant room")}
           roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)}${r.isCarpark ? ` · ${t("车位", "carpark")}` : ""}`}
         />
-        <Row>
+        <Grid>
           {role === "ADMIN" && (
             <Field label={t("负责 Agent", "Assigned Agent")}>
               <select className="input" value={form.agentId} onChange={(e) => set("agentId", e.target.value)}>
@@ -167,46 +350,38 @@ export default function ContractForm({
           <Field label={t("租客", "Tenant")} wide>
             <TenantPicker value={tenant} onChange={selectTenant} error={errors.tenant} />
           </Field>
-        </Row>
+        </Grid>
+      </Section>
 
-        <Row>
-          <Field label="Move-in">
+      {/* 2. Dates */}
+      <Section n={2} title={t("日期", "Dates")} tour="contract-dates">
+        <Grid>
+          <Field label={t("Move-in 入住日", "Move-in Date")}>
             <input type="date" className="input" value={form.moveInDate} onChange={(e) => set("moveInDate", e.target.value)} />
           </Field>
-          <Field label={t("开始日", "Start Date")}>
-            <input
-              type="date"
-              className="input"
-              value={form.commencementDate}
-              onChange={(e) => onDateChange("commencementDate", e.target.value)}
-            />
-          </Field>
-          <Field label={t("到期日", "Expiry Date")}>
-            <input
-              type="date"
-              className="input"
-              value={form.expiredDate}
-              onChange={(e) => onDateChange("expiredDate", e.target.value)}
-            />
-          </Field>
-          <Field label={t("租期(月)", "Tenure (months)")}>
-            <input
-              type="number"
-              className="input"
-              value={form.tenureMonths}
-              onChange={(e) => onDateChange("tenureMonths", e.target.value)}
-            />
-          </Field>
-        </Row>
+          {auto("commencementDate", t("租约开始日", "Tenancy Start"), "date", {
+            hint: t("默认：入住后下个月 1 号", "Default: 1st of the month after move-in"),
+          })}
+          {auto("tenureMonths", t("租期 (月)", "Tenure (months)"))}
+          {auto("expiredDate", t("到期日", "Expiry Date"), "date")}
+        </Grid>
+      </Section>
 
-        <Row>
-          <Field label={t("房租 RM", "Rent RM")}>
-            <input type="number" className="input" value={form.roomRental} onChange={(e) => set("roomRental", e.target.value)} />
-          </Field>
-          <Field label={t("车位 RM", "Carpark RM")}>
-            <input type="number" className="input" value={form.carparkRental} onChange={(e) => set("carparkRental", e.target.value)} />
-          </Field>
-          <Field label={t("选车位 (可选，免费也可以选)", "Select Carpark (optional, can be free)")}>
+      {/* 3. Money */}
+      <Section n={3} title={t("租金 & 押金", "Rent & Deposits")} tour="contract-money">
+        <p className="-mt-1 mb-1 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
+          ✨{" "}
+          {t(
+            "押金系统自动算好：押金 = 2 个月房租 (车位不算)，水电押 = 半个月房租，门卡 RM100，Admin Fee RM200。Pro-rata 只要填天数，金额自动算。只有特别情况才需要自己改。",
+            "Deposits are worked out for you: security = 2 months' room rent (carpark not included), pro-rata just needs the number of days, utilities = half a month's room rent, access card RM100, admin fee RM200. Only change them for special cases."
+          )}
+        </p>
+        <Grid>
+          {auto("roomRental", t("房租 RM", "Rent RM"), "number", {
+            invalid: errors.rent,
+            hint: listing && !(listing.roomRental && listing.roomRental > 0) ? t("这间房还没设定租金，请自己填", "No listed rent for this room — please enter it") : undefined,
+          })}
+          <Field label={t("车位 (可选)", "Carpark (optional)")}>
             <select className="input" value={form.carparkRoomCode} onChange={(e) => set("carparkRoomCode", e.target.value)}>
               <option value="">-- {t("没有车位", "No Carpark")} --</option>
               {vacantCarparks.map((r) => (
@@ -216,104 +391,184 @@ export default function ContractForm({
               ))}
             </select>
           </Field>
-          <Field label={t("押金 Security RM", "Security Deposit RM")}>
-            <input type="number" className="input" value={form.securityDeposit} onChange={(e) => set("securityDeposit", e.target.value)} />
-          </Field>
-          <Field label={t("水电押 Utilities RM", "Utilities Deposit RM")}>
-            <input type="number" className="input" value={form.utilitiesDeposit} onChange={(e) => set("utilitiesDeposit", e.target.value)} />
-          </Field>
-        </Row>
+          {auto("carparkRental", t("车位租金 RM", "Carpark RM"))}
+          {auto("securityDeposit", t("押金 Security RM", "Security Deposit RM"))}
+          {auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
+          {auto("accessCardDeposit", t("门卡押 RM", "Access Card RM"))}
+          {auto("adminFee", "Admin Fee RM")}
+          {auto("prorataDays", t("Pro-rata 天数", "Pro-rata Days"), "number", {
+            hint: t("提早入住几天，默认按入住日算", "Days of early move-in — counted from the move-in date by default"),
+          })}
+          {auto("prorataAmount", t("Pro-rata 租金 RM", "Pro-rata Rent RM"), "number", {
+            hint:
+              Number(values.prorataDays) > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
+                ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${values.prorataDays} ${t("天", "days")}`
+                : undefined,
+          })}
+          {Number(values.prorataAmount) > 0 && auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
+        </Grid>
+        <div className="mt-1 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2.5 text-sm">
+          <span className="text-gray-600">{t("交钥匙前总共要收", "Total to collect before key handover")}</span>
+          <b className="text-base text-brand">{fmtMoney(total)}</b>
+        </div>
+      </Section>
 
-        <Row>
-          <Field label={t("门卡押 RM", "Access Card Deposit RM")}>
-            <input type="number" className="input" value={form.accessCardDeposit} onChange={(e) => set("accessCardDeposit", e.target.value)} />
-          </Field>
-          <Field label="Admin Fee RM">
-            <input type="number" className="input" value={form.adminFee} onChange={(e) => set("adminFee", e.target.value)} />
-          </Field>
-          <Field label={t("备注", "Remarks")} wide>
-            <input className="input" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} />
-          </Field>
-        </Row>
-
-        <Row>
-          <Field label={t("Pro-rata 租金 RM (提前入住, 选填)", "Pro-rata Rent RM (early move-in, optional)")}>
-            <input
-              type="number"
-              className="input"
-              value={form.prorataAmount}
-              onChange={(e) => set("prorataAmount", e.target.value)}
-            />
-          </Field>
-          <Field label={t("Pro-rata 到期日", "Pro-rata Due Date")}>
-            <input
-              type="date"
-              className="input"
-              value={form.prorataDueDate}
-              onChange={(e) => set("prorataDueDate", e.target.value)}
-            />
-          </Field>
-        </Row>
-        <p className="-mt-1 text-xs text-gray-400">
+      {/* 4. Booking receipt — required */}
+      <Section n={4} title={t("Booking 收据 (一定要)", "Booking Receipt (required)")} tour="contract-receipt">
+        <p className="-mt-1 text-xs text-gray-500">
           {t(
-            "租客提前入住才需要填：金额自己算好填进去，建立合同后系统会马上开一笔账单给租客。",
-            "Only needed if the tenant is moving in early: enter the amount you've calculated — the system opens a bill for it immediately once the contract is created."
+            "上传租客付 Booking 的收据 / 转账截图。没有收据，系统不会让你建立合同。",
+            "Upload the tenant's booking payment receipt / transfer screenshot. The contract can't be created without it."
           )}
         </p>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,application/pdf"
+          className="hidden"
+          onChange={(e) => pickReceipt(e.target.files?.[0])}
+        />
+        {receipt ? (
+          <div className="flex items-center gap-3 rounded-lg border border-teal-200 bg-teal-50/60 p-2.5">
+            {receipt.isPdf ? (
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-md bg-white text-xs font-bold text-red-600">PDF</span>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={receipt.dataUrl} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium text-gray-800">✅ {receipt.name}</div>
+              <div className="text-xs text-teal-700">{t("收据已选好", "Receipt attached")}</div>
+            </div>
+            <button type="button" onClick={() => fileRef.current?.click()} className="btn-soft shrink-0 px-3 py-1.5 text-xs">
+              {t("换一张", "Replace")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={readingReceipt}
+            className={`flex w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-3 py-5 text-sm ${
+              errors.receipt ? "border-red-400 bg-red-50 text-red-600" : "border-gray-300 text-gray-500 hover:border-brand hover:text-brand"
+            }`}
+          >
+            <span className="text-2xl">📷</span>
+            <span className="font-semibold">{readingReceipt ? t("读取中...", "Reading...") : t("拍照 / 选收据", "Take photo / choose receipt")}</span>
+            <span className="text-xs">{t("照片或 PDF", "Photo or PDF")}</span>
+          </button>
+        )}
+      </Section>
 
-        <p className="pt-1 text-xs text-gray-400">
+      {/* 5. Utilities + remarks */}
+      <Section n={5} title={t("水电项目 & 备注", "Utilities & Remarks")} tour="contract-utils">
+        <div className="text-xs text-gray-500">{t("勾了才写进合同", "Only checked items go into the contract")}</div>
+        <div className="flex flex-col gap-1">
+          {(
+            [
+              ["electric", t("Electricity 电费 (RM0.50/kWh)", "Electricity (RM0.50/kWh)")],
+              ["aircond", t("Air-Con 冷气 (RM0.75/kWh)", "Air-Conditioner (RM0.75/kWh)")],
+              ["dryer", t("Dryer 烘干机 (RM0.50/kWh)", "Dryer (RM0.50/kWh)")],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-lg py-1.5 text-sm">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                checked={utils[k]}
+                onChange={(e) => setUtils({ ...utils, [k]: e.target.checked })}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        <Field label={t("备注", "Remarks")} wide>
+          <input className="input" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} />
+        </Field>
+        <p className="text-xs text-gray-400">
           {t(
             "国籍/职业/公司/车牌/紧急联络人等资料，租客签名前会自己在「我的租约」补填；银行资料（退押金用）在「我的资料」自己填。",
             "Nationality/occupation/company/car plate/emergency contact will be filled in by the tenant themselves under \"My Tenancy\" before signing; bank details (for deposit refunds) are filled in under \"My Profile\"."
           )}
         </p>
+      </Section>
 
-        <div className="pt-2 text-sm font-semibold text-brand">
-          ⚡ {t("适用水电项目 (勾了才写进合同)", "Applicable Utilities (only checked items go into the contract)")}
-        </div>
-        <div className="flex flex-col gap-2 pt-1">
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={utils.electric}
-              onChange={(e) => setUtils({ ...utils, electric: e.target.checked })}
-            />
-            {t("Electricity Usage 电费 (RM0.50/kWh)", "Electricity Usage (RM0.50/kWh)")}
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={utils.aircond}
-              onChange={(e) => setUtils({ ...utils, aircond: e.target.checked })}
-            />
-            {t("Air-Conditioner Usage 冷气 (RM0.75/kWh)", "Air-Conditioner Usage (RM0.75/kWh)")}
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={utils.dryer}
-              onChange={(e) => setUtils({ ...utils, dryer: e.target.checked })}
-            />
-            {t("Dryer Usage 烘干机 (RM0.50/kWh)", "Dryer Usage (RM0.50/kWh)")}
-          </label>
-        </div>
+      <div className="px-1 pb-2">
+        <button type="submit" disabled={loading || readingReceipt} className="btn-primary w-full py-3 text-base sm:w-auto sm:px-8 sm:py-2.5 sm:text-sm">
+          {loading ? t("建立中...", "Creating...") : t("建立合同", "Create Contract")}
+        </button>
+      </div>
+    </form>
+  );
+}
 
-        <div className="pt-3 text-right">
-          <button type="submit" disabled={loading} className="btn-primary">
-            {loading ? t("建立中...", "Creating...") : t("建立合同", "Create Contract")}
-          </button>
-        </div>
-      </form>
+function Section({ n, title, tour, children }: { n: number; title: string; tour?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2.5 rounded-xl bg-white p-3.5 shadow-sm sm:p-5" data-tour={tour}>
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+        <span className="grid h-5 w-5 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">{n}</span>
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function Grid({ children }: { children: React.ReactNode }) {
+  return <div className="grid grid-cols-2 gap-x-2.5 gap-y-2.5 lg:grid-cols-4">{children}</div>;
+}
+
+function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? "col-span-2" : "col-span-1"}>
+      <label className="mb-1 block text-xs text-gray-600">{label}</label>
+      {children}
     </div>
   );
 }
 
-function Row({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap gap-2.5">{children}</div>;
-}
-function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
-  return <div className={`min-w-[150px] ${wide ? "flex-[2]" : "flex-1"}`}>
-    <label className="mb-1.5 block text-sm text-gray-600">{label}</label>
-    {children}
-  </div>;
+function AutoField({
+  label,
+  type,
+  value,
+  isManual,
+  onChange,
+  onReset,
+  hint,
+  invalid,
+  t,
+}: {
+  label: string;
+  type: "number" | "date";
+  value: string;
+  isManual: boolean;
+  onChange: (v: string) => void;
+  onReset: () => void;
+  hint?: string;
+  invalid?: boolean;
+  t: (zh: string, en: string) => string;
+}) {
+  return (
+    <div className="col-span-1 min-w-0">
+      <label className="mb-1 flex items-center justify-between gap-1 text-xs text-gray-600">
+        <span className="truncate">{label}</span>
+        {isManual ? (
+          <button type="button" onClick={onReset} className="shrink-0 text-[11px] font-semibold text-amber-700 hover:underline">
+            ↺ {t("自动", "Auto")}
+          </button>
+        ) : (
+          <span className="shrink-0 rounded bg-teal-50 px-1.5 text-[10.5px] font-semibold text-teal-700">{t("自动", "Auto")}</span>
+        )}
+      </label>
+      <input
+        type={type}
+        inputMode={type === "number" ? "decimal" : undefined}
+        step={type === "number" ? "any" : undefined}
+        className={`input ${isManual ? "border-amber-300 bg-amber-50/50" : ""} ${invalid ? "border-red-400 ring-1 ring-red-300" : ""}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {hint && <div className="mt-0.5 text-[11px] leading-snug text-gray-400">{hint}</div>}
+    </div>
+  );
 }

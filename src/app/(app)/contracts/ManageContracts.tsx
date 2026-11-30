@@ -206,8 +206,8 @@ export default function ManageContracts({ role, propertyCode, embedded = false }
               <IconSliders size={17} />
             </button>
           )}
-          {isAdmin && (
-            <Link href="/contracts/new" className="flex h-9 items-center gap-1 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-dark">
+          {(isAdmin || role === "AGENT") && (
+            <Link href="/contracts/new" data-tour="contracts-new" className="flex h-9 items-center gap-1 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-dark">
               <IconPlus size={16} />
               {t("新合同", "New")}
             </Link>

@@ -361,6 +361,10 @@ model Contract {
   icFront String?
   icBack  String?
 
+  /// Booking payment receipt (image or PDF) the Agent uploads when opening the contract —
+  /// a new contract can't be created without one. Null on contracts made before this rule.
+  bookingReceiptLink String?
+
   /// How many people live in the room under this contract — only used when a unit's shared
   /// electricity / washer-dryer usage is split by headcount instead of by room.
   occupants Int @default(1)

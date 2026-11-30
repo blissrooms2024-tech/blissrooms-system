@@ -49,6 +49,7 @@ interface ContractDetail extends ActionableContract {
   pdfLink: string | null;
   icFront: string | null;
   icBack: string | null;
+  bookingReceiptLink?: string | null;
   renewedFromContractId: string | null;
   _due: number;
   _paid: number;
@@ -245,6 +246,25 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
             )}
           </Info>
         </div>
+        {c.bookingReceiptLink && (
+          <a
+            href={c.bookingReceiptLink}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3.5 flex items-center gap-3 rounded-lg border border-gray-200 p-2.5 text-sm hover:bg-gray-50"
+          >
+            {/\.pdf(\?|$|%)/i.test(c.bookingReceiptLink) ? (
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-red-50 text-xs font-bold text-red-600">PDF</span>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={c.bookingReceiptLink} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
+            )}
+            <span className="flex-1">
+              <span className="block font-semibold text-gray-800">🧾 {t("Booking 收据", "Booking Receipt")}</span>
+              <span className="text-xs text-gray-500">{t("Agent 开合同时上传 · 点开看大图", "Uploaded by the Agent when opening the contract · tap to view")}</span>
+            </span>
+          </a>
+        )}
       </div>
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
