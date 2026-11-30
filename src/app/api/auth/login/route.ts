@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth/password";
-import { createSessionToken, setSessionCookie } from "@/lib/auth/session";
+import { createSessionToken, setSessionCookie, clearViewAsCookie } from "@/lib/auth/session";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1),
@@ -63,6 +63,8 @@ export async function POST(req: NextRequest) {
     verified: user.verified,
   });
   await setSessionCookie(token);
+  // A new sign-in never carries on someone's 切换视角.
+  await clearViewAsCookie();
 
   return NextResponse.json({
     success: true,

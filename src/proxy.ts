@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
-import { SESSION_COOKIE, type SessionPayload } from "@/lib/auth/session";
+import { resolveViewAs, SESSION_COOKIE, VIEW_AS_COOKIE, type SessionPayload } from "@/lib/auth/session";
 import { ROLE_HOME } from "@/lib/roleHome";
 import { prisma } from "@/lib/prisma";
 
@@ -18,6 +18,11 @@ const PUBLIC_API_PATHS = [
   "/api/auth/reset-password",
   "/api/cron",
 ];
+
+// 切换视角 (Boss / Admin viewing as an Agent or tenant) is look-only: every request that would
+// change something is refused, except starting / stopping / switching the view itself.
+const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
+const VIEW_AS_PATH = "/api/auth/view-as";
 
 // Allowed without a session, but redirected away from if a valid session exists.
 const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
@@ -84,8 +89,18 @@ export async function proxy(req: NextRequest) {
   }
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  const session = token ? await verify(token) : null;
-  const staleToken = !!token && !session;
+  const real = token ? await verify(token) : null;
+  const staleToken = !!token && !real;
+  // Everything below (role guards, home redirects) goes by who's being viewed as, if anyone.
+  const viewAsToken = req.cookies.get(VIEW_AS_COOKIE)?.value;
+  const session = real && viewAsToken ? await resolveViewAs(real, viewAsToken) : real;
+
+  if (session?.viewAsBy && !READ_METHODS.includes(req.method) && !(pathname === VIEW_AS_PATH || pathname.startsWith(VIEW_AS_PATH + "/"))) {
+    return NextResponse.json(
+      { success: false, message: "切换视角中只能看，不能改。请先按上面的「退出」再操作。" },
+      { status: 403 }
+    );
+  }
 
   const isGuestPath = GUEST_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
 

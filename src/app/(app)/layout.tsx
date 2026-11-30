@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         email: session.email,
         role: session.role,
         verified: session.verified,
+        viewAsBy: session.viewAsBy ? { name: session.viewAsBy.name, role: session.viewAsBy.role } : null,
       }}
       isAlsoTenant={isAlsoTenant}
     >
