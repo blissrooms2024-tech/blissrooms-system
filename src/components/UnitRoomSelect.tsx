@@ -130,6 +130,8 @@ export default function UnitRoomSelect({
   mode = "form",
   roomFilter,
   hideEmpty = false,
+  showEmptyGroups = false,
+  emptyGroupText,
   roomText,
   bare = false,
   roomLabelText,
@@ -145,6 +147,10 @@ export default function UnitRoomSelect({
   mode?: "form" | "filter";
   roomFilter?: (r: PickRoom) => boolean;
   hideEmpty?: boolean;
+  /** With hideEmpty: still list 楼盘 that have no fitting room, greyed out with emptyGroupText
+   * (e.g. "没有空房"), so people see the building is there — just nothing to pick now. */
+  showEmptyGroups?: boolean;
+  emptyGroupText?: string;
   /** How a room reads in its dropdown; default "02". */
   roomText?: (r: PickRoom, u: PickUnit) => string;
   /** No field labels, all in one row (a filter bar). */
@@ -163,6 +169,11 @@ export default function UnitRoomSelect({
     return units.filter((u) => (u.rooms ?? []).some(roomFilter));
   }, [units, hideEmpty, roomFilter]);
   const groups = useMemo(() => [...new Set(usable.map(groupOf))].sort(compareBuilding), [usable]);
+  const emptyGroups = useMemo(() => {
+    if (!showEmptyGroups || !hideEmpty) return [];
+    const have = new Set(groups);
+    return [...new Set(units.map(groupOf))].filter((g) => !have.has(g)).sort(compareBuilding);
+  }, [showEmptyGroups, hideEmpty, units, groups]);
   const inGroup = useMemo(
     () =>
       usable
@@ -186,6 +197,11 @@ export default function UnitRoomSelect({
       {groups.map((g) => (
         <option key={g} value={g}>
           {g}
+        </option>
+      ))}
+      {emptyGroups.map((g) => (
+        <option key={g} value={g} disabled>
+          {g} {emptyGroupText ? `（${emptyGroupText}）` : ""}
         </option>
       ))}
       {company && <option value={COMPANY_GROUP}>{t("公司开销（不属于任何单位）", "Company (no unit)")}</option>}

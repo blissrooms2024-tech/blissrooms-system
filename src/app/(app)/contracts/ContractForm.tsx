@@ -332,6 +332,8 @@ export default function ContractForm({
           rooms="required"
           roomFilter={isVacant}
           hideEmpty
+          showEmptyGroups
+          emptyGroupText={t("暂时没有空房", "no vacant room now")}
           invalid={!!errors.roomCode}
           roomLabelText={t("空房", "Vacant room")}
           roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)}${r.isCarpark ? ` · ${t("车位", "carpark")}` : ""}`}
