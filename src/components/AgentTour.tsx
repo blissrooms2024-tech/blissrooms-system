@@ -207,7 +207,7 @@ function visibleTarget(targets?: string[]): HTMLElement | null {
   return null;
 }
 
-export default function AgentTour({ userCode }: { userCode: string }) {
+export default function AgentTour({ userCode, autoStart = true }: { userCode: string; autoStart?: boolean }) {
   const pathname = usePathname();
   const { locale, t } = useLanguage();
   const [run, setRun] = useState<{ key: string; steps: Step[] } | null>(null);
@@ -221,14 +221,17 @@ export default function AgentTour({ userCode }: { userCode: string }) {
     setRun({ key, steps });
   }, []);
 
-  // First login → welcome tour; otherwise first visit to a page → its guide.
+  // First login → welcome tour; otherwise first visit to a page → its guide. Not while Boss /
+  // Admin is viewing as this Agent (切换视角): it's their first visit, not the Agent's — the
+  // tour can still be run from the menu.
   useEffect(() => {
+    if (!autoStart) return;
     const id = setTimeout(() => {
       if (!seen(userCode, "welcome")) start("welcome", WELCOME);
       else if (guide && !seen(userCode, guide.key)) start(guide.key, guide.steps);
     }, 700); // let the page render so targets exist
     return () => clearTimeout(id);
-  }, [pathname, userCode, guide, start]);
+  }, [pathname, userCode, guide, start, autoStart]);
 
   useEffect(() => {
     const onWelcome = () => start("welcome", WELCOME);
