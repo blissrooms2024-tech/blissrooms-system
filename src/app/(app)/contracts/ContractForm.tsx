@@ -33,7 +33,6 @@ type AutoKey =
   | "utilitiesDeposit"
   | "accessCardDeposit"
   | "adminFee"
-  | "prorataDays"
   | "prorataAmount"
   | "prorataDueDate";
 
@@ -88,6 +87,9 @@ export default function ContractForm({
   const t = useT();
   const [form, setForm] = useState<FormState>(initialForm);
   const [manual, setManual] = useState<Set<AutoKey>>(new Set());
+  // Pro-rata only when the Agent ticks it and types the days (move-in dates often shift, so
+  // the days aren't guessed from the dates); the amount is then worked out.
+  const [hasProrata, setHasProrata] = useState(false);
   // 楼盘 → 单位号码 → 空房; the room chosen is form.roomCode.
   const tree = useUnitTree();
   const refs = useRoomRefs();
@@ -100,7 +102,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -143,7 +145,7 @@ export default function ContractForm({
       moveInDate: form.moveInDate,
       commencementDate,
       tenureMonths: num(tenureMonths),
-      prorataDays: isManual("prorataDays") ? num(form.prorataDays) : null,
+      prorataDays: hasProrata ? num(form.prorataDays) : 0,
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
@@ -157,13 +159,12 @@ export default function ContractForm({
       utilitiesDeposit: pick("utilitiesDeposit", numText(d.utilitiesDeposit)),
       accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
       adminFee: pick("adminFee", numText(d.adminFee)),
-      prorataDays: pick("prorataDays", String(d.prorataDays)),
-      prorataAmount: pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
-      prorataDueDate: pick("prorataDueDate", d.prorataDueDate),
+      prorataAmount: !hasProrata ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
+      prorataDueDate: !hasProrata ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
       monthlyRent: num(roomRental) + num(carparkRental),
     } satisfies Record<AutoKey, string> & { prorataMonthDays: number; monthlyRent: number };
-  }, [form, manual, listing, carparkListing]);
+  }, [form, manual, listing, carparkListing, hasProrata]);
 
   const total = useMemo(() => {
     const n = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0);
@@ -238,14 +239,16 @@ export default function ContractForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const rentOk = Number(values.roomRental) > 0;
-    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt };
-    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt) {
+    const prorataBad = hasProrata && !(Number(form.prorataDays) > 0 && Number(values.prorataAmount) > 0 && values.prorataDueDate);
+    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad };
+    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata) {
       setErrors(nextErrors);
       const missing = [
         nextErrors.roomCode && t("房间", "room"),
         nextErrors.tenant && t("租客", "tenant"),
         nextErrors.rent && t("房租", "rent"),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
+        nextErrors.prorata && t("Pro-rata 天数", "pro-rata days"),
       ].filter(Boolean);
       toast.warning(t(`还没填：${missing.join("、")}`, `Still missing: ${missing.join(", ")}`));
       return;
@@ -286,6 +289,7 @@ export default function ContractForm({
         toast.success(data.message);
         setForm(initialForm);
         setManual(new Set());
+        setHasProrata(false);
         setRoomPick(EMPTY_PICK);
         setTenant(null);
         setReceipt(null);
@@ -398,8 +402,8 @@ export default function ContractForm({
         <p className="-mt-1 mb-1 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
           ✨{" "}
           {t(
-            "标「✓ 自动计算」的格子，系统已经帮你算好，不用填。Pro-rata 只要填天数，金额自动计算。",
-            "Fields marked \"✓ Auto-calculated\" are worked out for you. For pro-rata just enter the days — the amount is calculated."
+            "标「✓ 自动计算」的格子，系统已经帮你算好，不用填。Pro-rata 要先打勾，再填天数，金额自动计算。",
+            "Fields marked \"✓ Auto-calculated\" are worked out for you. For pro-rata, tick it and enter the days — the amount is calculated."
           )}
         </p>
         <Grid>
@@ -422,17 +426,57 @@ export default function ContractForm({
           {auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
           {auto("accessCardDeposit", t("门卡押 RM", "Access Card RM"))}
           {auto("adminFee", "Admin Fee RM")}
-          {auto("prorataDays", t("Pro-rata 天数", "Pro-rata Days"), "number", {
-            hint: t("提早入住几天，默认按入住日算", "Days of early move-in — counted from the move-in date by default"),
-          })}
-          {auto("prorataAmount", t("Pro-rata 租金 RM", "Pro-rata Rent RM"), "number", {
-            hint:
-              Number(values.prorataDays) > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
-                ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${values.prorataDays} ${t("天", "days")}`
-                : undefined,
-          })}
-          {Number(values.prorataAmount) > 0 && auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
         </Grid>
+        {/* Pro-rata: off unless ticked — only then does a pro-rata bill go into the payments. */}
+        <div className={`rounded-lg border px-3 py-2.5 ${hasProrata ? "border-brand/40 bg-brand-light/30" : "border-gray-200"}`} data-tour="contract-prorata">
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0"
+              checked={hasProrata}
+              onChange={(e) => {
+                setHasProrata(e.target.checked);
+                setErrors((x) => ({ ...x, prorata: false }));
+              }}
+            />
+            <span>
+              <b className="text-gray-800">{t("有 Pro-rata（提早入住）", "Pro-rata (early move-in)")}</b>
+              <span className="block text-xs text-gray-500">
+                {t("打勾才会把 Pro-rata 租金加进账单。", "Only when ticked is a pro-rata rent bill added to the payments.")}
+              </span>
+            </span>
+          </label>
+          {hasProrata && (
+            <div className="mt-2.5">
+              <Grid>
+                <Field label={t("Pro-rata 天数", "Pro-rata Days")}>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={92}
+                    step={1}
+                    className={`input ${errors.prorata ? "border-red-400 ring-1 ring-red-300" : ""}`}
+                    value={form.prorataDays}
+                    placeholder={t("例 5", "e.g. 5")}
+                    onChange={(e) => {
+                      set("prorataDays", e.target.value);
+                      setErrors((x) => ({ ...x, prorata: false }));
+                    }}
+                  />
+                  <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("提早入住几天，请自己填", "How many days early — please enter")}</div>
+                </Field>
+                {auto("prorataAmount", t("Pro-rata 租金 RM", "Pro-rata Rent RM"), "number", {
+                  hint:
+                    Number(form.prorataDays) > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
+                      ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${Number(form.prorataDays)} ${t("天", "days")}`
+                      : undefined,
+                })}
+                {auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
+              </Grid>
+            </div>
+          )}
+        </div>
         <div className="mt-1 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 text-xs leading-relaxed text-gray-700">
           <div className="mb-1 font-semibold text-gray-800">{t("押金默认为：", "Default deposits:")}</div>
           <ul className="list-disc space-y-0.5 pl-4">

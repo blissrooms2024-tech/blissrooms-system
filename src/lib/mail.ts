@@ -126,6 +126,18 @@ function typeLabel(type: string, periodMonth?: string | null) {
   return PAYMENT_TYPE_LABELS_EN[type] ?? type;
 }
 
+/**
+ * A contract an Agent has just opened is still a draft until Admin approves it — the Agent
+ * may have typed something wrong, so the tenant hears nothing about it (no bill emails, no
+ * reminders) until then. Held bill emails go out from the approve step instead.
+ */
+const NOT_YET_APPROVED = new Set(["DRAFT", "PENDING_APPROVE"]);
+export async function contractAwaitingApproval(contractCode: string | null | undefined): Promise<boolean> {
+  if (!contractCode) return false;
+  const c = await prisma.contract.findUnique({ where: { contractCode }, select: { status: true } });
+  return !!c && NOT_YET_APPROVED.has(c.status);
+}
+
 interface BillInfo {
   paymentCode: string;
   contractCode: string;
@@ -158,6 +170,7 @@ export async function notifyAdminsSlipUploaded(bill: BillInfo, tenantName: strin
 
 /** Admin issues a new bill (rent due, utility bill, etc.) — tells the tenant to pay & upload proof. */
 export async function notifyTenantBillCreated(tenant: { name: string; email: string }, bill: BillInfo, triggeredBy: string) {
+  if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
   const html = wrap(
     "New Bill",
     `<p>Hi ${tenant.name},</p>
@@ -248,6 +261,7 @@ export async function notifyTenantUtilityBills(
 
 /** Daily cron, for an unpaid usage bill past its due date (every few days, not every day). */
 export async function notifyTenantUtilityOverdue(tenant: { name: string; email: string }, bill: BillInfo, daysOverdue: number) {
+  if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
   const html = wrap(
     "Utility Bill Overdue",
     `<p>Hi ${tenant.name},</p>
@@ -262,6 +276,7 @@ export async function notifyTenantUtilityOverdue(tenant: { name: string; email: 
 
 /** Cron-generated late fee — lets the tenant know a penalty was charged and why. */
 export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, originalType: string) {
+  if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
   const html = wrap(
     "Late Payment Penalty",
     `<p>Hi ${tenant.name},</p>

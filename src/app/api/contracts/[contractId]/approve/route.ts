@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { notifyTenantBillCreated } from "@/lib/mail";
 
 async function handlePOST(
   _req: NextRequest,
@@ -39,9 +40,40 @@ async function handlePOST(
     },
   });
 
+  // Bills opened with the contract (e.g. pro-rata rent) weren't emailed while it was a draft —
+  // now that Admin has checked it, tell the tenant. A mail failure never undoes the approval.
+  let held = 0;
+  try {
+    const [tenant, bills] = await Promise.all([
+      contract.tenantId ? prisma.user.findUnique({ where: { id: contract.tenantId }, select: { name: true, email: true } }) : null,
+      prisma.payment.findMany({ where: { contractId: contract.id, status: "PENDING" }, orderBy: { dueDate: "asc" } }),
+    ]);
+    if (tenant?.email) {
+      for (const b of bills) {
+        await notifyTenantBillCreated(
+          tenant,
+          {
+            paymentCode: b.paymentCode,
+            contractCode: contract.contractCode,
+            roomCode: b.roomCode,
+            type: b.type,
+            amountDue: Number(b.amountDue),
+            amountPaid: Number(b.amountPaid),
+            dueDate: b.dueDate?.toISOString() ?? null,
+            periodMonth: b.periodMonth,
+          },
+          user.name
+        );
+        held++;
+      }
+    }
+  } catch (e) {
+    console.error("approve: held bill emails failed", e);
+  }
+
   return NextResponse.json({
     success: true,
-    message: isCompanyAgent ? "✅ 已批准, Agent 是公司本身, 已自动完成, 现在等租客签名" : "✅ 已批准, 现在可以签名了",
+    message: (held ? `📧 已通知租客 ${held} 张账单 · ` : "") + (isCompanyAgent ? "✅ 已批准, Agent 是公司本身, 已自动完成, 现在等租客签名" : "✅ 已批准, 现在可以签名了"),
   });
 }
 
