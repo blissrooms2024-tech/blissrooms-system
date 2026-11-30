@@ -23,6 +23,7 @@ import {
   UTILITY_TYPES,
   type InfoGroup,
 } from "@/lib/unitInfo";
+import { useCodeText } from "@/components/RoomRef";
 
 interface Card {
   id: string;
@@ -108,6 +109,7 @@ function fmtTime(iso: string) {
 }
 
 export default function UnitInfoClient({ propertyCode }: { propertyCode: string }) {
+  const codeText = useCodeText();
   const { t, locale } = useLanguage();
   const toast = useToast();
   const base = `/api/properties/${propertyCode}/info`;
@@ -437,7 +439,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   </div>
                   <div className="text-xs text-gray-500">
                     {c.holder === "ROOM"
-                      ? `🛏️ ${c.roomCode}${c.tenantName ? ` · ${c.tenantName}` : ""}`
+                      ? `🛏️ ${c.roomCode}${codeText.room(c.roomCode) ? ` ${codeText.room(c.roomCode)}` : ""}${c.tenantName ? ` · ${c.tenantName}` : ""}`
                       : label(CARD_HOLDER_LABELS, c.holder, locale)}
                     {c.deposit ? ` · ${t("押金", "Deposit")} ${fmtMoney(c.deposit)}` : ""}
                     {c.notes ? ` · ${c.notes}` : ""}

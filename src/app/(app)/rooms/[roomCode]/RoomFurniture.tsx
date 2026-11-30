@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { IconAlert, IconCheck, IconMinus, IconPen, IconPlus, IconX } from "@/components/icons";
 import { fmtDate } from "@/lib/format";
 import { BASIC_FURNITURE, FURNITURE, furnitureLabel, type FurnitureItem } from "@/lib/roomFurniture";
+import RoomRef from "@/components/RoomRef";
 
 interface Data {
   isCarpark: boolean;
@@ -159,7 +160,11 @@ function FurnitureSheet({
   const extras = FURNITURE.filter((d) => !d.basic);
 
   return (
-    <Sheet open onClose={() => !saving && onClose()} title={t(`${roomCode} 的家具`, `${roomCode} furniture`)} tall>
+    <Sheet open onClose={() => !saving && onClose()} title={
+        <>
+          {roomCode} <RoomRef roomCode={roomCode} className="align-middle" /> {t("的家具", "furniture")}
+        </>
+      } tall>
       <div className="space-y-4">
         <div>
           <p className="mb-1.5 text-sm text-gray-600">{t("每间房都有（没有就取消勾）", "Every room has these (untick what's missing)")}</p>

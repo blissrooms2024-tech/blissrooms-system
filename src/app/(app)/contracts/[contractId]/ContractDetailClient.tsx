@@ -156,7 +156,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
             {c.carparkRoom ? (
               <Link href={`/rooms/${c.carparkRoom.roomCode}`} className="text-brand hover:underline">
                 {c.carparkRoom.roomCode}
-                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""}
+                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""} <RoomRef roomCode={c.carparkRoom.roomCode} />
               </Link>
             ) : (
               "-"

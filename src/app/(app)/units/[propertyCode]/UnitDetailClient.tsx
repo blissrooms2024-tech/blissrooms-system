@@ -5,6 +5,7 @@ import { fmtMoney } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import { IconPen } from "@/components/icons";
 import PropertyEditModal from "../PropertyEditModal";
+import { UnitRef } from "@/components/RoomRef";
 
 interface RoomRow {
   roomCode: string;
@@ -73,7 +74,9 @@ export default function UnitDetailClient({ propertyCode, canEdit, onChanged }: {
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-        <Info label={t("楼盘号", "Property Code")}>{property.propertyCode}</Info>
+        <Info label={t("楼盘号", "Property Code")}>
+          {property.propertyCode} <UnitRef propertyCode={property.propertyCode} />
+        </Info>
         <Info label={t("地址", "Address")}>{property.address || "-"}</Info>
         <Info label={t("地区", "Region")}>{property.region || "-"}</Info>
         <Info label={property.ownerRentalAmount !== null ? "Owner" : "Landlord"}>{property.landlord || t("自己名下", "Self-owned")}</Info>

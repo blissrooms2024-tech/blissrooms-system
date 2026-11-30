@@ -15,7 +15,7 @@ import { SIGN_STEP_LABELS, SIGN_STEP_TONE, signStepOf } from "@/lib/signStep";
 import UnitRoomSelect, { EMPTY_PICK, unitsIn, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import ContractActions from "./ContractActions";
 import { ContractsTable, NOT_SIGNED_STATUSES, type Contract } from "./ContractsClient";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 /**
  * Boss/Admin contract list. Phones get one card per contract — room and tenant first, what's
@@ -57,6 +57,7 @@ const daysFromToday = (iso: string) => Math.round((Date.parse(iso.slice(0, 10)) 
 /** `propertyCode` + `embedded`: the 合同 tab on a unit's page — only that unit's contracts, without
  * the page title, tools and 楼盘 picker. */
 export default function ManageContracts({ role, propertyCode, embedded = false }: { role: string; propertyCode?: string; embedded?: boolean }) {
+  const codeText = useCodeText();
   const { t, locale } = useLanguage();
   const toast = useToast();
   const isPhone = useIsPhone();
@@ -136,6 +137,7 @@ export default function ManageContracts({ role, propertyCode, embedded = false }
         !q ||
         c.contractCode.toLowerCase().includes(q) ||
         (c.room?.roomCode ?? "").toLowerCase().includes(q) ||
+        codeText.room(c.room?.roomCode).toLowerCase().includes(q) ||
         c.tenantName.toLowerCase().includes(q) ||
         c.agentName.toLowerCase().includes(q) ||
         (c.contactNumber ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")

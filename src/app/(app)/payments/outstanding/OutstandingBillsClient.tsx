@@ -10,6 +10,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import Pill, { PILL, type PillTone } from "@/components/Pill";
 import { IconCheck, IconSearch, IconTrash, IconX } from "@/components/icons";
 import PaymentsTabs from "../PaymentsTabs";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface Bill {
   id: string;
@@ -59,6 +60,7 @@ export default function OutstandingBillsClient({
   propertyCode?: string;
   embedded?: boolean;
 }) {
+  const codeText = useCodeText();
   const { locale, t } = useLanguage();
   const toast = useToast();
   const [items, setItems] = useState<Bill[] | null>(null);
@@ -146,7 +148,11 @@ export default function OutstandingBillsClient({
   const all = items ?? [];
   const q = search.trim().toLowerCase();
   const matchesQ = (p: Bill) =>
-    !q || p.contractCode.toLowerCase().includes(q) || p.roomCode.toLowerCase().includes(q) || (p.tenantName ?? "").toLowerCase().includes(q);
+    !q ||
+    p.contractCode.toLowerCase().includes(q) ||
+    p.roomCode.toLowerCase().includes(q) ||
+    codeText.room(p.roomCode).toLowerCase().includes(q) ||
+    (p.tenantName ?? "").toLowerCase().includes(q);
   const matchesStatus = (p: Bill) => !statusFilter || (statusFilter === "OVERDUE" ? overdueDays(p, today) > 0 : p.status === statusFilter);
   const matchesType = (p: Bill) => !typeFilter || typeKey(p) === typeFilter;
   const filteredBills = all.filter((p) => matchesQ(p) && matchesStatus(p) && matchesType(p));
@@ -346,6 +352,7 @@ export default function OutstandingBillsClient({
                         <div className="flex items-baseline justify-between gap-2">
                           <p className="flex min-w-0 items-baseline gap-1.5">
                             <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
+                            <RoomRef roomCode={p.roomCode} className="shrink-0" />
                             <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                           </p>
                           <b className={`shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums ${od > 0 ? "text-rose-600" : "text-gray-900"}`}>{fmt(p.amountDue)}</b>
@@ -416,7 +423,7 @@ export default function OutstandingBillsClient({
                               {p.contractCode}
                             </Link>
                             <div className="text-xs text-gray-500">
-                              {p.roomCode} · {p.tenantName}
+                              {p.roomCode} <RoomRef roomCode={p.roomCode} /> · {p.tenantName}
                             </div>
                           </td>
                           <td className="px-2.5 py-1.5">

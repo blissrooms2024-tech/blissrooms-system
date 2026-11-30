@@ -8,6 +8,7 @@ import { fmtMoney, fmtDate } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { REPORT_DOC_STYLE } from "@/lib/reportDocStyle";
+import { RoomRefText } from "@/components/RoomRef";
 
 type Period = "month" | "year" | "all";
 
@@ -211,6 +212,7 @@ export default function AgentReportClient() {
                       <b>{c.contractCode}</b>
                     </Link>{" "}
                     · {c.roomCode}
+                    <RoomRefText roomCode={c.roomCode} />
                   </td>
                   <td>{c.tenantName}</td>
                   <td>{contractStatusLabel(c.status, locale)}</td>

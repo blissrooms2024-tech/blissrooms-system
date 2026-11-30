@@ -5,6 +5,7 @@ import { paymentTypeLabelLocale } from "@/lib/config";
 import UnitRoomSelect, { EMPTY_PICK, unitsIn, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { fmtMoney, fmtDate } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
+import RoomRef from "@/components/RoomRef";
 
 type Period = "month" | "year" | "all";
 type UtilityType = "AC" | "DRYER" | "ELECTRIC" | "OTHER";
@@ -184,7 +185,7 @@ export default function UtilityReportClient() {
                     <td className="px-2.5 py-1.5">
                       <span className="text-brand">{r.contractCode}</span>
                       <div className="text-xs text-gray-500">
-                        {r.roomCode} · {r.tenantName}
+                        {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName}
                       </div>
                     </td>
                     <td className="px-2.5 py-1.5">{paymentTypeLabelLocale(r.type, r.customLabel, locale)}</td>

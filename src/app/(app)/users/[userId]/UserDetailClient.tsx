@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLanguage } from "@/components/LanguageProvider";
 import { ROLE_LABELS, userStatusLabel, contractStatusLabel, paymentTypeLabelLocale, maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
+import RoomRef from "@/components/RoomRef";
 
 interface UserInfo {
   userCode: string;
@@ -145,7 +146,9 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                           {c.contractCode}
                         </Link>
                       </Td>
-                      <Td>{c.roomCode}</Td>
+                      <Td>
+                        {c.roomCode} <RoomRef roomCode={c.roomCode} />
+                      </Td>
                       <Td>{c.tenantName}</Td>
                       <Td>{contractStatusLabel(c.status, locale)}</Td>
                       <Td>
@@ -197,7 +200,9 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                           {c.contractCode}
                         </Link>
                       </Td>
-                      <Td>{c.roomCode}</Td>
+                      <Td>
+                        {c.roomCode} <RoomRef roomCode={c.roomCode} />
+                      </Td>
                       <Td>{contractStatusLabel(c.status, locale)}</Td>
                       <Td>{fmtDate(c.expiredDate)}</Td>
                       <Td>{fmt(c.paid)}</Td>
@@ -244,7 +249,9 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                         <Link href={`/contracts/${p.contractCode}`} className="text-brand hover:underline">
                           {p.contractCode}
                         </Link>
-                        <div className="text-xs text-gray-500">{p.roomCode}</div>
+                        <div className="text-xs text-gray-500">
+                          {p.roomCode} <RoomRef roomCode={p.roomCode} />
+                        </div>
                       </Td>
                       <Td>
                         {paymentTypeLabelLocale(p.type, p.customLabel, locale)}
@@ -290,7 +297,9 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                   {maintenanceRequests.map((m) => (
                     <tr key={m.requestCode} className="border-b border-gray-100">
                       <Td>{m.requestCode}</Td>
-                      <Td>{m.roomCode}</Td>
+                      <Td>
+                        {m.roomCode} <RoomRef roomCode={m.roomCode} />
+                      </Td>
                       <Td>{m.title}</Td>
                       <Td>{maintenanceStatusLabel(m.status, locale)}</Td>
                       <Td>{fmtDate(m.createdAt)}</Td>
