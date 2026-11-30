@@ -26,7 +26,6 @@ interface Agent {
 type AutoKey =
   | "roomRental"
   | "carparkRental"
-  | "commencementDate"
   | "tenureMonths"
   | "expiredDate"
   | "securityDeposit"
@@ -102,7 +101,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -127,10 +126,10 @@ export default function ContractForm({
       roomRental: num(roomRental),
       carparkRental: num(carparkRental),
       moveInDate: form.moveInDate,
-      commencementDate: isManual("commencementDate") ? form.commencementDate : "",
+      commencementDate: form.commencementDate,
       tenureMonths: isManual("tenureMonths") ? num(form.tenureMonths) : CONTRACT_DEFAULT_RULES.tenureMonths,
     });
-    const commencementDate = isManual("commencementDate") ? form.commencementDate : base.commencementDate;
+    const commencementDate = base.commencementDate;
 
     let tenureMonths: string;
     if (isManual("tenureMonths")) tenureMonths = form.tenureMonths;
@@ -145,7 +144,7 @@ export default function ContractForm({
       moveInDate: form.moveInDate,
       commencementDate,
       tenureMonths: num(tenureMonths),
-      prorataDays: hasProrata ? num(form.prorataDays) : 0,
+      prorata: hasProrata,
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
@@ -162,8 +161,10 @@ export default function ContractForm({
       prorataAmount: !hasProrata ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
       prorataDueDate: !hasProrata ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
+      prorataDays: d.prorataDays,
+      prorataEnd: d.prorataEnd,
       monthlyRent: num(roomRental) + num(carparkRental),
-    } satisfies Record<AutoKey, string> & { prorataMonthDays: number; monthlyRent: number };
+    } satisfies Record<AutoKey, string> & { commencementDate: string; prorataMonthDays: number; prorataDays: number; prorataEnd: string; monthlyRent: number };
   }, [form, manual, listing, carparkListing, hasProrata]);
 
   const total = useMemo(() => {
@@ -239,16 +240,17 @@ export default function ContractForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const rentOk = Number(values.roomRental) > 0;
-    const prorataBad = hasProrata && !(Number(form.prorataDays) > 0 && Number(values.prorataAmount) > 0 && values.prorataDueDate);
-    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad };
-    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata) {
+    const prorataBad = hasProrata && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
+    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate };
+    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata || nextErrors.start) {
       setErrors(nextErrors);
       const missing = [
         nextErrors.roomCode && t("房间", "room"),
         nextErrors.tenant && t("租客", "tenant"),
+        nextErrors.start && t("租约开始日", "tenancy start"),
         nextErrors.rent && t("房租", "rent"),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
-        nextErrors.prorata && t("Pro-rata 天数", "pro-rata days"),
+        nextErrors.prorata && t("Pro-rata 要先填 Move-in 入住日", "move-in date for pro-rata"),
       ].filter(Boolean);
       toast.warning(t(`还没填：${missing.join("、")}`, `Still missing: ${missing.join(", ")}`));
       return;
@@ -389,11 +391,22 @@ export default function ContractForm({
           <Field label={t("Move-in 入住日", "Move-in Date")}>
             <input type="date" className="input" value={form.moveInDate} onChange={(e) => set("moveInDate", e.target.value)} />
           </Field>
-          {auto("commencementDate", t("租约开始日", "Tenancy Start"), "date", {
-            hint: t("默认：入住后下个月 1 号", "Default: 1st of the month after move-in"),
-          })}
+          <Field label={t("租约开始日", "Tenancy Start")}>
+            <input
+              type="date"
+              className={`input ${errors.start ? "border-red-400 ring-1 ring-red-300" : ""}`}
+              value={form.commencementDate}
+              onChange={(e) => {
+                set("commencementDate", e.target.value);
+                setErrors((x) => ({ ...x, start: false }));
+              }}
+            />
+            <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("请自己选，不会跟入住日自动变", "Pick it yourself — it doesn't follow the move-in date")}</div>
+          </Field>
           {auto("tenureMonths", t("租期 (月)", "Tenure (months)"))}
-          {auto("expiredDate", t("到期日", "Expiry Date"), "date")}
+          {auto("expiredDate", t("到期日", "Expiry Date"), "date", {
+            hint: t("开始日 + 租期，一定到月尾 (例 15/10/2026 → 31/10/2027)", "Start + tenure, always to the month end (e.g. 15/10/2026 → 31/10/2027)"),
+          })}
         </Grid>
       </Section>
 
@@ -402,8 +415,8 @@ export default function ContractForm({
         <p className="-mt-1 mb-1 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
           ✨{" "}
           {t(
-            "标「✓ 自动计算」的格子，系统已经帮你算好，不用填。Pro-rata 要先打勾，再填天数，金额自动计算。",
-            "Fields marked \"✓ Auto-calculated\" are worked out for you. For pro-rata, tick it and enter the days — the amount is calculated."
+            "标「✓ 自动计算」的格子，系统已经帮你算好，不用填。Pro-rata 要先打勾，系统按入住日算到月尾，金额自动计算。",
+            "Fields marked \"✓ Auto-calculated\" are worked out for you. For pro-rata, tick it — it's counted from the move-in day to the month end automatically."
           )}
         </p>
         <Grid>
@@ -442,34 +455,36 @@ export default function ContractForm({
             <span>
               <b className="text-gray-800">{t("有 Pro-rata（提早入住）", "Pro-rata (early move-in)")}</b>
               <span className="block text-xs text-gray-500">
-                {t("打勾才会把 Pro-rata 租金加进账单。", "Only when ticked is a pro-rata rent bill added to the payments.")}
+                {t("打勾才会把 Pro-rata 租金加进账单。从入住日算到那个月尾，金额自动计算。", "Only when ticked is a pro-rata rent bill added. Counted from the move-in day to the end of that month, automatically.")}
               </span>
             </span>
           </label>
           {hasProrata && (
             <div className="mt-2.5">
               <Grid>
-                <Field label={t("Pro-rata 天数", "Pro-rata Days")}>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={92}
-                    step={1}
-                    className={`input ${errors.prorata ? "border-red-400 ring-1 ring-red-300" : ""}`}
-                    value={form.prorataDays}
-                    placeholder={t("例 5", "e.g. 5")}
-                    onChange={(e) => {
-                      set("prorataDays", e.target.value);
-                      setErrors((x) => ({ ...x, prorata: false }));
-                    }}
-                  />
-                  <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("提早入住几天，请自己填", "How many days early — please enter")}</div>
+                <Field label={t("Pro-rata 期间", "Pro-rata Period")} wide>
+                  <div
+                    className={`rounded-lg border bg-white px-3 py-2 text-sm ${errors.prorata ? "border-red-400 ring-1 ring-red-300" : "border-gray-200"}`}
+                  >
+                    {form.moveInDate && values.prorataDays > 0 ? (
+                      <>
+                        <b className="text-gray-800">
+                          {fmtDay(form.moveInDate)} – {fmtDay(values.prorataEnd)}
+                        </b>
+                        <span className="ml-1.5 text-gray-500">· {values.prorataDays} {t("天", "days")}</span>
+                      </>
+                    ) : (
+                      <span className="text-amber-700">{t("请先在上面填 Move-in 入住日", "Fill in the move-in date above first")}</span>
+                    )}
+                  </div>
+                  <div className="mt-1 text-[11px] leading-snug text-gray-400">
+                    {t("从入住日算到那个月尾，系统自动计算", "From the move-in day to the end of that month — calculated for you")}
+                  </div>
                 </Field>
                 {auto("prorataAmount", t("Pro-rata 租金 RM", "Pro-rata Rent RM"), "number", {
                   hint:
-                    Number(form.prorataDays) > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
-                      ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${Number(form.prorataDays)} ${t("天", "days")}`
+                    values.prorataDays > 0 && !manual.has("prorataAmount") && values.monthlyRent > 0
+                      ? `RM${numText(values.monthlyRent)} ÷ ${values.prorataMonthDays} ${t("天", "days")} × ${values.prorataDays} ${t("天", "days")}`
                       : undefined,
                 })}
                 {auto("prorataDueDate", t("Pro-rata 到期日", "Pro-rata Due Date"), "date")}
@@ -583,6 +598,12 @@ export default function ContractForm({
       </div>
     </form>
   );
+}
+
+/** "2026-10-15" → "15/10/2026" */
+function fmtDay(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
 }
 
 function Section({ n, title, tour, children }: { n: number; title: string; tour?: string; children: React.ReactNode }) {
