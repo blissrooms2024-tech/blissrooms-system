@@ -340,7 +340,7 @@ export default function AppShell({
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {agentNav && <AgentTabBar onMore={() => setMenuOpen(true)} />}
-      {agentNav && <AgentTour userCode={user.userCode} />}
+      {agentNav && <AgentTour userCode={user.userCode} autoStart={!user.viewAsBy} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {(appNav || user.viewAsBy) && <ViewAsSheet open={viewAsOpen} onClose={() => setViewAsOpen(false)} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
