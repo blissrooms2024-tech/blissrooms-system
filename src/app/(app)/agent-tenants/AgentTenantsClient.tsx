@@ -5,6 +5,7 @@ import Link from "next/link";
 import { contractStatusLabel } from "@/lib/config";
 import { fmtMoney } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
+import RoomRef from "@/components/RoomRef";
 
 interface ContractRow {
   contractCode: string;
@@ -71,7 +72,7 @@ export default function AgentTenantsClient() {
                 <Link href={`/contracts/${c.contractCode}`} className="block rounded-lg border border-gray-100 px-3 py-2.5 active:bg-gray-50">
                   <div className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm">
-                      <b className="text-gray-900">{c.roomCode}</b> <span className="text-gray-700">{c.tenantName}</span>
+                      <b className="text-gray-900">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> <span className="text-gray-700">{c.tenantName}</span>
                     </span>
                     <span className="shrink-0 text-[11px] text-gray-500">{contractStatusLabel(c.status, locale)}</span>
                   </div>
@@ -109,7 +110,7 @@ export default function AgentTenantsClient() {
                     <Link href={`/contracts/${c.contractCode}`} className="font-semibold text-brand hover:underline">
                       {c.contractCode}
                     </Link>{" "}
-                    · {c.roomCode}
+                    · {c.roomCode} <RoomRef roomCode={c.roomCode} />
                   </td>
                   <td className="px-2.5 py-1.5">{c.tenantName}</td>
                   <td className="px-2.5 py-1.5">{contractStatusLabel(c.status, locale)}</td>

@@ -42,7 +42,7 @@ const WELCOME: Step[] = [
     targets: ["nav-/contracts"],
     zh: [
       "合同",
-      "开新合同和跟进合同进度。开合同步骤：选房间 → 选租客 → 填入住日 → 押金系统自动算 → 上传 Booking 收据 → 建立。",
+      "开新合同和跟进合同进度。开合同步骤：选房间 → 选租客 → 填入住日 → 押金系统自动计算 → 上传 Booking 收据 → 建立。",
     ],
     en: [
       "Contracts",
@@ -83,18 +83,18 @@ const PAGE_GUIDES: { match: (p: string) => boolean; key: string; steps: Step[] }
       },
       {
         targets: ["contract-dates"],
-        zh: ["② 填 Move-in 日期", "租约开始日 (下个月 1 号)、租期 12 个月、到期日，全部自动算。特别情况才改。"],
+        zh: ["② 填 Move-in 日期", "租约开始日 (下个月 1 号)、租期 12 个月、到期日，全部自动计算。特别情况才改。"],
         en: ["② Move-in date", "Tenancy start (1st of next month), 12-month tenure and expiry are all filled in for you. Only change them for special cases."],
       },
       {
         targets: ["contract-money"],
         zh: [
           "③ 租金 & 押金",
-          "房租从房间资料带出来；押金 (2 个月房租，车位不算)、水电押、门卡、Admin Fee 全部自动算。Pro-rata 只要填天数，金额自动算。标「自动」的不用动。要改就直接改，按「↺ 自动」可以变回来。",
+          "房租从房间资料带出来；押金 (2 个月房租，车位不算)、水电押、门卡、Admin Fee 全部自动计算。有提早入住才在 Pro-rata 打勾，再填天数，金额自动计算。标「✓ 自动计算」的不用动；金额不对就直接改，按「↺ 恢复自动计算」可以变回来。",
         ],
         en: [
           "③ Rent & deposits",
-          "Rent comes from the room listing; deposits (2 months' room rent, carpark excluded), access card and admin fee are calculated; for pro-rata just enter the days. Leave \"Auto\" fields alone; to change one just type over it, tap \"↺ Auto\" to undo.",
+          "Rent comes from the room listing; deposits (2 months' room rent, carpark excluded), access card and admin fee are calculated; for pro-rata, tick it only if the tenant moves in early and enter the days. Leave \"✓ Auto-calculated\" fields alone; if an amount is wrong just type over it, tap \"↺ back to auto-calculated\" to undo.",
         ],
       },
       {

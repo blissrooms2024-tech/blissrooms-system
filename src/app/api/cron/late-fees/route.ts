@@ -31,7 +31,13 @@ export async function GET(req: NextRequest) {
   const startOfTomorrow = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
 
   const overdue = await prisma.payment.findMany({
-    where: { status: "PENDING", dueDate: { lt: startOfToday }, type: { not: "LATE_FEE" } },
+    where: {
+      status: "PENDING",
+      dueDate: { lt: startOfToday },
+      type: { not: "LATE_FEE" },
+      // No penalties, reminders or warning letters on a contract Admin hasn't approved yet.
+      contract: { status: { notIn: ["DRAFT", "PENDING_APPROVE"] } },
+    },
   });
 
   let charged = 0;

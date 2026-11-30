@@ -15,6 +15,7 @@ import { SIGN_STEP_LABELS, SIGN_STEP_TONE, signStepOf } from "@/lib/signStep";
 import UnitRoomSelect, { EMPTY_PICK, unitsIn, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import ContractActions from "./ContractActions";
 import { ContractsTable, NOT_SIGNED_STATUSES, type Contract } from "./ContractsClient";
+import RoomRef from "@/components/RoomRef";
 
 /**
  * Boss/Admin contract list. Phones get one card per contract — room and tenant first, what's
@@ -390,6 +391,7 @@ function ContractCard({ c, role, onChanged }: { c: Row; role: string; onChanged:
         <div className="flex items-center justify-between gap-2">
           <p className="flex min-w-0 items-baseline gap-1.5">
             <b className="shrink-0 text-[15px] font-semibold text-gray-900">{c.room?.roomCode ?? "—"}</b>
+            <RoomRef roomCode={c.room?.roomCode} className="shrink-0" />
             <span className="truncate text-[13px] text-gray-700">{c.tenantName}</span>
           </p>
           <Pill tone={status.tone}>{status.l}</Pill>

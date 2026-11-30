@@ -83,7 +83,9 @@ export async function proxy(req: NextRequest) {
     // App install files: phones fetch these without the login cookie.
     pathname === "/manifest.webmanifest" ||
     pathname === "/apple-icon.png" ||
-    pathname.startsWith("/icons/")
+    pathname.startsWith("/icons/") ||
+    // pdf.js worker — turns uploaded PDFs into a compressed image in the browser.
+    pathname === "/pdf.worker.min.mjs"
   ) {
     return NextResponse.next();
   }
