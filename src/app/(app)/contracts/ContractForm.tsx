@@ -8,7 +8,7 @@ import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import TenantPicker, { TenantOption } from "./TenantPicker";
-import RoomRef, { useRoomRefs } from "@/components/RoomRef";
+import { useRoomRefs } from "@/components/RoomRef";
 import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 
 interface VacantRoom {
@@ -336,17 +336,6 @@ export default function ContractForm({
           roomLabelText={t("空房", "Vacant room")}
           roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)}${r.isCarpark ? ` · ${t("车位", "carpark")}` : ""}`}
         />
-        {form.roomCode && (
-          <div className="flex items-center gap-2 rounded-lg bg-indigo-50/60 px-3 py-2 text-sm">
-            <span className="text-xs text-gray-500">Room code</span>
-            <RoomRef roomCode={form.roomCode} className="text-sm" />
-            {refs && !refs[form.roomCode] && (
-              <span className="text-xs text-gray-400">
-                {form.roomCode} · {t("这栋楼还没设代号 / 单位号码", "building code or unit number not set yet")}
-              </span>
-            )}
-          </div>
-        )}
         <Grid>
           {role === "ADMIN" && (
             <Field label={t("负责 Agent", "Assigned Agent")}>
@@ -360,6 +349,28 @@ export default function ContractForm({
               </select>
             </Field>
           )}
+          {/* Room code is made by the system (building code + unit + room) — Agents can't type it. */}
+          <Field label="Room code" wide>
+            <div className="relative">
+              <input
+                readOnly
+                tabIndex={-1}
+                aria-readonly="true"
+                value={form.roomCode ? (refs?.[form.roomCode] ?? "") : ""}
+                placeholder={form.roomCode ? (refs ? "—" : t("读取中...", "Loading...")) : t("选了房间就会自动显示", "Shows once a room is picked")}
+                className="input cursor-not-allowed bg-gray-100 pr-9 font-mono font-semibold tracking-wide text-indigo-700 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm" aria-hidden>🔒</span>
+            </div>
+            {form.roomCode && refs && !refs[form.roomCode] && (
+              <div className="mt-0.5 text-[11px] text-amber-700">
+                {t(
+                  "这间房还没有 Room code（楼盘代号或单位号码还没设），请通知 Admin。",
+                  "This room has no Room code yet (building code or unit number not set) — please tell Admin."
+                )}
+              </div>
+            )}
+          </Field>
           <Field label={t("租客", "Tenant")} wide>
             <TenantPicker value={tenant} onChange={selectTenant} error={errors.tenant} />
           </Field>

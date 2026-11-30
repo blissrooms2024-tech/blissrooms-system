@@ -26,6 +26,8 @@ const SUGGEST: [RegExp, string][] = [
   [/midah/i, "MR"],
   [/cemara/i, "PC"],
   [/platinum\s*splendo/i, "PS"],
+  [/nikka/i, "NCS"],
+  [/majestic|maxim/i, "MM"],
 ];
 const suggest = (name: string) => SUGGEST.find(([re]) => re.test(name))?.[1] ?? "";
 
