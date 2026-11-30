@@ -402,7 +402,9 @@ export default function ContractForm({
             <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("请自己选，不会跟入住日自动变", "Pick it yourself — it doesn't follow the move-in date")}</div>
           </Field>
           {auto("tenureMonths", t("租期 (月)", "Tenure (months)"))}
-          {auto("expiredDate", t("到期日", "Expiry Date"), "date")}
+          {auto("expiredDate", t("到期日", "Expiry Date"), "date", {
+            hint: t("开始日 + 租期，一定到月尾 (例 15/10/2026 → 31/10/2027)", "Start + tenure, always to the month end (e.g. 15/10/2026 → 31/10/2027)"),
+          })}
         </Grid>
       </Section>
 

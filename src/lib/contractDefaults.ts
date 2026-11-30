@@ -8,8 +8,9 @@
  *  - Security deposit = 2 months of room rent (carpark not included)
  *  - Utilities deposit = 0.5 month of room rent
  *  - Access card RM100 · Admin fee RM200 · 12-month tenure
- *  - The tenancy start date is picked by the Agent (not guessed from move-in); expiry follows
- *    from it. Pro-rata rent is ticked and its days typed by the Agent, due on the move-in day. Move-in dates
+ *  - The tenancy start date is picked by the Agent (any day — not guessed from move-in);
+ *    expiry is start + tenure, rounded to the END of that month (contracts always end on a
+ *    month end: 15 Oct 2026 for 12 months → 31 Oct 2027). Pro-rata rent is ticked and its days typed by the Agent, due on the move-in day. Move-in dates
  *    often shift, so the Agent can type the number of pro-rata days instead; the amount is then
  *    days × (monthly rent ÷ days in that month).
  */
@@ -64,7 +65,13 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
   const commencementDate = i.commencementDate && parseDay(i.commencementDate) !== null ? i.commencementDate : "";
   const start = commencementDate ? parseDay(commencementDate) : null;
 
-  const expiredDate = start !== null ? isoDay(parseDay(addMonthsDay(commencementDate, Math.round(tenure)))! - DAY) : "";
+  // Expiry always lands on a month end: start + tenure − 1 day, then to the end of that month.
+  // 15 Oct 2026 + 12 months → 31 Oct 2027; 1 Dec 2026 + 12 months → 30 Nov 2027.
+  let expiredDate = "";
+  if (start !== null) {
+    const last = new Date(parseDay(addMonthsDay(commencementDate, Math.round(tenure)))! - DAY);
+    expiredDate = isoDay(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 0));
+  }
 
   // Pro-rata: days from move-in up to (not including) the tenancy start — or the Agent's own
   // count — each charged at monthly rent ÷ days in that month (the month before the tenancy
