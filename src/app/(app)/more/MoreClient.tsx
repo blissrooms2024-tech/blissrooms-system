@@ -7,7 +7,8 @@ import ActionTile from "@/components/ActionTile";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
-import { IconBank, IconChevronRight, IconCopy, IconGlobe, IconLock, IconLogout, IconUser } from "@/components/icons";
+import { IconBank, IconChevronRight, IconCopy, IconEye, IconGlobe, IconLock, IconLogout, IconUser } from "@/components/icons";
+import { OPEN_VIEW_AS } from "@/components/ViewAsSheet";
 import { NAV_GROUPS, navMeta, plainLabel, TONE_CLASS, type NavGroup, type NavIcon } from "@/components/navMeta";
 import { MENUS } from "@/lib/menus";
 import { COMPANY, ROLE_LABELS } from "@/lib/config";
@@ -131,6 +132,11 @@ export default function MoreClient({ user }: { user: User }) {
       <section>
         <h2 className="mb-1.5 px-1 text-sm font-semibold text-gray-500">{t("设置", "Settings")}</h2>
         <div className="divide-y divide-gray-100 overflow-hidden rounded-3xl bg-white shadow-sm">
+          <Row
+            icon={IconEye}
+            label={t("切换视角（看 Agent / 租客的画面）", "View as an Agent or tenant")}
+            onClick={() => window.dispatchEvent(new Event(OPEN_VIEW_AS))}
+          />
           <Row icon={IconUser} label={t("我的资料", "My profile")} href="/profile" />
           <Row icon={IconLock} label={t("修改密码", "Change password")} onClick={() => setShowPw(true)} />
           <Row
