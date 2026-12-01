@@ -12,6 +12,7 @@ import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYP
 import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
+import { roomRef, unitRef } from "@/lib/roomRef";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -155,4 +156,13 @@ test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都
 test("快到期 = 60 天内（每个页面都一样）", () => {
   assert.equal(RULES.EXPIRING_SOON_DAYS, 60);
   assert.equal("NOTICE_MONTHS" in RULES, false);
+});
+
+test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼盘代号 + 单位号码", () => {
+  const unit = { buildingCode: "PXC", unitNo: "25-03", unitName: "Pixel City", propertyCode: "PXC" };
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC250305");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC2503CP1");
+  assert.equal(unitRef(unit), "PXC2503");
+  assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
+  assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
 });
