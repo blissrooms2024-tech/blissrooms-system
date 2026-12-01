@@ -3,26 +3,33 @@
  *
  * 跟开新合同用同一套规则（lib/contractDefaults.ts + lib/tenure.ts），报价发出去、后来开的合同
  * 算出来一定一样。规则写在 docs/RULES.md：
- *  - 押金 2 个月房租（车位不算）、水电押金半个月、门卡 RM100、Admin Fee RM200、预付 1 个月
+ *  - 押金、水电押金、Admin Fee 照那间房的楼盘押金规则（DEPOSIT_PLANS），车位不算；门卡 RM100；预付 1 个月
  *  - 租约开始日要自己选（不从入住日猜）；到期日 = 开始日 + 租期，推到月尾
  *  - Pro-rata（打勾才收）：入住日到那个月尾 × (月租 ÷ 那个月的天数)
  *  - 预付租金付的是第一个完整的月：开始日是 1 号就是那个月，不是 1 号就是下个月
  *  - 交钥匙前要付清：预付租金 + 押金 + 门卡 + Admin Fee + Pro-rata
  */
-import { CONTRACT_DEFAULT_RULES, prorataFor } from "./contractDefaults";
+import { CONTRACT_DEFAULT_RULES, depositPlanOf, prorataFor } from "./contractDefaults";
 import { addDays, addMonthsDay, contractExpiry, firstFullMonth, parseDay } from "./tenure";
 
-export const QUOTE_DEFAULTS = {
-  securityMonths: CONTRACT_DEFAULT_RULES.securityMonths,
-  utilitiesMonths: CONTRACT_DEFAULT_RULES.utilitiesMonths,
-  advanceMonths: CONTRACT_DEFAULT_RULES.advanceMonths,
-  accessCardSets: CONTRACT_DEFAULT_RULES.accessCardSets,
-  accessCardPerSet: CONTRACT_DEFAULT_RULES.accessCardPerSet,
-  adminFee: CONTRACT_DEFAULT_RULES.adminFee,
-  tenureMonths: CONTRACT_DEFAULT_RULES.tenureMonths,
-  /** 押金只算房租，跟合同一样；特别情况才打勾连车位一起算. */
-  depositIncludesCarpark: false,
-} as const;
+/** The quote's starting figures for a room in a building with this 押金规则 (none = 标准) —
+ * the same figures a new contract for that room gets. */
+export function quoteDefaultsFor(depositPlan: string | null | undefined) {
+  const p = depositPlanOf(depositPlan);
+  return {
+    securityMonths: p.securityMonths,
+    utilitiesMonths: p.utilitiesMonths,
+    advanceMonths: p.advanceMonths,
+    accessCardSets: p.accessCardSets,
+    accessCardPerSet: p.accessCardPerSet,
+    adminFee: p.adminFee,
+    tenureMonths: CONTRACT_DEFAULT_RULES.tenureMonths,
+    /** 押金只算房租，跟合同一样；特别情况才打勾连车位一起算. */
+    depositIncludesCarpark: false,
+  };
+}
+
+export const QUOTE_DEFAULTS = quoteDefaultsFor(null);
 
 export interface QuoteInput {
   roomCode: string;

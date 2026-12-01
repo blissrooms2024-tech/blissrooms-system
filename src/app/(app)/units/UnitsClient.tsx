@@ -13,6 +13,7 @@ import PropertyEditModal from "./PropertyEditModal";
 import UnitQuickFind from "./UnitQuickFind";
 import PlacementSheet from "./PlacementSheet";
 import BuildingCodesSheet from "./BuildingCodesSheet";
+import DepositPlansSheet from "./DepositPlansSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
 import { isTestUnit } from "@/lib/unitStatus";
 import { BuildingCode, UnitRef } from "@/components/RoomRef";
@@ -53,6 +54,7 @@ export default function UnitsClient({ role }: { role: string }) {
   const canPlace = role === "ADMIN" || role === "BOSS";
   const [placing, setPlacing] = useState(false);
   const [coding, setCoding] = useState(false);
+  const [planning, setPlanning] = useState(false);
   // Units the 楼盘 / 单位号码 sheet would fill in or tidy (an official condo name, a missing number…).
   const unplaced = (tree ?? []).filter((u) => !isTestUnit(u) && needsPlacement(u)).length;
   const canEdit = role === "ADMIN";
@@ -210,7 +212,17 @@ export default function UnitsClient({ role }: { role: string }) {
           🏷 {t("楼盘代号 (Room code，例 PXC250305)", "Building codes (Room code, e.g. PXC250305)")}
         </button>
       )}
+      {canPlace && (
+        <button
+          type="button"
+          onClick={() => setPlanning(true)}
+          className="block w-full rounded-xl px-3 py-2 text-left text-[13px] text-brand hover:bg-brand-light/50 md:max-w-2xl"
+        >
+          💰 {t("押金规则（每个楼盘默认的押金和 Admin Fee）", "Deposit rules (each building's default deposits and admin fee)")}
+        </button>
+      )}
       {coding && <BuildingCodesSheet onClose={() => setCoding(false)} />}
+      {planning && <DepositPlansSheet onClose={() => setPlanning(false)} />}
       {placing && tree && (
         <PlacementSheet
           onClose={() => setPlacing(false)}

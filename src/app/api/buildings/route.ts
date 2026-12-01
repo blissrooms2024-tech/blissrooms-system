@@ -7,15 +7,18 @@ import { cleanBuildingCode } from "@/lib/roomRef";
 
 const canEdit = (role: string) => role === "BOSS" || role === "ADMIN";
 
-/** GET /api/buildings — every condo / apartment with its Room-code 代号 and unit count (Boss / Admin). */
+/** GET /api/buildings — every condo / apartment with its Room-code 代号, 押金规则 and unit count (Boss / Admin). */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || !canEdit(user.role)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以看" }, { status: 403 });
   const rows = await prisma.building.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, code: true, _count: { select: { units: true } } },
+    select: { id: true, name: true, code: true, depositPlan: true, _count: { select: { units: true } } },
   });
-  return NextResponse.json({ success: true, buildings: rows.map((b) => ({ id: b.id, name: b.name, code: b.code, units: b._count.units })) });
+  return NextResponse.json({
+    success: true,
+    buildings: rows.map((b) => ({ id: b.id, name: b.name, code: b.code, depositPlan: b.depositPlan, units: b._count.units })),
+  });
 }
 
 const schema = z.object({

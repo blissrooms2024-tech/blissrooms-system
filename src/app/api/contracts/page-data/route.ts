@@ -34,7 +34,15 @@ export async function GET() {
       prisma.room.findMany({
         // An agent never gets a test unit's room to sign a tenant into.
         where: { status: "VACANT", ...(user.role === "AGENT" ? AGENT_VISIBLE_ROOM : {}) },
-        select: { roomCode: true, propertyName: true, isCarpark: true, roomRental: true, carparkRental: true, securityDeposit: true },
+        select: {
+          roomCode: true,
+          propertyName: true,
+          isCarpark: true,
+          roomRental: true,
+          carparkRental: true,
+          securityDeposit: true,
+          property: { select: { building: { select: { name: true, depositPlan: true } } } },
+        },
       }),
       user.role === "ADMIN"
         ? prisma.user.findMany({
@@ -95,11 +103,14 @@ export async function GET() {
 
     // Listing prices as plain numbers — the new-contract form pre-fills rent and works out the
     // deposits from them.
-    const vacantNums = vacantRooms.map((r) => ({
+    const vacantNums = vacantRooms.map(({ property, ...r }) => ({
       ...r,
       roomRental: Number(r.roomRental),
       carparkRental: Number(r.carparkRental),
       securityDeposit: Number(r.securityDeposit),
+      // The building's 押金规则 — the new-contract form works the deposits out from it.
+      depositPlan: property?.building?.depositPlan ?? null,
+      buildingName: property?.building?.name ?? null,
     }));
     return NextResponse.json({
       success: true,

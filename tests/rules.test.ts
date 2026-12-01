@@ -6,8 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay } from "@/lib/tenure";
-import { computeContractDefaults, prorataFor, CONTRACT_DEFAULT_RULES } from "@/lib/contractDefaults";
-import { computeQuote, QUOTE_DEFAULTS, type QuoteInput } from "@/lib/quote";
+import { computeContractDefaults, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
+import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
 import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES } from "@/lib/commission";
 import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
@@ -69,66 +69,77 @@ test("Pro-rata：入住日算到那个月尾 × (月租 ÷ 那个月的天数)",
   assert.equal(firstFullMonth("2027-01-01"), "2027-01-01");
 });
 
-test("押金和费用：押金 2 个月房租（车位不算）、水电半个月、门卡 RM100、Admin Fee RM200、租期 12 个月", () => {
-  assert.equal(CONTRACT_DEFAULT_RULES.securityMonths, 2);
-  assert.equal(CONTRACT_DEFAULT_RULES.utilitiesMonths, 0.5);
-  assert.equal(CONTRACT_DEFAULT_RULES.accessCard, 100);
-  assert.equal(CONTRACT_DEFAULT_RULES.adminFee, 200);
+test("押金规则跟楼盘走：标准、Pixel/Nikka、Midah Ria/1 World", () => {
+  const plan = (k: string | null) => {
+    const p = depositPlanOf(k);
+    return [p.securityMonths, p.utilitiesMonths, p.advanceMonths, p.accessCardSets * p.accessCardPerSet, p.adminFee];
+  };
+  //                        押金 水电押 预付 门卡 Admin Fee
+  assert.deepEqual(plan(null), [1, 0.5, 1, 100, 200]);
+  assert.deepEqual(plan("STANDARD"), [1, 0.5, 1, 100, 200]);
+  assert.deepEqual(plan("TWO_MONTHS"), [2, 0.5, 1, 100, 250]);
+  assert.deepEqual(plan("TWO_MONTHS_NO_UTILITIES"), [2, 0, 1, 100, 200]);
+  assert.deepEqual(plan("whatever"), [1, 0.5, 1, 100, 200]);
+  assert.equal(Object.keys(DEPOSIT_PLANS).length, 3);
   assert.equal(CONTRACT_DEFAULT_RULES.tenureMonths, 12);
   assert.equal(FEES.RENEWAL, 200);
-  const d = computeContractDefaults({
-    roomRental: 750,
-    carparkRental: 150,
-    moveInDate: "2026-12-02",
-    commencementDate: "2026-12-02",
-    tenureMonths: 12,
-    prorata: true,
-  });
-  assert.equal(d.securityDeposit, 1500);
-  assert.equal(d.utilitiesDeposit, 375);
-  assert.equal(d.accessCardDeposit, 100);
-  assert.equal(d.adminFee, 200);
-  assert.equal(d.expiredDate, "2027-12-31");
-  assert.equal(d.prorataDays, 30);
-  assert.equal(d.prorataAmount, 870.97);
+
+  const at = (depositPlan: string | null) =>
+    computeContractDefaults({ roomRental: 750, carparkRental: 150, moveInDate: "2026-12-02", commencementDate: "2026-12-02", tenureMonths: 12, prorata: true, depositPlan });
+  // Pixel / Nikka: carpark not counted in the deposits.
+  const px = at("TWO_MONTHS");
+  assert.deepEqual([px.securityDeposit, px.utilitiesDeposit, px.accessCardDeposit, px.adminFee], [1500, 375, 100, 250]);
+  const mr = at("TWO_MONTHS_NO_UTILITIES");
+  assert.deepEqual([mr.securityDeposit, mr.utilitiesDeposit, mr.accessCardDeposit, mr.adminFee], [1500, 0, 100, 200]);
+  const std = at(null);
+  assert.deepEqual([std.securityDeposit, std.utilitiesDeposit, std.accessCardDeposit, std.adminFee], [750, 375, 100, 200]);
+  assert.equal(px.expiredDate, "2027-12-31");
+  assert.equal(px.prorataDays, 30);
+  assert.equal(px.prorataAmount, 870.97);
   // No start date picked yet → no expiry (never guessed from move-in).
   assert.equal(computeContractDefaults({ roomRental: 750, carparkRental: 0, moveInDate: "2026-12-02", commencementDate: "", tenureMonths: 12 }).expiredDate, "");
 });
 
-test("报价跟开新合同算出来一样", () => {
-  const q: QuoteInput = {
-    roomCode: "PXC-05",
-    propertyName: "Pixel City",
-    roomRent: 750,
-    carparkRent: 150,
-    carparkLabel: null,
-    depositIncludesCarpark: QUOTE_DEFAULTS.depositIncludesCarpark,
-    securityMonths: QUOTE_DEFAULTS.securityMonths,
-    utilitiesMonths: QUOTE_DEFAULTS.utilitiesMonths,
-    advanceMonths: QUOTE_DEFAULTS.advanceMonths,
-    accessCardSets: QUOTE_DEFAULTS.accessCardSets,
-    accessCardPerSet: QUOTE_DEFAULTS.accessCardPerSet,
-    adminFee: QUOTE_DEFAULTS.adminFee,
-    moveInDate: "2026-12-02",
-    commencementDate: "2026-12-02",
-    chargeProrata: true,
-    tenureMonths: 12,
-    payBy: null,
-  };
-  const r = computeQuote(q);
-  const d = computeContractDefaults({ roomRental: 750, carparkRental: 150, moveInDate: "2026-12-02", commencementDate: "2026-12-02", tenureMonths: 12, prorata: true });
-  const line = (k: string) => r.lines.find((l) => l.key === k)?.amount;
-  assert.equal(r.ok, true);
-  assert.equal(line("security"), d.securityDeposit);
-  assert.equal(line("utilities"), d.utilitiesDeposit);
-  assert.equal(line("prorata"), d.prorataAmount);
-  assert.equal(line("accessCard"), d.accessCardDeposit);
-  assert.equal(line("adminFee"), d.adminFee);
-  assert.equal(r.tenancyEnd, d.expiredDate);
-  assert.equal(r.advanceFrom, "2027-01-01");
-  assert.equal(r.advanceTo, "2027-01-31");
+test("报价跟开新合同算出来一样（每一套押金规则）", () => {
+  for (const plan of [null, "TWO_MONTHS", "TWO_MONTHS_NO_UTILITIES"]) {
+    const qd = quoteDefaultsFor(plan);
+    const q: QuoteInput = {
+      roomCode: "PXC-05",
+      propertyName: "Pixel City",
+      roomRent: 750,
+      carparkRent: 150,
+      carparkLabel: null,
+      depositIncludesCarpark: qd.depositIncludesCarpark,
+      securityMonths: qd.securityMonths,
+      utilitiesMonths: qd.utilitiesMonths,
+      advanceMonths: qd.advanceMonths,
+      accessCardSets: qd.accessCardSets,
+      accessCardPerSet: qd.accessCardPerSet,
+      adminFee: qd.adminFee,
+      moveInDate: "2026-12-02",
+      commencementDate: "2026-12-02",
+      chargeProrata: true,
+      tenureMonths: 12,
+      payBy: null,
+    };
+    const r = computeQuote(q);
+    const d = computeContractDefaults({ roomRental: 750, carparkRental: 150, moveInDate: "2026-12-02", commencementDate: "2026-12-02", tenureMonths: 12, prorata: true, depositPlan: plan });
+    const line = (k: string) => r.lines.find((l) => l.key === k)?.amount ?? 0;
+    assert.equal(r.ok, true);
+    assert.equal(line("security"), d.securityDeposit, `security ${plan}`);
+    assert.equal(line("utilities"), d.utilitiesDeposit, `utilities ${plan}`);
+    assert.equal(line("prorata"), d.prorataAmount);
+    assert.equal(line("accessCard"), d.accessCardDeposit);
+    assert.equal(line("adminFee"), d.adminFee, `admin fee ${plan}`);
+    assert.equal(r.tenancyEnd, d.expiredDate);
+    assert.equal(r.advanceFrom, "2027-01-01");
+    assert.equal(r.advanceTo, "2027-01-31");
+  }
+  assert.deepEqual(QUOTE_DEFAULTS, quoteDefaultsFor(null));
   // The start date is picked by hand, never guessed.
-  assert.equal(computeQuote({ ...q, commencementDate: "" }).error, "NO_START");
+  const base = quoteDefaultsFor(null);
+  const q0: QuoteInput = { roomCode: "X", propertyName: "", roomRent: 750, carparkRent: 0, carparkLabel: null, ...base, moveInDate: "2026-12-02", commencementDate: "", chargeProrata: true, payBy: null };
+  assert.equal(computeQuote(q0).error, "NO_START");
 });
 
 test("Agent 佣金：合约月数 ÷ 12 × 月租", () => {

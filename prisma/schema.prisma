@@ -1015,6 +1015,10 @@ model Building {
   /// Short code for the building used in Room codes — PXC (Pixel City), GT1, 1W… Room code =
   /// code + unit number + room number, e.g. PXC250305 = Pixel City unit 25-03 room 05.
   code      String?        @unique
+  /// 押金规则 for new contracts in this building — a key of DEPOSIT_PLANS (lib/contractDefaults):
+  /// TWO_MONTHS (Pixel City, Nikka City), TWO_MONTHS_NO_UTILITIES (Midah Ria, 1 World);
+  /// null = STANDARD. Boss / Admin pick it on 楼盘 → 押金规则.
+  depositPlan String?
   units     Property[]
   notes     PropertyNote[]
   createdAt DateTime       @default(now())
