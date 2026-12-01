@@ -8,6 +8,7 @@ import { navMeta, TONE_CLASS } from "@/components/navMeta";
 import Sheet from "@/components/Sheet";
 import TenantWifiCard from "@/components/TenantWifiCard";
 import { SupportList } from "@/components/SupportContact";
+import TenantSetup, { type SetupCard } from "@/components/TenantSetup";
 import { buildContractSteps } from "@/lib/contractSteps";
 import { RULES } from "@/lib/config";
 import QuickActions, { type Action } from "../dashboard/QuickActions";
@@ -29,7 +30,7 @@ const TENANT_ACTIONS: Action[] = [
 ];
 const TENANT_DEFAULTS = ["bills", "maintenance", "tenancy", "support", "guide", "aircon", "vouchers", "moveout"];
 
-interface Card {
+interface Card extends SetupCard {
   contractCode: string;
   roomCode: string;
   status: string;
@@ -97,8 +98,8 @@ export default function TenantHomeClient({ name, userCode, hour, today }: { name
     if (flow.nextAction?.who === "Tenant") {
       todos.push({ key: `step-${c.contractCode}`, href: "/my-tenancy", tone: "rose", text: flow.nextAction.text, sub: `${c.contractCode} · ${c.roomCode}` });
     }
-    const noticeDays = RULES.NOTICE_MONTHS * 30;
-    if (c.status === "ACTIVE" && c.daysToExpiry !== null && c.daysToExpiry <= noticeDays && !c.moveOutNoticeDate && !c.renewalRequestedAt) {
+    // 快到期 = RULES.EXPIRING_SOON_DAYS (docs/RULES.md §7), same number everywhere.
+    if (c.status === "ACTIVE" && c.daysToExpiry !== null && c.daysToExpiry <= RULES.EXPIRING_SOON_DAYS && !c.moveOutNoticeDate && !c.renewalRequestedAt) {
       todos.push({
         key: `expiry-${c.contractCode}`,
         href: "/my-tenancy",
@@ -218,6 +219,8 @@ export default function TenantHomeClient({ name, userCode, hour, today }: { name
       </nav>
 
       <div className="mt-5 space-y-4 px-0.5 sm:px-3 md:px-6">
+        {cards && <TenantSetup cards={cards} userCode={userCode} />}
+
         <QuickActions
           role="TENANT"
           userKey={userCode}

@@ -38,7 +38,7 @@ import {
 
 export type NavIcon = ComponentType<{ size?: number; className?: string }>;
 export type Tone = "violet" | "teal" | "amber" | "rose" | "slate";
-export type NavGroup = "property" | "tenancy" | "payments" | "money" | "team";
+export type NavGroup = "property" | "tenancy" | "payments" | "money" | "team" | "lease" | "pay" | "living";
 
 export const TONE_CLASS: Record<Tone, string> = {
   violet: "bg-brand-light text-brand",
@@ -48,7 +48,24 @@ export const TONE_CLASS: Record<Tone, string> = {
   slate: "bg-slate-100 text-slate-600",
 };
 
-const GROUP_TONE: Record<NavGroup, Tone> = { property: "amber", tenancy: "violet", payments: "teal", money: "teal", team: "slate" };
+const GROUP_TONE: Record<NavGroup, Tone> = {
+  property: "amber",
+  tenancy: "violet",
+  payments: "teal",
+  money: "teal",
+  team: "slate",
+  // Tenant groups — same colour logic: paperwork violet, money teal, living amber.
+  lease: "violet",
+  pay: "teal",
+  living: "amber",
+};
+
+/** The tenant's side menu / 更多 drawer groups (management's are NAV_GROUPS below). */
+export const TENANT_NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [
+  { key: "lease", zh: "租约", en: "My tenancy" },
+  { key: "pay", zh: "付款", en: "Payments" },
+  { key: "living", zh: "居住服务", en: "Living here" },
+];
 
 /** How 更多 (and the menus) are grouped: the place first, then the work. */
 export const NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [

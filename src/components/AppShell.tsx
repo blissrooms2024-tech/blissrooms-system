@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { MENUS } from "@/lib/menus";
-import { NAV_GROUPS, navMeta } from "./navMeta";
+import { NAV_GROUPS, TENANT_NAV_GROUPS, navMeta } from "./navMeta";
 import { ROLE_LABELS } from "@/lib/config";
 import { ROLE_HOME } from "@/lib/roleHome";
 import ChangePasswordModal from "./ChangePasswordModal";
@@ -18,6 +18,9 @@ import GroupTabs from "./GroupTabs";
 import { IconEye, IconHome } from "./icons";
 import ViewAsSheet, { OPEN_VIEW_AS } from "./ViewAsSheet";
 import SupportButton from "./SupportContact";
+import TenantTabBar from "./TenantTabBar";
+import TenantTour from "./TenantTour";
+import { tenantSetupPending, type SetupCard } from "./TenantSetup";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
 /** Short role names for the 切换视角 bar (zh, en). */
@@ -79,6 +82,10 @@ export default function AppShell({
   const appNav = user.role === "ADMIN" || user.role === "BOSS";
   // Agents get their own phone bottom bar (首页 · 空房 · 合同 · 佣金 · 更多) and the tour guide.
   const agentNav = user.role === "AGENT";
+  // Tenants get the same kind of phone bar (首页 · 账单 · 报修 · 租约 · 更多), the 入住手续 guide
+  // and a feature tour once their move-in paperwork is done.
+  const tenantNav = user.role === "TENANT";
+  const [tenantSetupDone, setTenantSetupDone] = useState(false);
 
   useEffect(() => {
     if (!mtceHref) return;
@@ -136,14 +143,8 @@ export default function AppShell({
       .then((r) => r.json())
       .then((data) => {
         if (!data.success) return;
-        type Card = {
-          unpaidBillCount: number;
-          openMaintenanceCount: number;
-          agentSigned: boolean;
-          tenantSigned: boolean;
-          isLegacy: boolean;
-        };
-        const cards: Card[] = data.cards;
+        const cards: (SetupCard & { unpaidBillCount: number; openMaintenanceCount: number })[] = data.cards;
+        setTenantSetupDone(!cards.some((c) => tenantSetupPending(c)));
         setSidebarAlerts({
           "/my-bills": cards.reduce((n, c) => n + c.unpaidBillCount, 0),
           "/my-maintenance": cards.reduce((n, c) => n + c.openMaintenanceCount, 0),
@@ -153,7 +154,6 @@ export default function AppShell({
       .catch(() => {});
   }, [user.role, pathname]);
 
-  const isTenantView = user.role === "TENANT";
   const menu = MENUS[user.role] ?? [];
   // An Agent who also rents a room gets the tenant pages, but not the tenant home.
   const menuWithTenant = isAlsoTenant ? [...menu, ...MENUS.TENANT.filter((m) => m.href !== "/my-home")] : menu;
@@ -199,22 +199,42 @@ export default function AppShell({
 
   // Boss / Admin: the side menu in labelled groups (the same groups as 更多 on the phone).
   // Everyone else keeps their short flat list.
+  const tourButton = (
+    <button
+      key="tour"
+      type="button"
+      onClick={() => {
+        setMenuOpen(false);
+        startWelcomeTour();
+      }}
+      className="mt-2 flex w-full items-center border-l-[3px] border-t border-transparent border-t-gray-100 px-5 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
+    >
+      📖 {t("新手导览", "Tour")}
+    </button>
+  );
+
   const sidebarNav = (() => {
-    if (agentNav)
-      return [
-        ...sidebarLinks,
-        <button
-          key="tour"
-          type="button"
-          onClick={() => {
-            setMenuOpen(false);
-            startWelcomeTour();
-          }}
-          className="mt-2 flex w-full items-center border-l-[3px] border-t border-transparent border-t-gray-100 px-5 py-3 text-left text-sm text-gray-700 hover:bg-gray-50"
-        >
-          📖 {t("新手导览", "Tour")}
-        </button>,
-      ];
+    // Tenant: 首页 on top, then 租约 / 付款 / 居住服务 groups, then profile + tour.
+    if (tenantNav) {
+      const linkFor = new Map(menuWithProfile.map((m, i) => [m.href, sidebarLinks[i]]));
+      const used = new Set(["/my-home"]);
+      const out = [linkFor.get("/my-home")];
+      for (const g of TENANT_NAV_GROUPS) {
+        const hrefs = menu.map((m) => m.href).filter((h) => !used.has(h) && navMeta(h).group === g.key);
+        if (!hrefs.length) continue;
+        hrefs.forEach((h) => used.add(h));
+        out.push(
+          <p key={`group-${g.key}`} className="px-5 pb-1 pt-4 text-[11.5px] font-semibold text-gray-400">
+            {locale === "en" ? g.en : g.zh}
+          </p>,
+          ...hrefs.map((h) => linkFor.get(h))
+        );
+      }
+      const rest = menuWithProfile.filter((m) => !used.has(m.href));
+      out.push(<div key="group-rest" className="mt-3 border-t border-gray-100" />, ...rest.map((m) => linkFor.get(m.href)), tourButton);
+      return out;
+    }
+    if (agentNav) return [...sidebarLinks, tourButton];
     if (user.role !== "BOSS" && user.role !== "ADMIN") return sidebarLinks;
     const linkFor = new Map(menuWithProfile.map((m, i) => [m.href, sidebarLinks[i]]));
     const used = new Set(["/dashboard"]);
@@ -358,7 +378,7 @@ export default function AppShell({
           className={`min-w-0 flex-1 overflow-x-auto p-3 sm:p-5 ${
             appNav
               ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5"
-              : agentNav
+              : agentNav || tenantNav
                 ? "pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-20"
                 : ""
           }`}
@@ -367,12 +387,15 @@ export default function AppShell({
           {children}
         </div>
       </div>
-      {/* Tenants get a floating 联系客服 button on every page; staff get it as a sidebar row. */}
-      {isTenantView && <SupportButton />}
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {agentNav && <AgentTabBar onMore={() => setMenuOpen(true)} />}
       {agentNav && <AgentTour userCode={user.userCode} autoStart={!user.viewAsBy} />}
+      {tenantNav && !pathname.startsWith("/agreement/") && (
+        <TenantTabBar onMore={() => setMenuOpen(true)} alerts={{ ...sidebarAlerts, "/my-warnings": warningCount }} />
+      )}
+      {/* Feature tour only after 入住手续 (IC → personal info → sign) — that comes first. */}
+      {tenantNav && <TenantTour userCode={user.userCode} autoStart={!user.viewAsBy && tenantSetupDone} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {(appNav || user.viewAsBy) && <ViewAsSheet open={viewAsOpen} onClose={() => setViewAsOpen(false)} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}

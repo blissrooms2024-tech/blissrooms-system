@@ -8,6 +8,8 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import ICUploadModal from "../contracts/ICUploadModal";
 import TenantInfoEditModal from "./TenantInfoEditModal";
+import TenantSetup, { tenantSetupPending, infoComplete, icDone as icDoneOf } from "@/components/TenantSetup";
+import { useRouter } from "next/navigation";
 import WarningLettersModal from "./WarningLettersModal";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
@@ -55,7 +57,16 @@ function Pill({ tone, children }: { tone: "done" | "wait" | "lock" | "due"; chil
   return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${cls[tone]}`}>{children}</span>;
 }
 
-export default function MyTenancyClient() {
+export default function MyTenancyClient({
+  userCode,
+  guideStep = null,
+  guideContract = null,
+}: {
+  userCode: string;
+  guideStep?: "ic" | "info" | null;
+  guideContract?: string | null;
+}) {
+  const router = useRouter();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [cards, setCards] = useState<Card[] | null>(null);
@@ -69,6 +80,9 @@ export default function MyTenancyClient() {
   const [renewingId, setRenewingId] = useState<string | null>(null);
   const [renewMonths, setRenewMonths] = useState("12");
   const [renewingSaving, setRenewingSaving] = useState(false);
+  // 入住手续 guide: open the requested step once cards are in, then walk on to the next one.
+  const [guided, setGuided] = useState(!!guideStep);
+  const [guideHandled, setGuideHandled] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -88,6 +102,43 @@ export default function MyTenancyClient() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!cards || guideHandled || !guideStep) return;
+    const c = cards.find((x) => x.contractCode === guideContract) ?? cards.find(tenantSetupPending);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGuideHandled(true);
+    if (!c) return;
+    if (guideStep === "ic") setIcUploading(c.contractCode);
+    else setEditingInfo(c);
+  }, [cards, guideHandled, guideStep, guideContract]);
+
+  /** After a guided step finishes, move to the next unfinished one for that contract. */
+  async function nextGuideStep(contractCode: string) {
+    if (!guided) return load();
+    const res = await fetch("/api/contracts/my-cards").then((r) => r.json()).catch(() => null);
+    if (!res?.success) return;
+    setCards(res.cards);
+    const c: Card | undefined = res.cards.find((x: Card) => x.contractCode === contractCode);
+    if (!c) return;
+    // Closed the IC window without both sides — stop guiding; the 入住手续 card still shows it.
+    if (!icDoneOf(c)) return setGuided(false);
+    if (!infoComplete(c)) {
+      toast.success(t("下一步：填写个人资料", "Next: fill in your personal info"));
+      return setEditingInfo(c);
+    }
+    if (!c.tenantSigned && c.agentSigned) {
+      toast.success(t("下一步：阅读并签名合同", "Next: read & sign the agreement"));
+      setGuided(false);
+      return router.push(`/agreement/${c.contractCode}?sign=1`);
+    }
+    setGuided(false);
+    toast.success(
+      c.tenantSigned
+        ? t("✅ 入住手续都完成了", "✅ Paperwork all done")
+        : t("✅ 资料齐了，等 Agent 签好合同，我们会通知你签名", "✅ All set — we'll let you know once the Agent has signed so you can sign")
+    );
+  }
 
   async function submitMoveOutNotice(contractCode: string) {
     if (!moveOutDate) {
@@ -156,6 +207,18 @@ export default function MyTenancyClient() {
 
   return (
     <div className="space-y-5">
+      <TenantSetup
+        cards={cards}
+        userCode={userCode}
+        onIc={(code) => {
+          setGuided(true);
+          setIcUploading(code);
+        }}
+        onInfo={(code) => {
+          setGuided(true);
+          setEditingInfo(cards.find((x) => x.contractCode === code) ?? null);
+        }}
+      />
       <TenantWifiCard />
       {cards.map((c) => {
         const icDone = c.hasICFront && c.hasICBack;
@@ -433,14 +496,27 @@ export default function MyTenancyClient() {
       })}
 
       {icUploading && (
-        <ICUploadModal contractCode={icUploading} onClose={() => setIcUploading(null)} onUploaded={load} />
+        <ICUploadModal
+          contractCode={icUploading}
+          onClose={() => {
+            const code = icUploading;
+            setIcUploading(null);
+            // Both sides in → carry on to the next step of the guide.
+            if (guided) nextGuideStep(code);
+          }}
+          onUploaded={load}
+        />
       )}
       {editingInfo && (
         <TenantInfoEditModal
           contractCode={editingInfo.contractCode}
           info={editingInfo}
           onClose={() => setEditingInfo(null)}
-          onSaved={load}
+          onSaved={() => {
+            const code = editingInfo.contractCode;
+            setEditingInfo(null);
+            nextGuideStep(code);
+          }}
         />
       )}
       {viewingLetters && (
