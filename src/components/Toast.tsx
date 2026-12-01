@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "./LanguageProvider";
 
 type ToastType = "success" | "danger" | "warning" | "info";
@@ -27,6 +27,14 @@ const STYLES: Record<ToastType, { bg: string; border: string; text: string; icon
 };
 
 let idSeq = 0;
+
+/** How long the「撤回」bar stays after a delete. */
+const UNDO_SECONDS = 10;
+interface UndoOffer {
+  id: string;
+  message: string;
+  left: number;
+}
 
 /** App-wide popup notifications (danger/warning/success/info) — mounted once in the root layout. */
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -55,6 +63,65 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [remove]
   );
+
+  // 「撤回」after any delete in the app: the server marks a delete's response with
+  // undo: { id, toast: true } (src/lib/activity.ts), so every delete button gets the same
+  // 10-second bar without each page wiring it up.
+  const [undo, setUndo] = useState<UndoOffer | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setInterval(() => {
+      setUndo((u) => (u && u.left > 1 ? { ...u, left: u.left - 1 } : null));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [undo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const original = window.fetch;
+    const watched: typeof fetch = async (input, init) => {
+      const res = await original(input, init);
+      try {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/") && !url.includes("/api/undo/") && (res.headers.get("content-type") ?? "").includes("application/json")) {
+          res
+            .clone()
+            .json()
+            .then((d: { success?: boolean; message?: string; undo?: { id?: unknown; toast?: unknown } }) => {
+              if (d?.success && d.undo?.toast === true && typeof d.undo.id === "string") {
+                setUndo({ id: d.undo.id, message: (d.message ?? "").replace(/^\s*✅\s*/, ""), left: UNDO_SECONDS });
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // never let the watcher break the request itself
+      }
+      return res;
+    };
+    window.fetch = watched;
+    return () => {
+      if (window.fetch === watched) window.fetch = original;
+    };
+  }, []);
+
+  async function takeBack(offer: UndoOffer) {
+    setUndoing(true);
+    try {
+      const res = await fetch(`/api/undo/${offer.id}`, { method: "POST" });
+      const d = await res.json();
+      if (d.success) {
+        setUndo(null);
+        push("success", d.message);
+        // Bring the page back in line with what was put back.
+        setTimeout(() => window.location.reload(), 700);
+      } else push("danger", d.message);
+    } catch {
+      push("danger", tt("网络出错，撤回不了，请到活动记录里恢复", "Network error — couldn't undo. Restore it from the Activity log."));
+    } finally {
+      setUndoing(false);
+    }
+  }
 
   const value = useMemo<ToastContextValue>(
     () => ({
@@ -90,6 +157,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           );
         })}
       </div>
+      {undo && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[5.5rem] z-[100] flex justify-center px-4 md:bottom-6">
+          <div className="toast-pop pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl bg-gray-900 px-4 py-3 text-sm text-white shadow-xl">
+            <span className="min-w-0 flex-1 truncate">🗑️ {undo.message || tt("已删除", "Deleted")}</span>
+            <button
+              type="button"
+              onClick={() => takeBack(undo)}
+              disabled={undoing}
+              className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 hover:bg-gray-100 disabled:opacity-60"
+            >
+              {undoing ? tt("撤回中…", "Undoing…") : `${tt("撤回", "Undo")} (${undo.left})`}
+            </button>
+            <button type="button" onClick={() => setUndo(null)} className="shrink-0 opacity-60 hover:opacity-100" aria-label={tt("关闭", "Close")}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
     </ToastContext.Provider>
   );
 }

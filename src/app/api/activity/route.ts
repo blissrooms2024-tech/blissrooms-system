@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { myDay } from "@/lib/bills";
 
@@ -49,7 +49,15 @@ export async function GET(req: NextRequest) {
   ]);
 
   const hasMore = rows.length > PAGE;
-  const items = rows.slice(0, PAGE).map((a) => ({
+  const page = rows.slice(0, PAGE);
+  // 「恢复」: what each entry's journal allows (an approval from before the journal existed can
+  // still be put back to 待审核 — restoreOldApproval).
+  const undoIds = page.map((a) => a.undoId).filter((x): x is string => !!x);
+  const journals = undoIds.length
+    ? await prismaBase.undoJournal.findMany({ where: { id: { in: undoIds } }, select: { id: true, undoneAt: true, undoneBy: true, partial: true } })
+    : [];
+  const journalOf = new Map(journals.map((j) => [j.id, j]));
+  const items = page.map((a) => ({
     id: a.id,
     at: a.createdAt.toISOString(),
     userName: a.userName,
@@ -58,6 +66,14 @@ export async function GET(req: NextRequest) {
     area: a.area,
     target: a.target,
     summary: a.summary,
+    ...(() => {
+      const j = a.undoId ? journalOf.get(a.undoId) : undefined;
+      const oldApproval = !a.undoId && /^\/api\/payments\/[^/]+\/approve$/.test(a.path);
+      return {
+        canRestore: j ? !j.undoneAt && !j.partial : oldApproval,
+        restoredBy: j?.undoneAt ? (j.undoneBy ?? "") : null,
+      };
+    })(),
   }));
   return NextResponse.json({
     success: true,

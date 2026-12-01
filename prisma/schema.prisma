@@ -761,9 +761,32 @@ model ActivityLog {
   target    String?
   /// The success message shown to the user (passwords masked).
   summary   String
+  /// The UndoJournal that can put this change back (「恢复」), if it was recorded.
+  undoId    String?
 
   @@index([createdAt])
   @@index([userId])
+}
+
+/// What one change (one request) did to the database, so it can be put back — 活动记录的「恢复」
+/// and the 10-second「撤回」after a delete. Old ones are cleared after 90 days.
+model UndoJournal {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  userId    String?
+  userName  String
+  method    String
+  path      String
+  /// In the order they happened: [{ model, key, op: "create" | "update" | "delete", before, after }]
+  /// — before: the whole row for a delete, the changed fields for an update; after: the changed
+  /// fields' new values for an update, a fingerprint of the new row for a create.
+  changes   Json
+  /// The request changed something the journal couldn't see — then it can't be put back.
+  partial   Boolean   @default(false)
+  undoneAt  DateTime?
+  undoneBy  String?
+
+  @@index([createdAt])
 }
 
 /// A kWh meter whose usage is billed on to tenants: a unit's electricity meter, the shared

@@ -83,3 +83,13 @@
 - 单位代号 = 楼盘代号 + 单位号码，例 PXC2503（报销、水电、屋主账单这些整个单位的东西用它）
 - 楼盘代号在「楼盘 → 🏷 楼盘代号」设定；楼盘没代号或单位没单位号码，就不显示
 - 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
+
+## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）
+
+- 每个改资料的 API 都要用 `withActivity` 包起来（本来就是这样）：它会记下这个动作改了哪些资料（`UndoJournal`），活动记录就可以按「恢复」改回去
+- **系统所有的删除**（DELETE，或路径是 …/delete、…/force-delete）：下面自动弹出 10 秒「撤回」，不用每个页面自己加
+- 恢复之前会检查：那些资料之后又被改过，就不恢复（不会盖掉之后的改动）；已经发出去的 email 收不回来
+- 谁可以：Boss / Admin 随时在活动记录恢复；自己做的删除，2 分钟内可以自己撤回
+- 资料库加了新的关系（连带删除 / 清空），要一起改 `src/lib/undo/schemaInfo.ts` — `tests/undo.test.ts` 会提醒
+- 不要用 raw SQL、`createMany` 改资料：系统看不到，那个动作就不能恢复
+- 记录保留 90 天
