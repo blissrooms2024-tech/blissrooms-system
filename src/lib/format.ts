@@ -1,3 +1,5 @@
+import { myDay } from "./tenure";
+
 // Uploaded proof-of-payment / attachment URLs are either an image (shown inline with a
 // thumbnail + zoom) or a PDF (browsers render these natively, so it's just opened in a new
 // tab instead) — `uploadDataUrl` always names the stored blob with the real extension, so
@@ -15,12 +17,14 @@ export function fmtMoney(v: number | null | undefined): string {
   return `RM${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// System-wide date display convention: 日/月/年 (DD/MM/YYYY). `v` is an ISO
-// string (from the DB / API); string-sliced instead of parsed into a Date to
-// avoid any timezone shift changing which calendar day gets shown.
+// System-wide date display convention: 日/月/年 (DD/MM/YYYY), always the Malaysian calendar day
+// (docs/RULES.md「日期」). A plain "YYYY-MM-DD" is shown as it is; a full timestamp from the DB
+// goes through myDay(), so a row written at Malaysian midnight (16:00 UTC the day before) still
+// shows its own day, and a row written at UTC midnight shows the same day as before.
 export function fmtDate(v: string | null | undefined): string {
   if (!v) return "-";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : (myDay(v) ?? v);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
   if (!m) return v.slice(0, 10);
   const [, yyyy, mm, dd] = m;
   return `${dd}/${mm}/${yyyy}`;

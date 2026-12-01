@@ -10,6 +10,7 @@ import { withActivity } from "@/lib/activity";
 import { isTestUnit } from "@/lib/unitStatus";
 import { uploadDataUrl } from "@/lib/storage";
 import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
+import { loadContractMoney } from "@/lib/contractMoney";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -19,21 +20,18 @@ export async function GET() {
   }
 
   const where = user.role === "AGENT" ? { agentId: user.sub } : {};
-  const [contracts, paidGroups] = await Promise.all([
-    prisma.contract.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: { room: { select: { roomCode: true } } },
-    }),
-    prisma.payment.groupBy({ by: ["contractId"], where: { status: "Paid" }, _sum: { amountPaid: true } }),
-  ]);
-
-  const paidMap = new Map(paidGroups.map((g) => [g.contractId, Number(g._sum.amountPaid ?? 0)]));
+  const contracts = await prisma.contract.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    include: { room: { select: { roomCode: true, isCarpark: true } } },
+  });
+  // 已收 / 还欠 the same way as every other page (lib/contractMoney.ts) — never the move-in
+  // snapshot in Contract.totalOutstanding.
+  const money = await loadContractMoney(contracts);
 
   const list = contracts.map((c) => {
-    const paid = paidMap.get(c.id) ?? 0;
-    const outstanding = Math.max(Number(c.totalOutstanding) - paid, 0);
-    return serialize({ ...c, _paid: paid, _outstanding: outstanding });
+    const m = money.get(c.id)!;
+    return serialize({ ...c, _paid: m.totalPaid, _outstanding: m.totalOutstanding });
   });
 
   return NextResponse.json({ success: true, contracts: list });

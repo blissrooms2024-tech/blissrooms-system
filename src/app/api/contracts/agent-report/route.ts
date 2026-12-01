@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadContractMoney } from "@/lib/contractMoney";
+import { myDay } from "@/lib/tenure";
 
 /** Agent's own detailed contract report — same period-switcher pattern as the company-wide
  * 营业额报告, but scoped to just this agent's deals. */
@@ -39,32 +41,25 @@ export async function GET(req: NextRequest) {
       ...(rangeStart && rangeEnd ? { createdAt: { gte: rangeStart, lt: rangeEnd } } : {}),
     },
     orderBy: { createdAt: "desc" },
-    include: { room: { select: { roomCode: true } } },
+    include: { room: { select: { roomCode: true, isCarpark: true } } },
   });
 
-  const depositPaidGroups = myContracts.length
-    ? await prisma.payment.groupBy({
-        by: ["contractId"],
-        where: { contractId: { in: myContracts.map((c) => c.id) }, status: "Paid", type: "DEPOSIT" },
-        _sum: { amountPaid: true },
-      })
-    : [];
-  const depositPaidMap = new Map(depositPaidGroups.map((g) => [g.contractId, Number(g._sum.amountPaid ?? 0)]));
+  // 押金 = 押金 + 水电押金 + 门卡押金, the same as the tenant's Move-in gate and the commission check.
+  const money = await loadContractMoney(myContracts);
 
   const contracts = myContracts.map((c) => {
-    const depositPaid = depositPaidMap.get(c.id) ?? 0;
-    const depositDue = Number(c.securityDeposit);
+    const m = money.get(c.id)!;
     return {
       contractCode: c.contractCode,
       roomCode: c.room.roomCode,
       tenantName: c.tenantName,
       status: c.status,
       createdAt: c.createdAt.toISOString().slice(0, 10),
-      commencementDate: c.commencementDate ? c.commencementDate.toISOString().slice(0, 10) : null,
-      expiredDate: c.expiredDate ? c.expiredDate.toISOString().slice(0, 10) : null,
+      commencementDate: myDay(c.commencementDate),
+      expiredDate: myDay(c.expiredDate),
       roomRental: Number(c.roomRental),
       carparkRental: Number(c.carparkRental),
-      depositOutstanding: Math.max(depositDue - depositPaid, 0),
+      depositOutstanding: m.depositsOwed,
     };
   });
 

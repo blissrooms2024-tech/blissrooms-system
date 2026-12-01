@@ -247,7 +247,7 @@ export default function MyTenancyClient() {
                             `${fmtDate(c.expiredDate)} · 已登记搬出日期: ${fmtDate(c.moveOutNoticeDate)}`,
                             `${fmtDate(c.expiredDate)} · Registered move-out date: ${fmtDate(c.moveOutNoticeDate)}`
                           )
-                        : c.daysToExpiry !== null && c.daysToExpiry <= RULES.NOTICE_MONTHS * 30
+                        : c.daysToExpiry !== null && c.daysToExpiry <= RULES.EXPIRING_SOON_DAYS
                           ? t(
                               `${fmtDate(c.expiredDate)} · 要续约或搬出，请选一个`,
                               `${fmtDate(c.expiredDate)} · Please choose to renew or move out`
@@ -261,7 +261,7 @@ export default function MyTenancyClient() {
                       <Pill tone="done">{t("📤 不续约", "📤 Not Renewing")}</Pill>
                     ) : c.daysToExpiry !== null && c.daysToExpiry < 0 ? (
                       <Pill tone="due">{t(`⚠️ 已过期 ${Math.abs(c.daysToExpiry)} 天`, `⚠️ Expired ${Math.abs(c.daysToExpiry)} days ago`)}</Pill>
-                    ) : c.daysToExpiry !== null && c.daysToExpiry <= RULES.NOTICE_MONTHS * 30 ? (
+                    ) : c.daysToExpiry !== null && c.daysToExpiry <= RULES.EXPIRING_SOON_DAYS ? (
                       <Pill tone="wait">{t(`⏰ 还剩 ${c.daysToExpiry} 天`, `⏰ ${c.daysToExpiry} days left`)}</Pill>
                     ) : (
                       <Pill tone="done">{t(`还剩 ${c.daysToExpiry} 天`, `${c.daysToExpiry} days left`)}</Pill>
@@ -271,7 +271,7 @@ export default function MyTenancyClient() {
                     !c.renewalRequestedAt &&
                     !c.moveOutNoticeDate &&
                     c.daysToExpiry !== null &&
-                    c.daysToExpiry <= RULES.NOTICE_MONTHS * 30 &&
+                    c.daysToExpiry <= RULES.EXPIRING_SOON_DAYS &&
                     movingOutId !== c.contractCode &&
                     renewingId !== c.contractCode && (
                       <div className="flex flex-wrap gap-1.5">

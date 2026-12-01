@@ -13,6 +13,7 @@ import ContractActions, { type ActionableContract } from "../ContractActions";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
 import RoomRef from "@/components/RoomRef";
+import { monthsBetween, myDay } from "@/lib/tenure";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -89,6 +90,11 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
   if (!contract) return <div className="rounded-xl bg-white p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
 
   const c = contract;
+  // 租期 worked out from the dates by the one rule (lib/tenure.ts) — flags a contract whose
+  // tenure was typed differently (e.g. saved before the month count was fixed).
+  const startDay = myDay(c.commencementDate);
+  const endDay = myDay(c.expiredDate);
+  const tenureByDates = startDay && endDay ? monthsBetween(startDay, endDay) : 0;
   const utils = [
     c.utilElectric && t("水电", "Electricity"),
     c.utilAircond && t("冷气", "Air-Con"),
@@ -166,7 +172,17 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <Info label={t("Move-in 日期", "Move-in Date")}>{fmtDate(c.moveInDate)}</Info>
           <Info label={t("租约开始日", "Tenancy Start Date")}>{fmtDate(c.commencementDate)}</Info>
           <Info label={t("到期日", "Expiry Date")}>{fmtDate(c.expiredDate)}</Info>
-          <Info label={t("租期", "Tenure")}>{c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}</Info>
+          <Info label={t("租期", "Tenure")}>
+            {c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}
+            {role !== "TENANT" && tenureByDates > 0 && tenureByDates !== c.tenureMonths && (
+              <span className="block text-xs font-medium text-amber-700">
+                {t(
+                  `⚠️ 按开始日和到期日算是 ${tenureByDates} 个月，跟租期不一样 — 请在「编辑合同」改对（佣金也按租期算）`,
+                  `⚠️ The start and expiry dates make it ${tenureByDates} months, not the tenure above — fix it in Edit Contract (commission follows the tenure)`
+                )}
+              </span>
+            )}
+          </Info>
           <Info label={t("佣金", "Commission")}>
             {c._commission ? (
               <>

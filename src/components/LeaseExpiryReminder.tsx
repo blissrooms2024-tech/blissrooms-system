@@ -5,9 +5,11 @@ import Link from "next/link";
 import Modal from "./Modal";
 import { fmtDate } from "@/lib/format";
 import { useT } from "./LanguageProvider";
+import { RULES } from "@/lib/config";
 
 const SESSION_KEY = "lease_expiry_reminder_shown";
-const REMINDER_DAYS = 60;
+// 快到期 = 60 天内, the same window as the staff pages (RULES.EXPIRING_SOON_DAYS).
+const REMINDER_DAYS = RULES.EXPIRING_SOON_DAYS;
 
 interface Card {
   contractCode: string;
@@ -41,7 +43,7 @@ export default function LeaseExpiryReminder() {
           (c) =>
             c.status === "ACTIVE" &&
             c.daysToExpiry !== null &&
-            c.daysToExpiry < REMINDER_DAYS &&
+            c.daysToExpiry <= REMINDER_DAYS &&
             !c.moveOutNoticeDate &&
             !c.renewalRequestedAt
         );

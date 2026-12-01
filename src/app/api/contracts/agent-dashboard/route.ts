@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { commStatusOf, loadCommissions } from "@/lib/commissions";
+import { loadContractMoney } from "@/lib/contractMoney";
 
 /** Agent's own performance dashboard — how many deals closed, which tenants still have
  * something outstanding (signature/IC/move-in/deposit), commission status per contract
@@ -17,21 +18,16 @@ export async function GET() {
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [myContracts, moveInForms, depositPaidGroups, allAgents, allContractCounts, monthContractCounts, myCommissions] =
+  const [myContracts, moveInForms, allAgents, allContractCounts, monthContractCounts, myCommissions] =
     await Promise.all([
       prisma.contract.findMany({
         where: { agentId: user.sub, status: { not: "DRAFT" } },
         orderBy: { createdAt: "desc" },
-        include: { room: { select: { roomCode: true } } },
+        include: { room: { select: { roomCode: true, isCarpark: true } } },
       }),
       prisma.moveInOutForm.findMany({
         where: { contract: { agentId: user.sub }, type: "MOVE_IN" },
         select: { contractId: true },
-      }),
-      prisma.payment.groupBy({
-        by: ["contractId"],
-        where: { contract: { agentId: user.sub }, status: "Paid", type: "DEPOSIT" },
-        _sum: { amountPaid: true },
       }),
       prisma.user.findMany({ where: { role: "AGENT" }, select: { id: true, userCode: true, name: true } }),
       prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" } }, _count: true }),
@@ -45,11 +41,13 @@ export async function GET() {
   const commissionOf = new Map(myCommissions.map((r) => [r.id, r.commission]));
 
   const moveInSet = new Set(moveInForms.map((f) => f.contractId));
-  const depositPaidMap = new Map(depositPaidGroups.map((g) => [g.contractId, Number(g._sum.amountPaid ?? 0)]));
+  // 押金 = 押金 + 水电押金 + 门卡押金, the same as the tenant's Move-in gate and the commission check.
+  const money = await loadContractMoney(myContracts);
 
   const contracts = myContracts.map((c) => {
-    const depositPaid = depositPaidMap.get(c.id) ?? 0;
-    const depositDue = Number(c.securityDeposit);
+    const m = money.get(c.id)!;
+    const depositPaid = m.depositPaid;
+    const depositDue = m.depositDue;
     return {
       contractCode: c.contractCode,
       roomCode: c.room.roomCode,
@@ -61,7 +59,7 @@ export async function GET() {
       moveInDone: moveInSet.has(c.id),
       depositDue,
       depositPaid,
-      depositOutstanding: Math.max(depositDue - depositPaid, 0),
+      depositOutstanding: m.depositsOwed,
       commAmount: commissionOf.get(c.id)?.amount ?? null,
       commStatus: commissionOf.has(c.id) ? commStatusOf(commissionOf.get(c.id)!) : null,
     };

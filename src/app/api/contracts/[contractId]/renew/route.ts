@@ -6,6 +6,7 @@ import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { FEES, COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { monthsBetween, myDay } from "@/lib/tenure";
 
 const schema = z.object({
   commencementDate: z.string().trim().min(1, "请选新合同的生效日期"),
@@ -72,10 +73,8 @@ async function handlePOST(
   const accessCardDeposit = Number(c.accessCardDeposit);
   const totalOutstanding = d.roomRental + d.carparkRental + securityDeposit + utilitiesDeposit + accessCardDeposit + FEES.RENEWAL;
 
-  const months = Math.max(
-    Math.round((newExpiredDate.getTime() - commencementDate.getTime()) / (30.44 * 24 * 3600 * 1000)),
-    1
-  );
+  // 租期 from the dates, by the same rule as every other contract (lib/tenure.ts).
+  const months = Math.max(monthsBetween(myDay(commencementDate)!, myDay(newExpiredDate)!), 1);
 
   // Every renewal is company-signed, with no commission — Admin processes renewals directly
   // (not the original referring Agent, who already earned their commission on the first

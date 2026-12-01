@@ -1,25 +1,27 @@
 /**
- * Quick rental quotation — pure calculation + WhatsApp text, shared by the browser and tests.
+ * Quick rental quotation (管理层首页「报价」) — pure calculation + WhatsApp text.
  *
- * Follows the same rules as contracts in this system:
- *  - Rent is billed per calendar month; the advance rental covers the first full month (from
- *    the tenancy start, normally the 1st).
- *  - Moving in before the tenancy start = "Pro-rata Rental (Early Move-in)": each early day is
- *    charged at monthly rent ÷ days in that calendar month.
- *  - A contract's total = advance rental (room + carpark) + deposits + access card + admin fee
- *    + pro-rata, all collected before key handover.
+ * 跟开新合同用同一套规则（lib/contractDefaults.ts + lib/tenure.ts），报价发出去、后来开的合同
+ * 算出来一定一样。规则写在 docs/RULES.md：
+ *  - 押金 2 个月房租（车位不算）、水电押金半个月、门卡 RM100、Admin Fee RM200、预付 1 个月
+ *  - 租约开始日要自己选（不从入住日猜）；到期日 = 开始日 + 租期，推到月尾
+ *  - Pro-rata（打勾才收）：入住日到那个月尾 × (月租 ÷ 那个月的天数)
+ *  - 预付租金付的是第一个完整的月：开始日是 1 号就是那个月，不是 1 号就是下个月
+ *  - 交钥匙前要付清：预付租金 + 押金 + 门卡 + Admin Fee + Pro-rata
  */
+import { CONTRACT_DEFAULT_RULES, prorataFor } from "./contractDefaults";
+import { addDays, addMonthsDay, contractExpiry, firstFullMonth, parseDay } from "./tenure";
 
 export const QUOTE_DEFAULTS = {
-  securityMonths: 2,
-  utilitiesMonths: 0.5,
-  advanceMonths: 1,
-  accessCardSets: 1,
-  accessCardPerSet: 100,
-  adminFee: 200,
-  tenureMonths: 12,
-  /** Security deposit is worked out on room + carpark rent (untick to use room rent only). */
-  depositIncludesCarpark: true,
+  securityMonths: CONTRACT_DEFAULT_RULES.securityMonths,
+  utilitiesMonths: CONTRACT_DEFAULT_RULES.utilitiesMonths,
+  advanceMonths: CONTRACT_DEFAULT_RULES.advanceMonths,
+  accessCardSets: CONTRACT_DEFAULT_RULES.accessCardSets,
+  accessCardPerSet: CONTRACT_DEFAULT_RULES.accessCardPerSet,
+  adminFee: CONTRACT_DEFAULT_RULES.adminFee,
+  tenureMonths: CONTRACT_DEFAULT_RULES.tenureMonths,
+  /** 押金只算房租，跟合同一样；特别情况才打勾连车位一起算. */
+  depositIncludesCarpark: false,
 } as const;
 
 export interface QuoteInput {
@@ -37,8 +39,9 @@ export interface QuoteInput {
   adminFee: number;
   /** YYYY-MM-DD */
   moveInDate: string;
-  /** YYYY-MM-DD — tenancy start; days before it (from move-in) are pro-rata. */
+  /** YYYY-MM-DD — tenancy start, picked by hand (never guessed from move-in). */
   commencementDate: string;
+  /** Charge pro-rata: the move-in day to the end of that month. */
   chargeProrata: boolean;
   tenureMonths: number;
   /** Optional YYYY-MM-DD "please pay by". */
@@ -72,44 +75,9 @@ export interface QuoteResult {
   tenancyEnd: string;
 }
 
-const DAY = 24 * 3600 * 1000;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export function parseDay(s: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return null;
-  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const d = new Date(t);
-  return d.getUTCDate() === Number(m[3]) ? t : null;
-}
-export const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
-const daysInMonthOf = (t: number) => {
-  const d = new Date(t);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-};
-
-/** Same day-of-month N months later (clamped to month end), as YYYY-MM-DD. */
-export function addMonthsDay(day: string, n: number): string {
-  const t = parseDay(day)!;
-  const d = new Date(t);
-  const y = d.getUTCFullYear();
-  const m = d.getUTCMonth() + n;
-  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  return isoDay(Date.UTC(y, m, Math.min(d.getUTCDate(), last)));
-}
-
-/** Tenancy start for a move-in date: the 1st of next month, unless moving in on the 1st. */
-export function defaultCommencement(moveIn: string): string {
-  const t = parseDay(moveIn);
-  if (t === null) return moveIn;
-  const d = new Date(t);
-  if (d.getUTCDate() === 1) return moveIn;
-  return isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
-}
-
 export function computeQuote(q: QuoteInput): QuoteResult {
-  const moveIn = parseDay(q.moveInDate);
-  const start = parseDay(q.commencementDate);
   const base: QuoteResult = {
     ok: false,
     monthlyRent: 0,
@@ -126,42 +94,33 @@ export function computeQuote(q: QuoteInput): QuoteResult {
   const nums = [q.roomRent, q.carparkRent, q.securityMonths, q.utilitiesMonths, q.advanceMonths, q.accessCardSets, q.accessCardPerSet, q.adminFee, q.tenureMonths];
   if (nums.some((n) => !Number.isFinite(n) || n < 0)) return { ...base, error: "INVALID_NUMBER" };
   if (!(q.roomRent > 0)) return { ...base, error: "NO_RENT" };
-  if (moveIn === null || start === null) return { ...base, error: "INVALID_DATE" };
-  if (start < moveIn) return { ...base, error: "START_BEFORE_MOVE_IN" };
-  if ((start - moveIn) / DAY > 92) return { ...base, error: "PRORATA_TOO_LONG" };
+  if (parseDay(q.moveInDate) === null) return { ...base, error: "INVALID_DATE" };
+  if (parseDay(q.commencementDate) === null) return { ...base, error: "NO_START" };
 
   const monthlyRent = round2(q.roomRent + q.carparkRent);
   const depositBase = q.depositIncludesCarpark ? monthlyRent : q.roomRent;
 
-  // Pro-rata: every day from move-in up to (not including) the tenancy start.
-  let prorata = 0;
-  let days = 0;
-  if (q.chargeProrata) {
-    for (let t = moveIn; t < start; t += DAY) {
-      prorata += monthlyRent / daysInMonthOf(t);
-      days++;
-    }
-  }
-  prorata = round2(prorata);
-
   const pick = (override: number | null | undefined, calc: number) =>
     override !== null && override !== undefined && Number.isFinite(override) && override >= 0 ? round2(override) : round2(calc);
+
+  const p = q.chargeProrata ? prorataFor(q.moveInDate, monthlyRent) : null;
+  const days = p?.days ?? 0;
 
   const security = pick(q.overrides?.security, q.securityMonths * depositBase);
   const utilities = pick(q.overrides?.utilities, q.utilitiesMonths * q.roomRent);
   const advance = round2(q.advanceMonths * monthlyRent);
   const accessCard = round2(q.accessCardSets * q.accessCardPerSet);
-  const prorataAmt = days > 0 ? pick(q.overrides?.prorata, prorata) : 0;
+  const prorataAmt = p && days > 0 ? pick(q.overrides?.prorata, p.amount) : 0;
 
-  const advanceTo = q.advanceMonths > 0 ? isoDay(parseDay(addMonthsDay(q.commencementDate, Math.ceil(q.advanceMonths)))! - DAY) : q.commencementDate;
-  const tenancyEnd = q.tenureMonths > 0 ? isoDay(parseDay(addMonthsDay(q.commencementDate, q.tenureMonths))! - DAY) : q.commencementDate;
+  const advanceFrom = firstFullMonth(q.commencementDate);
+  const advanceTo = q.advanceMonths > 0 ? addDays(addMonthsDay(advanceFrom, Math.ceil(q.advanceMonths)), -1) : advanceFrom;
+  const tenancyEnd = q.tenureMonths > 0 ? contractExpiry(q.commencementDate, q.tenureMonths) : q.commencementDate;
 
   const lines: QuoteLine[] = [];
   if (security > 0) lines.push({ key: "security", amount: security, refundable: true, meta: { months: q.securityMonths, custom: q.overrides?.security != null ? 1 : 0 } });
   if (utilities > 0) lines.push({ key: "utilities", amount: utilities, refundable: true, meta: { months: q.utilitiesMonths, custom: q.overrides?.utilities != null ? 1 : 0 } });
-  if (advance > 0) lines.push({ key: "advance", amount: advance, refundable: false, meta: { months: q.advanceMonths, from: q.commencementDate, to: advanceTo } });
-  if (prorataAmt > 0)
-    lines.push({ key: "prorata", amount: prorataAmt, refundable: false, meta: { days, from: q.moveInDate, to: isoDay(start - DAY) } });
+  if (advance > 0) lines.push({ key: "advance", amount: advance, refundable: false, meta: { months: q.advanceMonths, from: advanceFrom, to: advanceTo } });
+  if (p && prorataAmt > 0) lines.push({ key: "prorata", amount: prorataAmt, refundable: false, meta: { days, from: q.moveInDate, to: p.end } });
   if (accessCard > 0) lines.push({ key: "accessCard", amount: accessCard, refundable: true, meta: { sets: q.accessCardSets, perSet: q.accessCardPerSet } });
   if (q.adminFee > 0) lines.push({ key: "adminFee", amount: round2(q.adminFee), refundable: false, meta: {} });
 
@@ -175,8 +134,8 @@ export function computeQuote(q: QuoteInput): QuoteResult {
     refundable,
     prorataDays: days,
     prorataFrom: days > 0 ? q.moveInDate : null,
-    prorataTo: days > 0 ? isoDay(start - DAY) : null,
-    advanceFrom: q.commencementDate,
+    prorataTo: p && days > 0 ? p.end : null,
+    advanceFrom,
     advanceTo,
     tenancyEnd,
   };
@@ -214,8 +173,8 @@ export function lineLabel(l: QuoteLine, lang: "en" | "zh"): string {
         : `预付租金（${num(Number(m.months))} 个月：${rangeText(String(m.from), String(m.to), "zh")}）`;
     case "prorata":
       return en
-        ? `Pro-rata Rental, early move-in (${rangeText(String(m.from), String(m.to), "en")}, ${m.days} day${m.days === 1 ? "" : "s"})`
-        : `Pro-rata 租金，提早入住（${rangeText(String(m.from), String(m.to), "zh")}，${m.days} 天）`;
+        ? `Pro-rata Rental (${rangeText(String(m.from), String(m.to), "en")}, ${m.days} day${m.days === 1 ? "" : "s"})`
+        : `Pro-rata 租金（${rangeText(String(m.from), String(m.to), "zh")}，${m.days} 天）`;
     case "accessCard":
       return en
         ? `Access Card (${m.sets} set${m.sets === 1 ? "" : "s"} × ${money(Number(m.perSet))}), refundable`

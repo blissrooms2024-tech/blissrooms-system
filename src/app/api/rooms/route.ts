@@ -15,8 +15,8 @@ export async function GET() {
   const expiringDateByRoomId = new Map<string, Date>();
   if (user.role === "AGENT") {
     const now = new Date();
-    const soon = new Date(now);
-    soon.setMonth(soon.getMonth() + RULES.NOTICE_MONTHS);
+    // 快到期 = 60 天内, the same window as everywhere else (RULES.EXPIRING_SOON_DAYS).
+    const soon = new Date(now.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
     const expiringContracts = await prisma.contract.findMany({
       where: { status: "ACTIVE", expiredDate: { gte: now, lte: soon } },
       select: { roomId: true, expiredDate: true },

@@ -6,18 +6,7 @@ import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { FEES } from "@/lib/config";
-
-function addDays(dateStr: string | null, days: number) {
-  const d = dateStr ? new Date(dateStr) : new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function addMonths(dateStr: string | null, months: number) {
-  const d = dateStr ? new Date(dateStr) : new Date();
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
-}
+import { renewalDates } from "@/lib/tenure";
 
 /** Same renew flow as the dedicated 续约管理 page (and the same /renew endpoint), just reachable
  * straight from a single contract's own Actions instead of having to go find it again in that
@@ -64,8 +53,10 @@ export default function RenewContractModal({
         utilitiesDeposit: Number(c.utilitiesDeposit) || 0,
         accessCardDeposit: Number(c.accessCardDeposit) || 0,
       });
-      setCommencementDate(addDays(c.expiredDate, 1));
-      setNewDate(addMonths(c.expiredDate, 12));
+      // Day after the old expiry, 12 months, to a month end — same rule as a new contract.
+      const dates = renewalDates(c.expiredDate, 12);
+      setCommencementDate(dates.start);
+      setNewDate(dates.end);
       setRoomRental(String(c.roomRental));
       setCarparkRental(String(c.carparkRental));
       setLoading(false);

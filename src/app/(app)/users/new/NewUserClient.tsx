@@ -108,15 +108,12 @@ export default function NewUserClient() {
                 />
               </Field>
               {form.role === "AGENT" && (
-                <Field label={t("佣金率(例0.5)", "Commission Rate (e.g. 0.5)")}>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input"
-                    value={form.commRate}
-                    onChange={(e) => setForm({ ...form, commRate: e.target.value })}
-                  />
-                </Field>
+                <p className="w-full text-xs text-gray-500">
+                  {t(
+                    "Agent 佣金不用设：新合同自动算（合约月数 ÷ 12 × 月租），特别情况在「Agent 佣金」改金额。",
+                    "No commission rate to set: new contracts work it out (contract months ÷ 12 × monthly rent); change it on Agent Commissions for a special case."
+                  )}
+                </p>
               )}
             </div>
           </section>

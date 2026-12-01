@@ -2,6 +2,26 @@ const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CA
 const CARPARK_ONLY_ITEMS = ["ACCESS_CARD", "CARPARK"] as const;
 export type BreakdownItemType = (typeof BREAKDOWN_ITEMS)[number];
 
+/** 押金 = 押金 + 水电押金 + 门卡押金 — everywhere: the tenant's Move-in gate, the Agent's 押金欠
+ * column, the commission's 待发 check (docs/RULES.md「押金」). */
+export const DEPOSIT_ITEMS = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
+const isDepositItem = (item: string) => (DEPOSIT_ITEMS as readonly string[]).includes(item);
+
+/** 押金还欠: what's still owed on the three deposits of a breakdown. */
+export function depositsOwed(b: Pick<BillBreakdown, "breakdown">): number {
+  return b.breakdown.filter((r) => isDepositItem(r.item)).reduce((s, r) => s + r.outstanding, 0);
+}
+
+/** 押金 due / paid / owed on a breakdown (the Agent pages show all three). */
+export function depositTotals(b: Pick<BillBreakdown, "breakdown">) {
+  const rows = b.breakdown.filter((r) => isDepositItem(r.item));
+  return {
+    due: rows.reduce((s, r) => s + r.due, 0),
+    paid: rows.reduce((s, r) => s + r.paid, 0),
+    owed: rows.reduce((s, r) => s + r.outstanding, 0),
+  };
+}
+
 interface ContractFieldsForBreakdown {
   securityDeposit: unknown;
   utilitiesDeposit: unknown;
