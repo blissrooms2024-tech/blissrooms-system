@@ -12,6 +12,7 @@ export default function NewContractClient({ role }: { role: string }) {
   const [vacant, setVacant] = useState<{ roomCode: string; propertyName: string }[]>([]);
   const [vacantCarparks, setVacantCarparks] = useState<{ roomCode: string; propertyName: string }[]>([]);
   const [agents, setAgents] = useState<{ userCode: string; name: string }[]>([]);
+  const [myAgentCode, setMyAgentCode] = useState("");
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function NewContractClient({ role }: { role: string }) {
         setVacant(data.vacant);
         setVacantCarparks(data.vacantCarparks);
         setAgents(data.agents);
+        setMyAgentCode(data.myAgentCode ?? "");
       })
       .finally(() => setLoaded(true));
   }, []);
@@ -39,6 +41,7 @@ export default function NewContractClient({ role }: { role: string }) {
           vacantRooms={vacant}
           vacantCarparks={vacantCarparks}
           agents={agents}
+          defaultAgentId={myAgentCode}
           onCreated={() => router.push("/contracts")}
         />
       )}

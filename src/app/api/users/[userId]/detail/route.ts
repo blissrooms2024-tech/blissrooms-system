@@ -29,6 +29,7 @@ export async function GET(
     name: u.name,
     email: u.email,
     role: u.role,
+    alsoAgent: u.alsoAgent,
     phone: u.phone,
     ic: u.ic,
     status: u.status,

@@ -5,6 +5,7 @@ import { serialize } from "@/lib/serialize";
 import { RENT_ARREARS, RULES } from "@/lib/config";
 import { computeBillBreakdown } from "@/lib/billBreakdown";
 import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
+import { AGENT_USERS_WHERE } from "@/lib/agents";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -22,6 +23,7 @@ export async function GET() {
   const expiringSoonCutoff = new Date(startOfToday.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
 
   try {
+    const me = await prisma.user.findUnique({ where: { id: user.sub }, select: { userCode: true } });
     const [contracts, allPayments, vacantRooms, agents, escalatedRentBills] = await Promise.all([
       prisma.contract.findMany({
         where,
@@ -46,7 +48,7 @@ export async function GET() {
       }),
       user.role === "ADMIN"
         ? prisma.user.findMany({
-            where: { role: "AGENT", status: "ACTIVE" },
+            where: { ...AGENT_USERS_WHERE, status: "ACTIVE" },
             select: { userCode: true, name: true },
             orderBy: { name: "asc" },
           })
@@ -121,6 +123,9 @@ export async function GET() {
       vacant: vacantNums,
       vacantCarparks: vacantNums.filter((r) => r.isCarpark),
       agents,
+      // An Admin who also works as an Agent (「也做 Agent」) is the 负责 Agent on their own new
+      // contract unless they pick someone else.
+      myAgentCode: user.role === "ADMIN" ? (agents.find((a) => a.userCode === me?.userCode)?.userCode ?? null) : null,
     });
   } catch (e) {
     console.error("[contracts/page-data]", e);

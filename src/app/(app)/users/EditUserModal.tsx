@@ -18,6 +18,7 @@ export interface EditableUser {
   bankAccountName: string | null;
   bankAccountNumber: string | null;
   status: string;
+  alsoAgent?: boolean;
 }
 
 export default function EditUserModal({
@@ -43,6 +44,7 @@ export default function EditUserModal({
     bankAccountName: user.bankAccountName || "",
     bankAccountNumber: user.bankAccountNumber || "",
     newPassword: "",
+    alsoAgent: !!user.alsoAgent,
   });
   const [loading, setLoading] = useState(false);
 
@@ -114,6 +116,25 @@ export default function EditUserModal({
           </select>
         </Field>
       </div>
+      {form.role === "ADMIN" && (
+        <label className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={form.alsoAgent}
+            onChange={(e) => setForm({ ...form, alsoAgent: e.target.checked })}
+          />
+          <span>
+            <span className="font-medium text-gray-800">{t("也做 Agent", "Also works as an Agent")}</span>
+            <span className="block text-gray-500">
+              {t(
+                "开合同时可以当负责 Agent（自动选自己）、签 Agent 那栏、跟 Agent 一样拿佣金、进销售排行。",
+                "Can be a contract's Assigned Agent (picked by default on their own contracts), sign as the Agent, earn commission like an Agent and appear in the sales ranking."
+              )}
+            </span>
+          </span>
+        </label>
+      )}
       <div className="mt-2.5 flex flex-wrap gap-2.5">
         <Field label={t("银行名称", "Bank Name")}>
           <input
