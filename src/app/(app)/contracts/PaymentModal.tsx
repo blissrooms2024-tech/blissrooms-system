@@ -16,6 +16,8 @@ interface Breakdown {
   due: number;
   paid: number;
   outstanding: number;
+  /** Tenant's slips for this item still waiting for review. */
+  reviewing?: number;
 }
 interface PaymentRow {
   id: string;
@@ -76,6 +78,8 @@ export default function PaymentModal({
   const [billLoading, setBillLoading] = useState(false);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  /** Approving this slip would record money that's already been recorded — asked first. */
+  const [maybeDuplicate, setMaybeDuplicate] = useState<{ id: string; message: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDate, setEditDate] = useState("");
@@ -198,9 +202,17 @@ export default function PaymentModal({
     }
   }
 
-  async function approveBill(id: string) {
-    const res = await fetch(`/api/payments/${id}/approve`, { method: "POST" });
+  async function approveBill(id: string, force = false) {
+    const res = await fetch(`/api/payments/${id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force }),
+    });
     const data = await res.json();
+    if (data.needsConfirm) {
+      setMaybeDuplicate({ id, message: data.message });
+      return;
+    }
     if (data.success) toast.success(data.message);
     else toast.danger(data.message);
     load();
@@ -519,6 +531,13 @@ export default function PaymentModal({
                   ) : (
                     <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">
                       {t("欠", "Owing")} {fmt(b.outstanding)}
+                    </span>
+                  )}
+                  {(b.reviewing ?? 0) > 0 && (
+                    // The tenant already sent a slip for this — recording the same money again
+                    // here would count it twice once Admin approves the slip.
+                    <span className="mt-1 block text-xs text-amber-700">
+                      ⏳ {t("租客上传了", "Tenant uploaded")} {fmt(b.reviewing ?? 0)} {t("等审核", "awaiting review")}
                     </span>
                   )}
                 </td>
@@ -1114,6 +1133,26 @@ export default function PaymentModal({
       </table>
 
       {zoomUrl && <Lightbox src={zoomUrl} alt={t("交易单", "Transaction Slip")} onClose={() => setZoomUrl(null)} />}
+
+      <ConfirmDialog
+        open={!!maybeDuplicate}
+        title={t("⚠️ 可能重复", "⚠️ Possibly a duplicate")}
+        message={
+          <>
+            <span className="block">{maybeDuplicate?.message}</span>
+            <span className="mt-2 block text-gray-500">
+              {t("如果是同一笔钱，请取消，再按「拒绝」。", "If it's the same money, cancel and press Reject.")}
+            </span>
+          </>
+        }
+        confirmLabel={t("仍然批准", "Approve anyway")}
+        onConfirm={() => {
+          const id = maybeDuplicate?.id;
+          setMaybeDuplicate(null);
+          if (id) approveBill(id, true);
+        }}
+        onCancel={() => setMaybeDuplicate(null)}
+      />
 
       <ConfirmDialog
         open={!!deletingBill}

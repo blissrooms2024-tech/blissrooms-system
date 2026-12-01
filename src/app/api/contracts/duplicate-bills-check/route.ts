@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { BREAKDOWN_ITEM_TYPES, ONE_TIME_ITEMS, computeBillBreakdown, contractAmount, isBill, cents, rm } from "@/lib/billBreakdown";
+import { fmtMoney } from "@/lib/format";
 
-const RECURRING_TYPES = new Set(["RENTAL", "CARPARK"]);
-
-/** Finds likely duplicate bills — the root cause of a contract's "应收" (cumulative billed)
- * looking inflated: the breakdown sums every bill's amountDue for a type, so two bills that
- * both represent the same real charge (e.g. the same month's rent entered twice, or a one-time
- * item like Deposit/Admin Fee billed more than once) double-count. Grouping key:
- *  - RENTAL/CARPARK with a periodMonth: (contract, type, periodMonth) — one bill per month.
- *  - Everything else (DEPOSIT/UTILITIES/ADMIN_FEE/ACCESS_CARD, and a RENTAL/CARPARK row with no
- *    periodMonth — a pro-rata or legacy row): (contract, type) — normally a one-time charge.
- * Any group with more than one row is flagged for Admin to review and delete the wrong one
- * with the Payment History delete button. Read-only — never changes anything itself. */
+/** Finds money recorded twice and bills that ask for more than the contract, by the same rule
+ * every page uses for 总款 / 已收 / 还欠 (docs/RULES.md 第 5 条):
+ *  - an item whose 已收 is more than its 应收 — usually the same payment recorded twice (the
+ *    tenant's slip approved on top of the Agent's 收款, …);
+ *  - a deposit / admin fee item billed for more than the contract's amount;
+ *  - one month's rent or carpark billed for more than the monthly amount.
+ * Several payment rows for one item are normal now (booking + balance, a bill paid in parts)
+ * and are not flagged on their own. Read-only — never changes anything itself. */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || user.role !== "ADMIN") {
@@ -20,54 +19,84 @@ export async function GET() {
   }
 
   const payments = await prisma.payment.findMany({
-    where: { type: { in: ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "RENTAL", "CARPARK"] } },
-    include: { contract: { select: { contractCode: true, tenantName: true } } },
+    where: { type: { in: [...BREAKDOWN_ITEM_TYPES] } },
     orderBy: { id: "asc" },
   });
+  const contractIds = [...new Set(payments.map((p) => p.contractId))];
+  const contracts = await prisma.contract.findMany({
+    where: { id: { in: contractIds } },
+    include: { room: { select: { isCarpark: true } } },
+  });
 
-  const groups = new Map<
-    string,
-    { contractCode: string; tenantName: string; type: string; periodMonth: string | null; rows: typeof payments }
-  >();
+  const view = (p: (typeof payments)[number]) => ({
+    paymentCode: p.paymentCode,
+    amountDue: Number(p.amountDue),
+    amountPaid: Number(p.amountPaid),
+    status: p.status,
+    dueDate: p.dueDate,
+    paidDate: p.paidDate,
+    notes: p.notes,
+  });
 
-  for (const p of payments) {
-    const key =
-      RECURRING_TYPES.has(p.type) && p.periodMonth
-        ? `${p.contractId}|${p.type}|${p.periodMonth}`
-        : `${p.contractId}|${p.type}|onetime`;
-    const existing = groups.get(key);
-    if (existing) {
-      existing.rows.push(p);
-    } else {
-      groups.set(key, {
-        contractCode: p.contract.contractCode,
-        tenantName: p.contract.tenantName,
-        type: p.type,
-        periodMonth: RECURRING_TYPES.has(p.type) ? p.periodMonth : null,
-        rows: [p],
-      });
+  const duplicates: {
+    contractCode: string;
+    tenantName: string;
+    type: string;
+    periodMonth: string | null;
+    totalAmountDue: number;
+    reason: string;
+    rows: ReturnType<typeof view>[];
+  }[] = [];
+
+  for (const c of contracts) {
+    const mine = payments.filter((p) => p.contractId === c.id);
+    const { breakdown } = computeBillBreakdown(c, mine, c.room.isCarpark);
+    for (const b of breakdown) {
+      const rows = mine.filter((p) => p.type === b.item);
+      const base = { contractCode: c.contractCode, tenantName: c.tenantName, type: b.item };
+      if (cents(b.paid) > cents(b.due)) {
+        duplicates.push({
+          ...base,
+          periodMonth: null,
+          totalAmountDue: b.due,
+          reason: `已收 ${fmtMoney(b.paid)}，比应收 ${fmtMoney(b.due)} 多 ${fmtMoney(rm(cents(b.paid) - cents(b.due)))} — 可能同一笔钱记了 2 次`,
+          rows: rows.filter((p) => p.status === "Paid").map(view),
+        });
+      }
+      const refC = cents(contractAmount(c, b.item));
+      if ((ONE_TIME_ITEMS as readonly string[]).includes(b.item)) {
+        const bills = rows.filter(isBill);
+        const billedC = bills.reduce((s, p) => s + cents(p.amountDue), 0);
+        if (bills.length > 1 && billedC > refC) {
+          duplicates.push({
+            ...base,
+            periodMonth: null,
+            totalAmountDue: rm(billedC),
+            reason: `账单加起来 ${fmtMoney(rm(billedC))}，比合同上的 ${fmtMoney(rm(refC))} 多`,
+            rows: bills.map(view),
+          });
+        }
+      } else {
+        const byMonth = new Map<string, typeof rows>();
+        for (const p of rows.filter((p) => isBill(p) && p.periodMonth)) {
+          byMonth.set(p.periodMonth!, [...(byMonth.get(p.periodMonth!) ?? []), p]);
+        }
+        for (const [month, bills] of byMonth) {
+          const billedC = bills.reduce((s, p) => s + cents(p.amountDue), 0);
+          if (bills.length > 1 && billedC > refC) {
+            duplicates.push({
+              ...base,
+              periodMonth: month,
+              totalAmountDue: rm(billedC),
+              reason: `这个月的账单加起来 ${fmtMoney(rm(billedC))}，比月租 ${fmtMoney(rm(refC))} 多`,
+              rows: bills.map(view),
+            });
+          }
+        }
+      }
     }
   }
 
-  const duplicates = Array.from(groups.values())
-    .filter((g) => g.rows.length > 1)
-    .map((g) => ({
-      contractCode: g.contractCode,
-      tenantName: g.tenantName,
-      type: g.type,
-      periodMonth: g.periodMonth,
-      totalAmountDue: g.rows.reduce((s, p) => s + Number(p.amountDue), 0),
-      rows: g.rows.map((p) => ({
-        paymentCode: p.paymentCode,
-        amountDue: Number(p.amountDue),
-        amountPaid: Number(p.amountPaid),
-        status: p.status,
-        dueDate: p.dueDate,
-        paidDate: p.paidDate,
-        notes: p.notes,
-      })),
-    }))
-    .sort((a, b) => a.contractCode.localeCompare(b.contractCode));
-
+  duplicates.sort((a, b) => a.contractCode.localeCompare(b.contractCode));
   return NextResponse.json({ success: true, duplicates });
 }

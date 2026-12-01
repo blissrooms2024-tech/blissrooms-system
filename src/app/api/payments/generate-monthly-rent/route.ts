@@ -14,10 +14,10 @@ async function handlePOST() {
 
   const result = await runMonthlyRentJob(`Admin (${user.name}) - 手动生成`);
   const message = `✅ 已生成 ${result.periodMonth} 房租账单: 房租 ${result.rentalCreated} 笔, 车位 ${result.carparkCreated} 笔${
-    result.waivedByBookingFee ? `, ${result.waivedByBookingFee} 笔新租客首月用 Booking Fee 抵扣` : ""
+    result.waivedByBookingFee ? `, ${result.waivedByBookingFee} 份新合同的第一个完整的月用预付租金抵扣` : ""
   }${result.creditApplied ? `, ${result.creditApplied} 笔用预收余额抵扣` : ""}${
     result.skippedExpiring ? ` (跳过: ${result.skippedExpiring} 份快到期)` : ""
-  }`;
+  }${result.skippedBeforeFirstMonth ? ` (还没到第一个完整的月: ${result.skippedBeforeFirstMonth} 份)` : ""}`;
 
   return NextResponse.json({ success: true, message, ...result });
 }

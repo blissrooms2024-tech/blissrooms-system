@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { computeBillBreakdown, depositTotals, type BillBreakdown } from "@/lib/billBreakdown";
+import { billsStillOwed, computeBillBreakdown, depositTotals, isBreakdownItem, type BillBreakdown } from "@/lib/billBreakdown";
 
 /**
  * 总款 / 已收 / 还欠 and 押金 for a set of contracts, in one query — for every page, whoever is
@@ -31,7 +31,7 @@ export async function loadContractMoney(contracts: ContractForMoney[]): Promise<
   const payments = ids.length
     ? await prisma.payment.findMany({
         where: { contractId: { in: ids } },
-        select: { contractId: true, type: true, amountDue: true, amountPaid: true, status: true },
+        select: { contractId: true, type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
       })
     : [];
   const byContract = new Map<string, typeof payments>();
@@ -52,4 +52,25 @@ export async function loadContractMoney(contracts: ContractForMoney[]): Promise<
 /** The same, for one contract. */
 export async function loadOneContractMoney(c: ContractForMoney): Promise<ContractMoney> {
   return (await loadContractMoney([c])).get(c.id)!;
+}
+
+/** Of these unpaid bills, the ones whose money was already recorded another way (收款 that didn't
+ * pick the bill, the booking receipt …): nothing is really owed on them, so they get no late fee,
+ * reminder or warning letter. Returns their ids. */
+export async function alreadyPaidBillIds(bills: { id: string; contractId: string; type: string; paymentCode: string }[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const contractIds = [...new Set(bills.filter((b) => isBreakdownItem(b.type)).map((b) => b.contractId))];
+  if (!contractIds.length) return out;
+  const [contracts, payments] = await Promise.all([
+    prisma.contract.findMany({ where: { id: { in: contractIds } }, include: { room: { select: { isCarpark: true } } } }),
+    prisma.payment.findMany({
+      where: { contractId: { in: contractIds } },
+      select: { contractId: true, type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
+    }),
+  ]);
+  for (const c of contracts) {
+    const owed = billsStillOwed(c, payments.filter((p) => p.contractId === c.id), c.room.isCarpark);
+    for (const b of bills) if (b.contractId === c.id && owed.get(b.paymentCode) === 0) out.add(b.id);
+  }
+  return out;
 }

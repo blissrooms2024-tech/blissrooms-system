@@ -7,9 +7,8 @@ import { newId } from "@/lib/id";
 import { notifyAdminsSlipUploaded } from "@/lib/mail";
 import { fmtMoney } from "@/lib/format";
 import { withActivity } from "@/lib/activity";
-
-const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
-const CARPARK_ONLY_ITEMS = ["ACCESS_CARD", "CARPARK"] as const;
+import { computeBillBreakdown, cents, rm } from "@/lib/billBreakdown";
+import { paymentTypeLabel } from "@/lib/config";
 
 const schema = z.object({
   amount: z.coerce.number().positive(),
@@ -45,32 +44,21 @@ async function handlePOST(
   }
   const { amount, dataUrl, paidDate, method } = parsed.data;
 
-  const due: Record<string, number> = {
-    DEPOSIT: Number(c.securityDeposit),
-    UTILITIES: Number(c.utilitiesDeposit),
-    ADMIN_FEE: Number(c.adminFee),
-    ACCESS_CARD: Number(c.accessCardDeposit),
-    CARPARK: Number(c.carparkRental),
-    RENTAL: Number(c.roomRental),
-  };
-
   const allPayments = await prisma.payment.findMany({ where: { contractId: c.id } });
   // Only block an item that already has an Admin-opened bill (PENDING) or a rejected one
   // (REJECTED) — those have their own single-item upload widget on the 待处理账单 list, so
-  // routing them here too would create a confusing duplicate record. A PENDING_REVIEW item
-  // (tenant already uploaded, awaiting Admin's decision) stays payable here so tenants can
-  // still pay ahead / top up the rest while the earlier slip is still under review.
+  // routing them here too would create a confusing duplicate record. An item with a slip still
+  // under review stays payable for the rest of what it owes (what's under review is taken off),
+  // so tenants can still top up while the earlier slip is being checked — but can't send the
+  // same money twice.
   const blockedTypes = new Set(allPayments.filter((p) => p.status === "PENDING" || p.status === "REJECTED").map((p) => p.type));
-  const paidByType: Record<string, number> = {};
-  for (const p of allPayments) {
-    if (p.status !== "Paid") continue;
-    paidByType[p.type] = (paidByType[p.type] || 0) + Number(p.amountPaid);
-  }
+  // Same 还欠 as every other page (docs/RULES.md 第 5 条) — this route used to keep its own copy.
+  const { breakdown } = computeBillBreakdown(c, allPayments, c.room.isCarpark);
+  const payable = (b: (typeof breakdown)[number]) => Math.max(cents(b.outstanding) - cents(b.reviewing), 0);
 
-  const items = c.room.isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
-  const eligible = items
-    .filter((item) => !blockedTypes.has(item))
-    .map((item) => ({ item, outstanding: Math.max((due[item] || 0) - (paidByType[item] || 0), 0) }))
+  const eligible = breakdown
+    .filter((b) => !blockedTypes.has(b.item))
+    .map((b) => ({ item: b.item, outstanding: rm(payable(b)) }))
     .filter((row) => row.outstanding > 0);
 
   if (eligible.length === 0) {
@@ -79,9 +67,7 @@ async function handlePOST(
     // isn't really "nothing owing", it's "nothing payable through this particular shortcut
     // anymore". Telling them where it moved to beats a bare "nothing to pay" that reads like
     // their own form was wrong.
-    const stillOwingButBilled = items.some(
-      (item) => blockedTypes.has(item) && (due[item] || 0) - (paidByType[item] || 0) > 0
-    );
+    const stillOwingButBilled = breakdown.some((b) => blockedTypes.has(b.item) && b.outstanding > 0);
     return NextResponse.json(
       {
         success: false,
@@ -92,8 +78,8 @@ async function handlePOST(
       { status: 400 }
     );
   }
-  const totalOutstanding = eligible.reduce((s, r) => s + r.outstanding, 0);
-  if (amount > totalOutstanding) {
+  const totalOutstanding = rm(eligible.reduce((s, r) => s + cents(r.outstanding), 0));
+  if (cents(amount) > cents(totalOutstanding)) {
     return NextResponse.json(
       { success: false, message: `金额超过还欠总额 (${fmtMoney(totalOutstanding)})，请填不超过这个数` },
       { status: 400 }
@@ -104,12 +90,12 @@ async function handlePOST(
     const paidDateValue = paidDate ? new Date(paidDate) : new Date();
     const url = await uploadDataUrl(dataUrl, `${contractId}_BREAKDOWN_ALL_${Date.now()}.png`);
 
-    let remaining = amount;
+    let remainingC = cents(amount);
     const created: { item: string; amount: number; full: boolean }[] = [];
     for (const row of eligible) {
-      if (remaining <= 0) break;
-      const alloc = Math.min(row.outstanding, remaining);
-      remaining -= alloc;
+      if (remainingC <= 0) break;
+      const alloc = rm(Math.min(cents(row.outstanding), remainingC));
+      remainingC -= cents(alloc);
       const paymentCode = await newId("PY");
       await prisma.payment.create({
         data: {
@@ -119,7 +105,8 @@ async function handlePOST(
           tenantId: c.tenantId,
           tenantName: c.tenantName,
           type: row.item,
-          amountDue: row.outstanding,
+          // A payment the tenant reports, not a bill: what it asks Admin to confirm is what was paid.
+          amountDue: alloc,
           amountPaid: alloc,
           paidDate: paidDateValue,
           method: method || null,
@@ -139,7 +126,7 @@ async function handlePOST(
 
     const partial = created.find((x) => !x.full);
     const message = partial
-      ? `✅ 交易单已上传，等 Admin 审核 (${created.length} 个项目，其中 ${partial.item} 只付了部分)`
+      ? `✅ 交易单已上传，等 Admin 审核 (${created.length} 个项目，其中${paymentTypeLabel(partial.item)}只付了部分)`
       : `✅ 交易单已上传，等 Admin 审核 (${created.length} 个项目)`;
     return NextResponse.json({ success: true, message });
   } catch (e) {

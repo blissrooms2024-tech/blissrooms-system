@@ -1,11 +1,18 @@
 const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
 const CARPARK_ONLY_ITEMS = ["ACCESS_CARD", "CARPARK"] as const;
 export type BreakdownItemType = (typeof BREAKDOWN_ITEMS)[number];
+export const BREAKDOWN_ITEM_TYPES: readonly BreakdownItemType[] = BREAKDOWN_ITEMS;
 
 /** 押金 = 押金 + 水电押金 + 门卡押金 — everywhere: the tenant's Move-in gate, the Agent's 押金欠
  * column, the commission's 待发 check (docs/RULES.md「押金」). */
 export const DEPOSIT_ITEMS = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
 const isDepositItem = (item: string) => (DEPOSIT_ITEMS as readonly string[]).includes(item);
+
+/** Paid once, at move-in: what's owed is the amount on the contract (docs/RULES.md 第 5 条). */
+export const ONE_TIME_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD"] as const;
+const isOneTime = (item: string) => (ONE_TIME_ITEMS as readonly string[]).includes(item);
+export const isBreakdownItem = (item: string): item is BreakdownItemType =>
+  (BREAKDOWN_ITEMS as readonly string[]).includes(item);
 
 /** 押金还欠: what's still owed on the three deposits of a breakdown. */
 export function depositsOwed(b: Pick<BillBreakdown, "breakdown">): number {
@@ -16,13 +23,13 @@ export function depositsOwed(b: Pick<BillBreakdown, "breakdown">): number {
 export function depositTotals(b: Pick<BillBreakdown, "breakdown">) {
   const rows = b.breakdown.filter((r) => isDepositItem(r.item));
   return {
-    due: rows.reduce((s, r) => s + r.due, 0),
-    paid: rows.reduce((s, r) => s + r.paid, 0),
-    owed: rows.reduce((s, r) => s + r.outstanding, 0),
+    due: rm(rows.reduce((s, r) => s + cents(r.due), 0)),
+    paid: rm(rows.reduce((s, r) => s + cents(r.paid), 0)),
+    owed: rm(rows.reduce((s, r) => s + cents(r.outstanding), 0)),
   };
 }
 
-interface ContractFieldsForBreakdown {
+export interface ContractFieldsForBreakdown {
   securityDeposit: unknown;
   utilitiesDeposit: unknown;
   adminFee: unknown;
@@ -30,11 +37,16 @@ interface ContractFieldsForBreakdown {
   carparkRental: unknown;
   roomRental: unknown;
 }
-interface PaymentFieldsForBreakdown {
+export interface PaymentFieldsForBreakdown {
   type: string;
   amountDue: unknown;
   amountPaid: unknown;
   status: string;
+  /** Set on a bill (Admin's 开账单, the monthly rent, Pro-rata, the renewal fee). A payment
+   * recorded on its own — 收款, the booking receipt, the tenant's own 一次付清 slip — has none. */
+  dueDate: Date | string | null;
+  /** PY-0001, PY-0002 … — the order the rows were recorded in. */
+  paymentCode: string;
 }
 
 export interface BreakdownRow {
@@ -42,6 +54,8 @@ export interface BreakdownRow {
   due: number;
   paid: number;
   outstanding: number;
+  /** Slips for this item still waiting for Admin's review (not counted as paid yet). */
+  reviewing: number;
 }
 
 export interface BillBreakdown {
@@ -52,59 +66,216 @@ export interface BillBreakdown {
   totalOutstanding: number;
 }
 
+/** Money is worked out in sen, so 0.1 + 0.2 never leaves a RM0.00000001 "还欠". */
+export const cents = (v: unknown) => Math.round(Number(v) * 100) || 0;
+export const rm = (c: number) => Math.round(c) / 100;
+
+/** A bill asks for money; a payment row without a due date only records money received. */
+export const isBill = (p: { dueDate: Date | string | null }) => p.dueDate != null;
+
+/** Number at the end of a payment code (PY-0012 → 12), for "recorded in this order". */
+export function codeNo(code: string): number {
+  const m = /(\d+)\D*$/.exec(code);
+  return m ? Number(m[1]) : 0;
+}
+export function byRecorded(a: { paymentCode: string }, b: { paymentCode: string }) {
+  return codeNo(a.paymentCode) - codeNo(b.paymentCode) || a.paymentCode.localeCompare(b.paymentCode);
+}
+
+export function contractAmount(contract: ContractFieldsForBreakdown, item: BreakdownItemType): unknown {
+  switch (item) {
+    case "DEPOSIT":
+      return contract.securityDeposit;
+    case "UTILITIES":
+      return contract.utilitiesDeposit;
+    case "ADMIN_FEE":
+      return contract.adminFee;
+    case "ACCESS_CARD":
+      return contract.accessCardDeposit;
+    case "CARPARK":
+      return contract.carparkRental;
+    case "RENTAL":
+      return contract.roomRental;
+  }
+}
+
+/** One item's rows run through the rule: what's owed (sen), and for a monthly item how much of
+ * each payment went to the advance month on the contract (the rest paid bills). */
+function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType, refC: number, rows: P[]) {
+  const paidC = rows.filter((p) => p.status === "Paid").reduce((s, p) => s + cents(p.amountPaid), 0);
+  const reviewingC = rows.filter((p) => p.status === "PENDING_REVIEW").reduce((s, p) => s + cents(p.amountPaid), 0);
+  const toAdvance = new Map<P, number>();
+  let dueC: number;
+  if (isOneTime(item)) {
+    // The contract's amount is what's owed. A bill only asks for (part of) it — so a bill for the
+    // balance, or a second bill for the same deposit, never makes it owed twice. Only bills that
+    // add up to more than the contract raise it.
+    const billedC = rows.filter(isBill).reduce((s, p) => s + cents(p.amountDue), 0);
+    dueC = Math.max(refC, billedC);
+  } else {
+    // The contract's amount is the advance (the first full month). Every bill adds on top of it
+    // (Pro-rata included, as before: it fits inside the advance month's amount until billed past
+    // it). A payment recorded without a bill counts towards the advance while the advance isn't
+    // covered yet; beyond that it pays the bills — it never becomes a second charge itself.
+    let chargedC = 0;
+    for (const p of [...rows].sort(byRecorded)) {
+      if (isBill(p)) chargedC += cents(p.amountDue);
+      else if (p.status === "Paid") {
+        const a = Math.min(cents(p.amountPaid), Math.max(refC - chargedC, 0));
+        toAdvance.set(p, a);
+        chargedC += a;
+      }
+    }
+    dueC = Math.max(refC, chargedC);
+  }
+  return { dueC, paidC, reviewingC, outstandingC: Math.max(dueC - paidC, 0), toAdvance };
+}
+
 /**
- * The single source of truth for "how much is owed, per move-in-package item, right now" on a
- * contract. Every place that shows or validates a contract's 总款/已收/还欠 — the Payments
- * breakdown, the Contracts list, the Contract detail page, the lump-sum collection form, the
- * user-detail drill-down — must go through this. They each used to keep their own copy of this
- * math and had quietly drifted apart (one still used the static move-in-time
- * `Contract.totalOutstanding` snapshot, another recomputed "due" from the contract's reference
- * rates alone with no regard for what had actually been billed), so the same contract could show
- * three or four different "还欠" figures on three or four different pages.
+ * 总款 / 已收 / 还欠 per move-in-package item — the single source of truth for every page that
+ * shows or checks what a contract owes (Admin, Agent and tenant alike: docs/RULES.md 第 5 条).
  *
- * due[type] is whichever is larger of the contract's own reference rate and everything ever
- * actually billed for that type — so a recurring type (RENTAL/CARPARK) grows as more months get
- * billed, while a type that's never been separately billed still shows its sensible move-in
- * default. Because "due" already includes every bill ever issued for that type (PENDING,
- * REJECTED or Paid), outstanding is simply due minus paid — no separate "this type already has
- * an open bill, so skip it here and add its raw amount there instead" bookkeeping is needed (an
- * earlier version of this code tried exactly that, on the theory that otherwise an open bill's
- * amount would be double-counted — but due already contains every bill's amount once, so the
- * extra bookkeeping was itself the thing producing a second, inconsistent number).
+ *  - 押金 / 水电押金 / 门卡押金 / Admin Fee: owed = the amount on the contract (or the bills, if
+ *    they add up to more). Bills are requests for that amount, not extra charges.
+ *  - 房租 / 车位: owed = the contract's monthly amount (the advance month) + every bill on top.
+ *  - Paid = every row marked Paid. A slip still waiting for review (or rejected) is neither owed
+ *    nor paid — it used to be counted as a new charge, so a balance the tenant uploaded and the
+ *    Agent also recorded kept showing as 还欠.
  */
 export function computeBillBreakdown(
   contract: ContractFieldsForBreakdown,
   payments: PaymentFieldsForBreakdown[],
   isCarpark: boolean
 ): BillBreakdown {
-  const billedTotalByType: Record<string, number> = {};
-  for (const p of payments) {
-    billedTotalByType[p.type] = (billedTotalByType[p.type] || 0) + Number(p.amountDue);
-  }
-  const due: Record<BreakdownItemType, number> = {
-    DEPOSIT: Math.max(Number(contract.securityDeposit), billedTotalByType.DEPOSIT || 0),
-    UTILITIES: Math.max(Number(contract.utilitiesDeposit), billedTotalByType.UTILITIES || 0),
-    ADMIN_FEE: Math.max(Number(contract.adminFee), billedTotalByType.ADMIN_FEE || 0),
-    ACCESS_CARD: Math.max(Number(contract.accessCardDeposit), billedTotalByType.ACCESS_CARD || 0),
-    CARPARK: Math.max(Number(contract.carparkRental), billedTotalByType.CARPARK || 0),
-    RENTAL: Math.max(Number(contract.roomRental), billedTotalByType.RENTAL || 0),
-  };
-  const paidByType: Record<string, number> = {};
-  for (const p of payments) {
-    if (p.status !== "Paid") continue;
-    paidByType[p.type] = (paidByType[p.type] || 0) + Number(p.amountPaid);
-  }
-
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
   const breakdown: BreakdownRow[] = items.map((item) => {
-    const dd = due[item] || 0;
-    const pd = paidByType[item] || 0;
-    return { item, due: dd, paid: pd, outstanding: Math.max(dd - pd, 0) };
+    const l = itemLedger(item, cents(contractAmount(contract, item)), payments.filter((p) => p.type === item));
+    return { item, due: rm(l.dueC), paid: rm(l.paidC), outstanding: rm(l.outstandingC), reviewing: rm(l.reviewingC) };
   });
 
-  const totalDue = breakdown.reduce((s, b) => s + b.due, 0);
-  const totalPaid = breakdown.reduce((s, b) => s + b.paid, 0);
-  const totalOutstanding = breakdown.reduce((s, b) => s + b.outstanding, 0);
+  const totalDue = rm(breakdown.reduce((s, b) => s + cents(b.due), 0));
+  const totalPaid = rm(breakdown.reduce((s, b) => s + cents(b.paid), 0));
+  const totalOutstanding = rm(breakdown.reduce((s, b) => s + cents(b.outstanding), 0));
 
   return { items, breakdown, totalDue, totalPaid, totalOutstanding };
+}
+
+const UNPAID_BILL = new Set(["PENDING", "PENDING_REVIEW", "REJECTED"]);
+const dueTime = (p: { dueDate: Date | string | null }) => (p.dueDate ? new Date(p.dueDate).getTime() : 0);
+const oldestFirst = <P extends PaymentFieldsForBreakdown>(a: P, b: P) => dueTime(a) - dueTime(b) || byRecorded(a, b);
+
+/**
+ * How much of each unpaid bill is really still owed. Money is put on the oldest bills first, so
+ * an item's 还欠 sits on its newest unpaid bills; an older bill whose money was recorded another
+ * way (收款 without picking that bill, the booking receipt …) is already covered (0).
+ * Keyed by paymentCode, in sen.
+ */
+export function billsStillOwed(
+  contract: ContractFieldsForBreakdown,
+  payments: PaymentFieldsForBreakdown[],
+  isCarpark: boolean
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
+  for (const item of items) {
+    const rows = payments.filter((p) => p.type === item);
+    let leftC = itemLedger(item, cents(contractAmount(contract, item)), rows).outstandingC;
+    const unpaid = rows.filter((p) => isBill(p) && UNPAID_BILL.has(p.status)).sort(oldestFirst);
+    for (let i = unpaid.length - 1; i >= 0; i--) {
+      const owed = Math.min(cents(unpaid[i].amountDue), leftC);
+      out.set(unpaid[i].paymentCode, owed);
+      leftC -= owed;
+    }
+  }
+  return out;
+}
+
+/** One step of tidying a covered bill: a payment row becomes (part of) the bill it paid. */
+export type HealStep<P> =
+  | { kind: "attach"; row: P; bill: P }
+  | { kind: "split"; row: P; bill: P; amount: number }
+  | { kind: "shrinkBill"; bill: P; amountDue: number }
+  | { kind: "deleteBill"; bill: P };
+
+/**
+ * Plan for bills still shown as unpaid although their money was already recorded another way:
+ * those payment rows become parts of the bill (they take its due date and month), and the bill
+ * shrinks by the same amount — removed once nothing is left on it. So the bill stops asking the
+ * tenant for money they already paid (and stops collecting late fees), while 总款 / 已收 / 还欠
+ * stay exactly the same — checked before anything is planned; an item that wouldn't come out the
+ * same is left alone. Bills waiting for review are left for Admin.
+ */
+export function planBillTidy<P extends PaymentFieldsForBreakdown>(
+  contract: ContractFieldsForBreakdown,
+  payments: P[],
+  isCarpark: boolean
+): HealStep<P>[] {
+  const steps: HealStep<P>[] = [];
+  const owed = billsStillOwed(contract, payments, isCarpark);
+  const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
+  for (const item of items) {
+    const rows = payments.filter((p) => p.type === item);
+    const refC = cents(contractAmount(contract, item));
+    const covered = rows
+      .filter((p) => isBill(p) && (p.status === "PENDING" || p.status === "REJECTED"))
+      .sort(oldestFirst)
+      .map((bill) => ({ bill, coverC: cents(bill.amountDue) - (owed.get(bill.paymentCode) ?? 0) }))
+      .filter((x) => x.coverC > 0);
+    if (!covered.length) continue;
+
+    // Payment rows not tied to a bill, oldest first, with the part of each that paid bills (for a
+    // monthly item, the part that went to the advance month stays as it is).
+    const ledger = itemLedger(item, refC, rows);
+    const free = rows
+      .filter((p) => !isBill(p) && p.status === "Paid")
+      .sort(byRecorded)
+      .map((row) => ({ row, freeC: cents(row.amountPaid) - (ledger.toAdvance.get(row) ?? 0) }))
+      .filter((x) => x.freeC > 0);
+
+    const itemSteps: HealStep<P>[] = [];
+    // Simulated rows, to prove the tidy-up changes nothing before planning it.
+    const simByRow = new Map<P, PaymentFieldsForBreakdown>(rows.map((p) => [p, { ...p }]));
+    const added: PaymentFieldsForBreakdown[] = [];
+    const removed = new Set<PaymentFieldsForBreakdown>();
+    const simOf = (p: P) => simByRow.get(p)!;
+    let nextCode = 1_000_000_000;
+
+    for (const { bill, coverC } of covered) {
+      let needC = coverC;
+      for (const f of free) {
+        if (needC <= 0) break;
+        if (f.freeC <= 0) continue;
+        const takeC = Math.min(f.freeC, needC);
+        const rowC = cents(f.row.amountPaid);
+        if (takeC === rowC && f.freeC === rowC) {
+          itemSteps.push({ kind: "attach", row: f.row, bill });
+          simOf(f.row).dueDate = bill.dueDate;
+        } else {
+          itemSteps.push({ kind: "split", row: f.row, bill, amount: rm(takeC) });
+          const s = simOf(f.row);
+          s.amountPaid = rm(cents(s.amountPaid) - takeC);
+          s.amountDue = rm(Math.max(cents(s.amountDue) - takeC, cents(s.amountPaid)));
+          added.push({ ...bill, status: "Paid", amountDue: rm(takeC), amountPaid: rm(takeC), paymentCode: `PY-${nextCode++}` });
+        }
+        f.freeC -= takeC;
+        needC -= takeC;
+      }
+      const placedC = coverC - needC;
+      if (placedC <= 0) continue;
+      const leftC = cents(bill.amountDue) - placedC;
+      if (leftC > 0) {
+        itemSteps.push({ kind: "shrinkBill", bill, amountDue: rm(leftC) });
+        simOf(bill).amountDue = rm(leftC);
+      } else {
+        itemSteps.push({ kind: "deleteBill", bill });
+        removed.add(simOf(bill));
+      }
+    }
+
+    const sim = [...simByRow.values()].filter((s) => !removed.has(s)).concat(added);
+    const before = itemLedger(item, refC, rows);
+    const after = itemLedger(item, refC, sim);
+    if (before.dueC === after.dueC && before.paidC === after.paidC && itemSteps.length) steps.push(...itemSteps);
+  }
+  return steps;
 }

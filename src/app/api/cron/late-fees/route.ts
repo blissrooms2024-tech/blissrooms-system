@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { FEES, PAYMENT_TYPE_LABELS, RENT_ARREARS } from "@/lib/config";
 import { notifyTenantLateFee, sendWarningLetter, notifyAdminsRentEscalation, notifyTenantUtilityOverdue } from "@/lib/mail";
+import { alreadyPaidBillIds } from "@/lib/contractMoney";
+import { tidyContractBills } from "@/lib/allocatePayment";
 
 /** Usage bills (electricity, washer & dryer, aircon) never get the automatic RM30/day — the
  * tenant gets an overdue reminder instead, on day 1 and then every 3 days while unpaid, which
@@ -40,12 +42,32 @@ export async function GET(req: NextRequest) {
     },
   });
 
+  // A bill whose money was already recorded another way (收款 that didn't pick this bill, the
+  // booking receipt …) isn't really unpaid — no penalty, reminder or warning letter for it.
+  const alreadyPaid = await alreadyPaidBillIds(overdue);
+  // …and tidied away: the payment rows that paid them become part of them, so the tenant isn't
+  // asked for that money again. 总款 / 已收 / 还欠 don't change (docs/RULES.md 第 5 条).
+  let tidied = 0;
+  for (const contractId of new Set(overdue.filter((b) => alreadyPaid.has(b.id)).map((b) => b.contractId))) {
+    try {
+      const c = await prisma.contract.findUnique({ where: { id: contractId }, include: { room: true } });
+      if (c) tidied += await tidyContractBills(c);
+    } catch (e) {
+      console.error("[late-fees] tidy failed", contractId, e);
+    }
+  }
+
   let charged = 0;
+  let skippedAlreadyPaid = 0;
   let reminded = 0;
   let warned = 0;
   let escalated = 0;
   let skippedNoTenant = 0;
   for (const bill of overdue) {
+    if (alreadyPaid.has(bill.id)) {
+      skippedAlreadyPaid++;
+      continue;
+    }
     const tenant = bill.tenantId ? await prisma.user.findUnique({ where: { id: bill.tenantId } }) : null;
     if (!tenant) {
       skippedNoTenant++;
@@ -162,5 +184,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, charged, reminded, warned, escalated, skippedNoTenant });
+  return NextResponse.json({ success: true, charged, reminded, warned, escalated, skippedNoTenant, skippedAlreadyPaid, tidied });
 }

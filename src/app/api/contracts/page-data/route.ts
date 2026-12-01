@@ -29,7 +29,7 @@ export async function GET() {
         include: { room: { select: { roomCode: true, isCarpark: true, property: { select: { propertyCode: true, name: true } } } } },
       }),
       prisma.payment.findMany({
-        select: { contractId: true, type: true, status: true, amountDue: true, amountPaid: true },
+        select: { contractId: true, type: true, status: true, amountDue: true, amountPaid: true, dueDate: true, paymentCode: true },
       }),
       prisma.room.findMany({
         // An agent never gets a test unit's room to sign a tenant into.

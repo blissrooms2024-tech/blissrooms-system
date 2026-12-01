@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Sheet from "@/components/Sheet";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { IconAlert, IconCheck, IconClock, IconRefresh, IconSearch, IconX } from "@/components/icons";
@@ -61,6 +62,8 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const [rejecting, setRejecting] = useState<PendingPayment | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** Approving this slip would record money that's already been recorded — asked first. */
+  const [maybeDuplicate, setMaybeDuplicate] = useState<{ p: PendingPayment; message: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -83,11 +86,19 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const label = (p: PendingPayment) =>
     p.type === "AC" && !p.periodMonth ? t("冷气充值", "A/C top-up") : paymentTypeLabelLocale(p.type, p.customLabel, locale);
 
-  async function approve(p: PendingPayment) {
+  async function approve(p: PendingPayment, force = false) {
     setBusy(p.id);
     try {
-      const res = await fetch(`/api/payments/${p.id}/approve`, { method: "POST" });
+      const res = await fetch(`/api/payments/${p.id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force }),
+      });
       const data = await res.json();
+      if (data.needsConfirm) {
+        setMaybeDuplicate({ p, message: data.message });
+        return;
+      }
       if (data.success)
         toast.success(
           p.type === "AC" && !p.periodMonth
@@ -394,6 +405,26 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!maybeDuplicate}
+        title={t("⚠️ 可能重复", "⚠️ Possibly a duplicate")}
+        message={
+          <>
+            <span className="block">{maybeDuplicate?.message}</span>
+            <span className="mt-2 block text-gray-500">
+              {t("如果是同一笔钱，请取消，再按「拒绝」→「重复上传」。", "If it's the same money, cancel and press Reject → Uploaded twice.")}
+            </span>
+          </>
+        }
+        confirmLabel={t("仍然批准", "Approve anyway")}
+        onConfirm={() => {
+          const p = maybeDuplicate?.p;
+          setMaybeDuplicate(null);
+          if (p) approve(p, true);
+        }}
+        onCancel={() => setMaybeDuplicate(null)}
+      />
 
       <Sheet
         open={!!rejecting}

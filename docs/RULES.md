@@ -49,9 +49,16 @@
 - 租客要付清才能自己填 Move-in 表（Admin 可以帮填）
 - Agent 页面的「押金欠」、Agent 佣金的「等押金」都是这一个数
 
-## 5. 总款 / 已收 / 还欠 — `computeBillBreakdown`；很多张合同用 `loadContractMoney`（`src/lib/contractMoney.ts`）
+## 5. 总款 / 已收 / 还欠 — `computeBillBreakdown`（`src/lib/billBreakdown.ts`）；很多张合同用 `loadContractMoney`（`src/lib/contractMoney.ts`）
 
-- 管理层、Agent、租客看到的「还欠」一定是同一个数
+- 管理层、Agent、租客看到的「还欠」一定是同一个数（租客的「一次付清」也用这个数，不另外算）
+- **押金、水电押金、门卡押金、Admin Fee**：要收的 = 合同上的金额。开账单只是「请付这笔」，不会多算一次。要多收，先在「编辑合同」改金额（开账单最多只能开还没付、还没开账单的部分）
+- **房租、车位**：合同上的月租 = 预付的那个月；之后每个月的账单加上去
+- **已收** = 已确认的付款（Paid）。**等审核、被拒绝的交易单不算已收，也不算总款**
+- 收款都用 `allocateLumpSum`（Agent / Admin 一笔过收款、开合同时的 Booking、代金券）：按 押金 → 水电押 → Admin Fee → 门卡押 → 车位 → 房租 分；有账单先付最旧的；钱只够付一张账单的一部分，那张账单就分成「已付的部分」和「剩下的」
+- 一张账单的钱其实已经用别的收款记了：不罚迟交、不发警告信；下次收款时系统会把它整理掉（`planBillTidy`），总款 / 已收 / 还欠不会变
+- 审核交易单时，那个项目如果已经付清（或批准了会多收），会先提醒「可能重复」
+- 例：租客自己上传了 balance（等审核），Agent 也记了同一笔 → 还欠 0；审核那张交易单时提醒重复
 - **不要用 `Contract.totalOutstanding`**：那是签约当天的快照（印在合约上），不是现在还欠多少
 
 ## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`
@@ -69,7 +76,9 @@
 
 ## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/app/api/cron/late-fees/route.ts`、`RENT_ARREARS`
 
-- 每月 20 号自动开下个月的房租单，5 号到期（合约写 25 号前交、最迟 5 号）
+- 每月 23 号自动开下个月的房租单（`vercel.json`），5 号到期（合约写 25 号前交、最迟 5 号）
+- 哪个月开什么 = `monthlyRentAction`（`src/lib/rentSchedule.ts`）：第一个完整的月之前不开单（那个月是 Pro-rata）；新合同的第一个完整的月已经用预付租金付了（房租 + 车位），记成已付、不开单；之后每个月照常开单
+  - 例：开始 2/12/2026 → 12 月不开单，1 月记「预付租金抵扣」，2 月开始开单
 - 过了到期日还没付：每天罚 RM30（电费、干衣机、冷气单只发提醒）
 - 房租逾期第 2 天（7 号）自动发警告信；第 5 天（10 号）通知 Admin 考虑终止
 
