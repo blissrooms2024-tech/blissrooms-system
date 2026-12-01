@@ -16,14 +16,14 @@ import { useLanguage } from "./LanguageProvider";
  * just shows in the middle of the screen.
  */
 
-interface Step {
+export interface TourStep {
   /** data-tour values to spotlight, first visible one wins. */
   targets?: string[];
   zh: [string, string];
   en: [string, string];
 }
 
-const WELCOME: Step[] = [
+const WELCOME: TourStep[] = [
   {
     zh: ["欢迎加入 Bliss Rooms 👋", "这个系统帮你：找空房、开合同、跟进租客、看佣金。花 1 分钟，带你走一圈。"],
     en: ["Welcome to Bliss Rooms 👋", "This system helps you find vacant rooms, open contracts, follow up tenants and track your commission. Here's a 1-minute tour."],
@@ -71,7 +71,7 @@ const WELCOME: Step[] = [
   },
 ];
 
-const PAGE_GUIDES: { match: (p: string) => boolean; key: string; steps: Step[] }[] = [
+const PAGE_GUIDES: TourGuides = [
   {
     key: "contracts-new",
     match: (p) => p === "/contracts/new",
@@ -207,16 +207,36 @@ function visibleTarget(targets?: string[]): HTMLElement | null {
   return null;
 }
 
-export default function AgentTour({ userCode, autoStart = true }: { userCode: string; autoStart?: boolean }) {
+export type TourGuides = { match: (p: string) => boolean; key: string; steps: TourStep[] }[];
+
+/**
+ * The tour engine. Agents use it with the steps above; tenants pass their own (TenantTour).
+ * `prefix` keeps each role's "seen" flags apart.
+ */
+export default function AgentTour({
+  userCode,
+  autoStart = true,
+  welcome = WELCOME,
+  guides = PAGE_GUIDES,
+  prefix = "",
+}: {
+  userCode: string;
+  autoStart?: boolean;
+  welcome?: TourStep[];
+  guides?: TourGuides;
+  prefix?: string;
+}) {
   const pathname = usePathname();
   const { locale, t } = useLanguage();
-  const [run, setRun] = useState<{ key: string; steps: Step[] } | null>(null);
+  const WELCOME_STEPS = welcome;
+  const seenKey = useCallback((k: string) => prefix + k, [prefix]);
+  const [run, setRun] = useState<{ key: string; steps: TourStep[] } | null>(null);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
-  const guide = PAGE_GUIDES.find((g) => g.match(pathname));
+  const guide = guides.find((g) => g.match(pathname));
 
-  const start = useCallback((key: string, steps: Step[]) => {
+  const start = useCallback((key: string, steps: TourStep[]) => {
     setI(0);
     setRun({ key, steps });
   }, []);
@@ -227,17 +247,17 @@ export default function AgentTour({ userCode, autoStart = true }: { userCode: st
   useEffect(() => {
     if (!autoStart) return;
     const id = setTimeout(() => {
-      if (!seen(userCode, "welcome")) start("welcome", WELCOME);
-      else if (guide && !seen(userCode, guide.key)) start(guide.key, guide.steps);
+      if (!seen(userCode, seenKey("welcome"))) start("welcome", WELCOME_STEPS);
+      else if (guide && !seen(userCode, seenKey(guide.key))) start(guide.key, guide.steps);
     }, 700); // let the page render so targets exist
     return () => clearTimeout(id);
-  }, [pathname, userCode, guide, start, autoStart]);
+  }, [pathname, userCode, guide, start, autoStart, WELCOME_STEPS, seenKey]);
 
   useEffect(() => {
-    const onWelcome = () => start("welcome", WELCOME);
+    const onWelcome = () => start("welcome", WELCOME_STEPS);
     window.addEventListener("agent-tour:welcome", onWelcome);
     return () => window.removeEventListener("agent-tour:welcome", onWelcome);
-  }, [start]);
+  }, [start, WELCOME_STEPS]);
 
   const step = run?.steps[i];
 
@@ -260,9 +280,9 @@ export default function AgentTour({ userCode, autoStart = true }: { userCode: st
   }, [step]);
 
   function close() {
-    if (run) markSeen(userCode, run.key);
+    if (run) markSeen(userCode, seenKey(run.key));
     // Finishing the welcome tour shouldn't immediately pop the page guide on the same screen.
-    if (run?.key === "welcome" && guide) markSeen(userCode, guide.key);
+    if (run?.key === "welcome" && guide) markSeen(userCode, seenKey(guide.key));
     setRun(null);
     setRect(null);
   }
@@ -289,7 +309,7 @@ export default function AgentTour({ userCode, autoStart = true }: { userCode: st
       <button
         type="button"
         data-tour="tour-help"
-        onClick={() => (guide ? start(guide.key, guide.steps) : start("welcome", WELCOME))}
+        onClick={() => (guide ? start(guide.key, guide.steps) : start("welcome", WELCOME_STEPS))}
         aria-label={t("这一页怎么用", "How to use this page")}
         className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 grid h-10 w-10 place-items-center rounded-full bg-brand text-lg font-bold text-white shadow-lg ring-2 ring-white hover:bg-brand-dark md:bottom-5 md:right-5"
       >
