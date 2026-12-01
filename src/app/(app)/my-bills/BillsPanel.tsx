@@ -144,6 +144,8 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   const blockedTypes = new Set(actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").map((p) => p.type));
   const payableItems = breakdown.filter((b) => b.outstanding > 0 && !blockedTypes.has(b.item));
   const payableTotal = payableItems.reduce((s, b) => s + b.outstanding, 0);
+  // Bills still waiting for the tenant's slip (not yet uploaded, or rejected and needing a redo).
+  const billedOutstanding = actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").length;
 
   return (
     <div className="rounded-xl bg-white p-5 shadow-sm">
@@ -189,16 +191,32 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                 <td className="px-2.5 py-1.5">
                   <span className="flex items-center gap-1.5">
                     <span className={payableTotal > 0 ? "text-red-600" : "text-gray-400"}>{fmt(payableTotal)}</span>
-                    <button
-                      type="button"
-                      onClick={() => setPayingAll(true)}
-                      className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
-                    >
-                      {t("付款", "Pay")}
-                    </button>
+                    {/* Only offer the lump-sum shortcut when there's actually something unbilled to
+                        pay — otherwise tenants tap it and land on a fully locked form. */}
+                    {payableTotal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPayingAll(true)}
+                        className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                      >
+                        {t("付款", "Pay")}
+                      </button>
+                    )}
                   </span>
                 </td>
               </tr>
+              {payableTotal <= 0 && billedOutstanding > 0 && (
+                <tr>
+                  <td colSpan={4} className="px-2.5 pt-2">
+                    <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                      {t(
+                        "👇 剩下还欠的项目已经开了正式账单，请到下面「待处理账单」，在每张账单的 Choose File 上传付款证明。",
+                        "👇 The remaining items already have official bills — please scroll down to \"Pending Bills\" and upload your proof of payment using Choose File under each bill."
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </>
@@ -264,6 +282,9 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                   )}
                   {(b.status === "PENDING" || b.status === "REJECTED") && (
                     <div className="mt-2">
+                      <div className="mb-1 text-xs font-semibold text-gray-600">
+                        {t("📤 上传这张账单的付款证明", "📤 Upload proof of payment for this bill")}
+                      </div>
                       <input
                         type="file"
                         accept="image/*,application/pdf"
