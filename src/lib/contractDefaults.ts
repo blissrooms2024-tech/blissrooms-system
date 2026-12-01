@@ -1,8 +1,8 @@
 /**
  * 新合同的默认金额和日期 — 开新合同（Agent）和报价（管理层）都用这一份，所以报价发出去、
  * 后来开的合同，算出来一定一样。规则写在 docs/RULES.md「押金和费用」「Pro-rata」。
- *  - 押金 = 2 个月房租（车位不算）· 水电押金 = 半个月房租 · 门卡 RM100 · Admin Fee RM200
- *  - 预付租金 1 个月 · 租期 12 个月
+ *  - 押金规则跟楼盘走（DEPOSIT_PLANS）：每个楼盘在「楼盘 → 押金规则」选一套，没选 = 标准
+ *  - 押金和水电押金只按房租算（车位不算）· 预付租金 1 个月（房租 + 车位）· 租期 12 个月
  *  - 租约开始日由 Agent 自己选（任何一天，不从入住日猜）；到期日 = 开始日 + 租期，推到月尾
  *    （见 lib/tenure.ts contractExpiry）
  *  - Pro-rata（打勾才有）：入住日到那个月尾 × (月租 ÷ 那个月的天数)，入住日要付
@@ -24,6 +24,8 @@ export interface ContractDefaultsInput {
   tenureMonths: number;
   /** Agent ticked 有 Pro-rata: charge from the move-in day to the end of that month. */
   prorata?: boolean;
+  /** The room's building's 押金规则 (Building.depositPlan); none = 标准. */
+  depositPlan?: string | null;
 }
 
 export interface ContractDefaults {
@@ -43,20 +45,77 @@ export interface ContractDefaults {
   prorataDueDate: string;
 }
 
-const ACCESS_CARD_SETS = 1;
-const ACCESS_CARD_PER_SET = 100;
+/**
+ * 押金规则 — 每个楼盘用其中一套（Building.depositPlan，Boss / Admin 在「楼盘 → 押金规则」选，
+ * 没选 = 标准）。老板 1/12/2026 定：
+ *  - 标准（其他楼盘）：押金 1 个月 · 水电押金半个月 · Admin Fee RM200
+ *  - Pixel City、Nikka City：押金 2 个月 · 水电押金半个月 · Admin Fee RM250
+ *  - Midah Ria、1 World：押金 2 个月 · 不收水电押金 · Admin Fee RM200
+ *  全部：预付租金 1 个月 · 门卡 RM100 一套。押金、水电押金只按房租算（车位不算）。
+ */
+export type DepositPlanKey = "STANDARD" | "TWO_MONTHS" | "TWO_MONTHS_NO_UTILITIES";
+
+export interface DepositPlan {
+  key: DepositPlanKey;
+  /** 押金 = this × room rent. */
+  securityMonths: number;
+  /** 水电押金 = this × room rent (0 = not charged). */
+  utilitiesMonths: number;
+  /** 预付租金 = this × (room + carpark rent). */
+  advanceMonths: number;
+  accessCardSets: number;
+  accessCardPerSet: number;
+  adminFee: number;
+}
+
+export const DEPOSIT_PLANS: Record<DepositPlanKey, DepositPlan> = {
+  STANDARD: { key: "STANDARD", securityMonths: 1, utilitiesMonths: 0.5, advanceMonths: 1, accessCardSets: 1, accessCardPerSet: 100, adminFee: 200 },
+  TWO_MONTHS: { key: "TWO_MONTHS", securityMonths: 2, utilitiesMonths: 0.5, advanceMonths: 1, accessCardSets: 1, accessCardPerSet: 100, adminFee: 250 },
+  TWO_MONTHS_NO_UTILITIES: {
+    key: "TWO_MONTHS_NO_UTILITIES",
+    securityMonths: 2,
+    utilitiesMonths: 0,
+    advanceMonths: 1,
+    accessCardSets: 1,
+    accessCardPerSet: 100,
+    adminFee: 200,
+  },
+};
+
+export const DEPOSIT_PLAN_KEYS = Object.keys(DEPOSIT_PLANS) as DepositPlanKey[];
+
+/** A building's plan; anything unset or unknown is 标准. */
+export function depositPlanOf(key: string | null | undefined): DepositPlan {
+  return DEPOSIT_PLANS[key as DepositPlanKey] ?? DEPOSIT_PLANS.STANDARD;
+}
+
+const months = (n: number, zh: boolean) => (zh ? (n === 0.5 ? "半个月" : `${n} 个月`) : `${n} month${n === 1 ? "" : "s"}`);
+
+/** A short name for a plan, by how it differs from 标准 — "押金 2 个月 · Admin Fee RM250". */
+export function depositPlanSummary(p: DepositPlan, lang: "zh" | "en"): string {
+  const zh = lang === "zh";
+  const std = DEPOSIT_PLANS.STANDARD;
+  const parts = [`${zh ? "押金" : "Deposit"} ${months(p.securityMonths, zh)}`];
+  if (p.utilitiesMonths !== std.utilitiesMonths) {
+    parts.push(p.utilitiesMonths > 0 ? `${zh ? "水电押金" : "Utilities"} ${months(p.utilitiesMonths, zh)}` : zh ? "不收水电押金" : "no utilities deposit");
+  }
+  if (p.adminFee !== std.adminFee) parts.push(`Admin Fee RM${p.adminFee}`);
+  return parts.join(" · ");
+}
+
+/** The plan as the deposit list the team sends out ("2 months deposit (refundable)" …). */
+export function depositPlanLines(p: DepositPlan): { en: string; zh: string }[] {
+  const m = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
+  return [
+    { en: `${m(p.securityMonths)} deposit (refundable)`, zh: `${p.securityMonths} 个月押金 (可退)` },
+    { en: `${m(p.advanceMonths)} Advance Rental`, zh: `${p.advanceMonths} 个月预付租金` },
+    ...(p.utilitiesMonths > 0 ? [{ en: `${p.utilitiesMonths} month utilities deposit (refundable)`, zh: `${months(p.utilitiesMonths, true)}水电押 (可退)` }] : []),
+    { en: `Access card RM${p.accessCardPerSet}/set (refundable)`, zh: "门卡 (可退)" },
+    { en: `Admin fee RM${p.adminFee} (non refundable)`, zh: "不可退" },
+  ];
+}
 
 export const CONTRACT_DEFAULT_RULES = {
-  /** 押金 = 2 个月房租（车位不算）. */
-  securityMonths: 2,
-  /** 水电押金 = 半个月房租. */
-  utilitiesMonths: 0.5,
-  /** 预付租金 = 1 个月（房租 + 车位）. */
-  advanceMonths: 1,
-  accessCardSets: ACCESS_CARD_SETS,
-  accessCardPerSet: ACCESS_CARD_PER_SET,
-  accessCard: ACCESS_CARD_SETS * ACCESS_CARD_PER_SET,
-  adminFee: 200,
   tenureMonths: 12,
 } as const;
 
@@ -96,11 +155,12 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
   // Pro-rata only when the Agent ticks it — the Agent only gives the move-in date.
   const p = i.prorata ? prorataFor(i.moveInDate, room + carpark) : null;
 
+  const plan = depositPlanOf(i.depositPlan);
   return {
-    securityDeposit: round2(CONTRACT_DEFAULT_RULES.securityMonths * room),
-    utilitiesDeposit: round2(CONTRACT_DEFAULT_RULES.utilitiesMonths * room),
-    accessCardDeposit: CONTRACT_DEFAULT_RULES.accessCard,
-    adminFee: CONTRACT_DEFAULT_RULES.adminFee,
+    securityDeposit: round2(plan.securityMonths * room),
+    utilitiesDeposit: round2(plan.utilitiesMonths * room),
+    accessCardDeposit: plan.accessCardSets * plan.accessCardPerSet,
+    adminFee: plan.adminFee,
     tenureMonths: tenure,
     commencementDate,
     expiredDate,

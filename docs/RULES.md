@@ -28,15 +28,22 @@
 
 合约上的「租期」= 租客签的月数（印在合约上，佣金也用它）。合同页如果发现租期跟日期算出来不一样，会出现黄色提醒，请在「编辑合同」改对。
 
-## 2. 押金和费用 — `src/lib/contractDefaults.ts`（`CONTRACT_DEFAULT_RULES`）
+## 2. 押金和费用 — 跟楼盘走：`src/lib/contractDefaults.ts`（`DEPOSIT_PLANS`、`depositPlanOf`）
 
-- 押金 = 2 个月房租（**车位不算**）
-- 水电押金 = 半个月房租
-- 门卡 RM100（1 套）· Admin Fee RM200
-- 预付租金 = 1 个月（房租 + 车位）
-- 租期默认 12 个月
+每个楼盘用一套押金规则（`Building.depositPlan`），Boss / Admin 在「楼盘 → 💰 押金规则」选；没选 = 标准，新楼盘也是标准。
+
+| 押金规则 | 用的楼盘（1/12/2026） | 押金（可退） | 水电押金（可退） | 预付租金 | 门卡（可退） | Admin Fee（不可退） |
+|---|---|---|---|---|---|---|
+| 标准 `STANDARD` | 其他全部 | 1 个月房租 | 半个月房租 | 1 个月 | RM100 一套 | RM200 |
+| `TWO_MONTHS` | Pixel City、Nikka City | 2 个月房租 | 半个月房租 | 1 个月 | RM100 一套 | RM250 |
+| `TWO_MONTHS_NO_UTILITIES` | Midah Ria、1 World | 2 个月房租 | 不收 | 1 个月 | RM100 一套 | RM200 |
+
+- 押金、水电押金只按房租算（**车位不算**）；预付租金 = 房租 + 车位
+- Agent 开新合同：按那间房的楼盘自动算好，金额不对 Agent 还是可以自己改（目的是少填错）
+- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样
+- 只影响新开的合同；已经开好的合同不变；续约照旧（押金带过去）
+- 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - 续约行政费 RM200、迟交 RM30/天、其他罚款：`src/lib/config.ts` 的 `FEES`
-- 管理层首页的「报价」直接用这一份（`QUOTE_DEFAULTS` 从这里来），报价和后来开的合同一定一样
 
 ## 3. Pro-rata — `prorataFor`（`src/lib/contractDefaults.ts`）
 

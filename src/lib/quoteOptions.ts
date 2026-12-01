@@ -6,7 +6,16 @@ export async function getQuoteOptions() {
   const [rooms, carparks, agents] = await Promise.all([
     prisma.room.findMany({
       where: { isCarpark: false, status: { not: "STORE" }, ...activeProperty },
-      select: { roomCode: true, propertyId: true, propertyName: true, roomRental: true, carparkRental: true, status: true, roomType: true },
+      select: {
+        roomCode: true,
+        propertyId: true,
+        propertyName: true,
+        roomRental: true,
+        carparkRental: true,
+        status: true,
+        roomType: true,
+        property: { select: { building: { select: { depositPlan: true } } } },
+      },
       orderBy: { roomCode: "asc" },
     }),
     prisma.room.findMany({
@@ -29,6 +38,8 @@ export async function getQuoteOptions() {
       rent: Number(r.roomRental),
       carparkRent: Number(r.carparkRental),
       status: r.status,
+      /** The building's 押金规则 — the quote's deposits follow it. */
+      depositPlan: r.property?.building?.depositPlan ?? null,
     })),
     carparks: carparks.map((c) => ({
       roomCode: c.roomCode,

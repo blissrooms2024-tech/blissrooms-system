@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState, FormEvent } from "react";
 import { monthsBetween } from "@/lib/tenure";
-import { computeContractDefaults, numText, CONTRACT_DEFAULT_RULES } from "@/lib/contractDefaults";
+import { computeContractDefaults, numText, CONTRACT_DEFAULT_RULES, depositPlanLines, depositPlanOf } from "@/lib/contractDefaults";
 import { fmtMoney } from "@/lib/format";
 import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 import { useToast } from "@/components/Toast";
@@ -16,6 +16,9 @@ interface VacantRoom {
   propertyName: string;
   roomRental?: number;
   carparkRental?: number;
+  /** The building's 押金规则 (none = 标准). */
+  depositPlan?: string | null;
+  buildingName?: string | null;
 }
 interface Agent {
   userCode: string;
@@ -149,6 +152,8 @@ export default function ContractForm({
       commencementDate,
       tenureMonths: num(tenureMonths),
       prorata: hasProrata,
+      // Deposits and fees by the room's building's 押金规则 (docs/RULES.md).
+      depositPlan: listing?.depositPlan,
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
@@ -501,13 +506,18 @@ export default function ContractForm({
           )}
         </div>
         <div className="mt-1 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 text-xs leading-relaxed text-gray-700">
-          <div className="mb-1 font-semibold text-gray-800">{t("押金默认为：", "Default deposits:")}</div>
+          <div className="mb-1 font-semibold text-gray-800">
+            {listing
+              ? t(`${listing.buildingName ?? listing.propertyName} 的押金默认为：`, `Default deposits for ${listing.buildingName ?? listing.propertyName}:`)
+              : t("押金默认为（选了房间会按那个楼盘的规则）：", "Default deposits (they follow the building once a room is picked):")}
+          </div>
           <ul className="list-disc space-y-0.5 pl-4">
-            <li>2 months deposit (refundable){t(" · 2 个月押金 (可退)", "")}</li>
-            <li>1 month Advance Rental{t(" · 1 个月预付租金", "")}</li>
-            <li>0.5 month utilities deposit (refundable){t(" · 半个月水电押 (可退)", "")}</li>
-            <li>Access card RM100/set (refundable){t(" · 门卡 (可退)", "")}</li>
-            <li>Admin fee RM200 (non refundable){t(" · 不可退", "")}</li>
+            {depositPlanLines(depositPlanOf(listing?.depositPlan)).map((l) => (
+              <li key={l.en}>
+                {l.en}
+                {t(` · ${l.zh}`, "")}
+              </li>
+            ))}
           </ul>
           <div className="mt-1.5 font-semibold text-amber-800">
             ⚠️ {t("如果金额不对，请自行更改。", "If an amount is wrong, please change it yourself.")}

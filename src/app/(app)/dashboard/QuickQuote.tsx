@@ -7,7 +7,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtMoney } from "@/lib/format";
 import { COMPANY, roomStatusLabel } from "@/lib/config";
-import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, waNumber, type QuoteInput } from "@/lib/quote";
+import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, quoteDefaultsFor, waNumber, type QuoteInput } from "@/lib/quote";
 import type { QuoteOptions } from "@/lib/quoteOptions";
 import UnitRoomSelect, { EMPTY_PICK, pickOfRoom, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 
@@ -82,7 +82,21 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
 
   function pickRoom(code: string) {
     const r = options.rooms.find((x) => x.roomCode === code);
-    setF((s) => ({ ...s, roomCode: code, roomRent: r ? String(r.rent || "") : "", carpark: "", carparkRent: "" }));
+    // Deposits and fees by the room's building's 押金规则 — the same figures its contract gets.
+    const d = quoteDefaultsFor(r?.depositPlan);
+    setF((s) => ({
+      ...s,
+      roomCode: code,
+      roomRent: r ? String(r.rent || "") : "",
+      carpark: "",
+      carparkRent: "",
+      securityMonths: String(d.securityMonths),
+      utilitiesMonths: String(d.utilitiesMonths),
+      advanceMonths: String(d.advanceMonths),
+      accessCardSets: String(d.accessCardSets),
+      accessCardPerSet: String(d.accessCardPerSet),
+      adminFee: String(d.adminFee),
+    }));
   }
   function pickCarpark(v: string) {
     if (v === CUSTOM_CARPARK) setF((s) => ({ ...s, carpark: v, carparkRent: room && room.carparkRent > 0 ? String(room.carparkRent) : "" }));
