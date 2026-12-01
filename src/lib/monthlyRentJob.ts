@@ -2,6 +2,10 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { tryApplyCreditToNewBill } from "@/lib/creditBalance";
+import { firstFullPeriod, monthlyRentAction } from "@/lib/rentSchedule";
+
+/** Payment method on a month the advance (预付租金) already paid. */
+export const ADVANCE_METHOD = "Booking Fee 抵扣";
 
 /** Opens next month's RENTAL bill (and CARPARK bill, if the contract has one) for every ACTIVE
  * contract, due on the 5th of that next month. Skips a contract whose expiredDate falls before
@@ -12,9 +16,10 @@ import { tryApplyCreditToNewBill } from "@/lib/creditBalance";
  * by the scheduled cron and the Admin-triggered manual "generate now" action, so both paths
  * behave identically.
  *
- * A contract with waiveFirstMonthRent set gets this first RENTAL bill recorded as already Paid
- * (their booking fee already covers it) instead of a PENDING bill to collect — then the flag is
- * cleared so every month after this one bills normally. */
+ * Which month gets what is monthlyRentAction (docs/RULES.md 第 1、8 条): nothing before the
+ * contract's first full month (that part month is the Pro-rata); the first full month of a new
+ * contract (waiveFirstMonthRent) is recorded as already paid by the advance — rent and carpark —
+ * instead of billed, then the flag is cleared; every other month is a normal bill. */
 export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
   const now = new Date();
   const nextMonthYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
@@ -31,6 +36,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
   let carparkCreated = 0;
   let skippedExpiring = 0;
   let waivedByBookingFee = 0;
+  let skippedBeforeFirstMonth = 0;
   let creditApplied = 0;
 
   for (const c of contracts) {
@@ -39,12 +45,38 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
       continue;
     }
 
+    // The advance pays the first full month — not whichever month happens to be billed first
+    // (a contract starting 2/12 is ACTIVE by 23/11: December is its Pro-rata, January is the
+    // advance). One whose advance landed on an earlier month before this rule still gets its
+    // first full month covered.
+    const first = firstFullPeriod(c.commencementDate);
+    const advanceOnEarlierMonth =
+      !c.waiveFirstMonthRent && first === periodMonth
+        ? await prisma.payment.findFirst({
+            where: { contractId: c.id, type: "RENTAL", method: ADVANCE_METHOD, periodMonth: { lt: periodMonth } },
+            select: { id: true },
+          })
+        : null;
+    const action = monthlyRentAction({
+      commencementDate: c.commencementDate,
+      periodMonth,
+      advanceUnused: c.waiveFirstMonthRent || !!advanceOnEarlierMonth,
+    });
+    if (action === "skip") {
+      skippedBeforeFirstMonth++;
+      continue;
+    }
+    if (action === "bill" && c.waiveFirstMonthRent) {
+      // Its first full month went by without a run — the advance was for that month.
+      await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
+    }
+
     const existingRental = await prisma.payment.findFirst({
       where: { contractId: c.id, type: "RENTAL", periodMonth },
     });
     if (!existingRental) {
       const paymentCode = await newId("PY");
-      if (c.waiveFirstMonthRent) {
+      if (action === "advance") {
         await prisma.payment.create({
           data: {
             paymentCode,
@@ -59,12 +91,12 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             dueDate,
             paidDate: new Date(),
             status: "Paid",
-            method: "Booking Fee 抵扣",
+            method: ADVANCE_METHOD,
             recordedBy,
-            notes: "新租客首月房租, 用入住时的 Booking Fee 抵扣, 不用再交",
+            notes: "第一个完整的月：入住时付的预付租金已经付了，不用再交",
           },
         });
-        await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
+        if (c.waiveFirstMonthRent) await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
         waivedByBookingFee++;
       } else {
         const payment = await prisma.payment.create({
@@ -110,7 +142,28 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
       const existingCarpark = await prisma.payment.findFirst({
         where: { contractId: c.id, type: "CARPARK", periodMonth },
       });
-      if (!existingCarpark) {
+      if (!existingCarpark && action === "advance") {
+        // 预付租金 = 1 个月（房租 + 车位）: the first full month's carpark is prepaid too.
+        await prisma.payment.create({
+          data: {
+            paymentCode: await newId("PY"),
+            contractId: c.id,
+            roomCode: c.room.roomCode,
+            tenantId: c.tenantId,
+            tenantName: c.tenantName,
+            periodMonth,
+            type: "CARPARK",
+            amountDue: c.carparkRental,
+            amountPaid: c.carparkRental,
+            dueDate,
+            paidDate: new Date(),
+            status: "Paid",
+            method: ADVANCE_METHOD,
+            recordedBy,
+            notes: "第一个完整的月：入住时付的预付租金（车位）已经付了，不用再交",
+          },
+        });
+      } else if (!existingCarpark) {
         const paymentCode = await newId("PY");
         const payment = await prisma.payment.create({
           data: {
@@ -152,5 +205,5 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
     }
   }
 
-  return { periodMonth, rentalCreated, carparkCreated, skippedExpiring, waivedByBookingFee, creditApplied };
+  return { periodMonth, rentalCreated, carparkCreated, skippedExpiring, skippedBeforeFirstMonth, waivedByBookingFee, creditApplied };
 }

@@ -75,7 +75,7 @@ export async function loadCommissions(where: Prisma.ContractWhereInput = {}): Pr
     ? await Promise.all([
         prisma.payment.findMany({
           where: { contractId: { in: open }, type: { in: [...COMMISSION_DEPOSIT_TYPES] } },
-          select: { contractId: true, type: true, amountDue: true, amountPaid: true, status: true },
+          select: { contractId: true, type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
         }),
         prisma.moveInOutForm.findMany({ where: { contractId: { in: open }, type: "MOVE_IN" }, select: { contractId: true } }),
       ])

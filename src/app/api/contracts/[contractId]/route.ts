@@ -48,7 +48,7 @@ export async function GET(
   const [payments, pendingReviewAgg, escalatedBill, moveInForm] = await Promise.all([
     prisma.payment.findMany({
       where: { contractId: contract.id },
-      select: { type: true, amountDue: true, amountPaid: true, status: true },
+      select: { type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
     }),
     // Once a tenant has uploaded a slip, the ball is in Admin's court (the 交易单审核 queue) —
     // shown as a separate footnote so Admin knows some of "还欠" is already in review, without

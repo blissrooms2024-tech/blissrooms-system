@@ -21,6 +21,8 @@ interface DuplicateGroup {
   type: string;
   periodMonth: string | null;
   totalAmountDue: number;
+  /** Why it's flagged, in words (Chinese). */
+  reason?: string;
   rows: Row[];
 }
 
@@ -61,8 +63,8 @@ export default function DuplicateCheckClient() {
         </div>
         <div className="mb-3.5 rounded-lg bg-brand-light/40 p-3.5 text-sm text-gray-600">
           {t(
-            "找出同一份合同、同一个项目 (同一个月份，或一次性项目如押金/Admin Fee) 却有超过一笔账单的情况 — 这种重复会让「应收」看起来比实际高。点进合同的「收款」查看，确认哪一笔是多出来的，用收款历史的删除按钮清掉。这里只是检查，不会自动改动任何资料。",
-            "Finds cases where the same contract has more than one bill for the same thing (same month, or a one-time item like Deposit/Admin Fee) — this kind of duplicate makes \"应收\" (amount due) look higher than it really is. Open the contract's 收款 to see which one is the extra one, and remove it with the Payment History delete button. This page is read-only — it never changes anything itself."
+            "找出：① 已收比应收多（多数是同一笔钱记了 2 次，例如租客的交易单批准了，Agent 也记了收款）；② 押金 / Admin Fee 的账单加起来比合同多；③ 同一个月的房租 / 车位账单加起来比月租多。同一个项目分几次付（booking + balance、一张账单分 2 次付）是正常的，不会列出来。点进合同的「收款」查看，确认哪一笔是多出来的再处理。这里只是检查，不会自动改动任何资料。",
+            "Finds: ① an item with more paid than due (usually the same money recorded twice, e.g. the tenant's slip approved and the Agent's payment too); ② deposit / admin fee bills adding up to more than the contract; ③ one month's rent / carpark bills adding up to more than the monthly amount. Paying one item in parts (booking + balance, a bill paid in two) is normal and isn't listed. Open the contract's 收款 to see which one is extra before fixing it. This page is read-only — it never changes anything itself."
           )}
         </div>
 
@@ -86,10 +88,10 @@ export default function DuplicateCheckClient() {
                     </Link>{" "}
                     · {g.tenantName} ·{" "}
                     <span className="font-semibold">{paymentTypeLabelLocale(g.type, null, locale)}</span>
-                    {g.periodMonth ? ` (${g.periodMonth})` : ` (${t("一次性项目", "one-time item")})`}
+                    {g.periodMonth ? ` (${g.periodMonth})` : ""}
                   </div>
                   <div className="text-sm font-semibold text-red-600">
-                    {g.rows.length} {t("笔, 合计算入应收", "bills, total counted toward 应收")} {fmtMoney(g.totalAmountDue)}
+                    {g.reason ?? `${g.rows.length} ${t("笔, 合计", "rows, total")} ${fmtMoney(g.totalAmountDue)}`}
                   </div>
                 </div>
                 <table className="w-full text-xs">

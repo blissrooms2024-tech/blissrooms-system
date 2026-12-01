@@ -6,6 +6,9 @@ import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { tryApplyCreditToNewBill } from "@/lib/creditBalance";
 import { withActivity } from "@/lib/activity";
+import { billsStillOwed, computeBillBreakdown, ONE_TIME_ITEMS, cents, rm } from "@/lib/billBreakdown";
+import { paymentTypeLabel } from "@/lib/config";
+import { fmtMoney } from "@/lib/format";
 
 /** Bill types Admin can issue through the tenant-uploads-slip → Admin-approves flow.
  * Covers the move-in Outstanding (DEPOSIT/ADMIN_FEE/ACCESS_CARD/first RENTAL) as well as
@@ -61,6 +64,32 @@ async function handlePOST(
 
   if (d.type === "AC" && !c.room.hasAircon) {
     return NextResponse.json({ success: false, message: "这间房没有冷气，不能开冷气账单" }, { status: 400 });
+  }
+
+  // 押金 / 水电押金 / 门卡押金 / Admin Fee: what's owed is the contract's amount — a bill only
+  // asks for the part not yet paid or billed (docs/RULES.md 第 5 条). Charging more means changing
+  // the contract's amount first, so the agreement, the bill and 还欠 always agree.
+  if ((ONE_TIME_ITEMS as readonly string[]).includes(d.type)) {
+    const payments = await prisma.payment.findMany({ where: { contractId: c.id } });
+    const row = computeBillBreakdown(c, payments, c.room.isCarpark).breakdown.find((b) => b.item === d.type);
+    const owed = billsStillOwed(c, payments, c.room.isCarpark);
+    const billedC = payments
+      .filter((p) => p.type === d.type)
+      .reduce((s, p) => s + (owed.get(p.paymentCode) ?? 0), 0);
+    const leftC = Math.max(cents(row?.outstanding ?? 0) - billedC, 0);
+    if (cents(d.amountDue) > leftC) {
+      const what = paymentTypeLabel(d.type);
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            leftC > 0
+              ? `${what}还没开账单的只有 ${fmtMoney(rm(leftC))}（合同上 ${fmtMoney(row?.due ?? 0)}，已收 ${fmtMoney(row?.paid ?? 0)}）。要多收，请先在「编辑合同」改金额。`
+              : `${what}已经付清或已经开了账单（合同上 ${fmtMoney(row?.due ?? 0)}）。要多收，请先在「编辑合同」改金额。`,
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const paymentCode = await newId("PY");

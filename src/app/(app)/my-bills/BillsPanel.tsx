@@ -16,6 +16,8 @@ interface BreakdownRow {
   due: number;
   paid: number;
   outstanding: number;
+  /** Slips for this item still waiting for Admin's review. */
+  reviewing?: number;
 }
 
 interface PaymentRow {
@@ -138,12 +140,14 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   const actionable = payments.filter((p) => p.status !== "Paid");
   const paidHistory = payments.filter((p) => p.status === "Paid");
   // Only an item with its own Admin-opened bill (PENDING) or a rejected one (REJECTED) is
-  // excluded here — those already have a single-item upload widget below. An item that's
-  // PENDING_REVIEW (tenant already paid, waiting on Admin) stays payable so tenants can pay
-  // ahead / top up the rest without the button vanishing while the earlier slip is reviewed.
+  // excluded here — those already have a single-item upload widget below. An item with a slip
+  // under review (tenant already paid, waiting on Admin) stays payable for the rest of what it
+  // owes, so tenants can top up — what's under review is taken off, so the same money can't be
+  // sent twice (same as the server: docs/RULES.md 第 5 条).
   const blockedTypes = new Set(actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").map((p) => p.type));
-  const payableItems = breakdown.filter((b) => b.outstanding > 0 && !blockedTypes.has(b.item));
-  const payableTotal = payableItems.reduce((s, b) => s + b.outstanding, 0);
+  const payableOf = (b: BreakdownRow) => Math.max(Math.round((b.outstanding - (b.reviewing ?? 0)) * 100) / 100, 0);
+  const payableItems = breakdown.filter((b) => payableOf(b) > 0 && !blockedTypes.has(b.item)).map((b) => ({ ...b, outstanding: payableOf(b) }));
+  const payableTotal = Math.round(payableItems.reduce((s, b) => s + b.outstanding, 0) * 100) / 100;
   // Bills still waiting for the tenant's slip (not yet uploaded, or rejected and needing a redo).
   const billedOutstanding = actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").length;
 
@@ -180,6 +184,11 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                       <span className="font-semibold text-red-600">{fmt(b.outstanding)}</span>
                     ) : (
                       <span className="text-green-700">{t("✅清", "✅ Settled")}</span>
+                    )}
+                    {(b.reviewing ?? 0) > 0 && (
+                      <span className="block text-xs text-amber-700">
+                        {t("审核中", "Under review")} {fmt(b.reviewing ?? 0)}
+                      </span>
                     )}
                   </td>
                 </tr>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { firstFullPeriod } from "@/lib/rentSchedule";
 
 /** Admin's "which rooms still need this cycle's rental/carpark bill" check — mirrors the same
  * periodMonth and RENTAL+CARPARK logic the monthly cron (runMonthlyRentJob) uses, so it flags
@@ -22,13 +23,17 @@ export async function GET() {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  const contracts = await prisma.contract.findMany({
-    where: {
-      status: "ACTIVE",
-      OR: [{ expiredDate: null }, { expiredDate: { gte: startOfToday } }],
-    },
-    include: { room: { select: { roomCode: true } } },
-  });
+  // A month before a contract's first full month gets no bill (that part month is the Pro-rata
+  // — same rule as the monthly run, docs/RULES.md 第 1、8 条), so it isn't a gap either.
+  const contracts = (
+    await prisma.contract.findMany({
+      where: {
+        status: "ACTIVE",
+        OR: [{ expiredDate: null }, { expiredDate: { gte: startOfToday } }],
+      },
+      include: { room: { select: { roomCode: true } } },
+    })
+  ).filter((c) => !(firstFullPeriod(c.commencementDate) > targetMonth));
 
   const billed = await prisma.payment.findMany({
     where: { type: { in: ["RENTAL", "CARPARK"] }, periodMonth: targetMonth, contractId: { in: contracts.map((c) => c.id) } },
