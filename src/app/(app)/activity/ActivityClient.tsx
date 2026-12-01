@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { useToast } from "@/components/Toast";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { fmtDate } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/config";
 
@@ -14,6 +16,10 @@ interface Item {
   area: string;
   target: string | null;
   summary: string;
+  /** This change can be put back (恢复). */
+  canRestore?: boolean;
+  /** Who put it back, if it already was. */
+  restoredBy?: string | null;
 }
 type Range = "today" | "7d" | "30d" | "all";
 
@@ -24,7 +30,10 @@ const dayKey = (iso: string) => {
 
 export default function ActivityClient() {
   const { t } = useLanguage();
+  const toast = useToast();
   const [range, setRange] = useState<Range>("7d");
+  const [restoring, setRestoring] = useState<Item | null>(null);
+  const [busy, setBusy] = useState(false);
   const [userId, setUserId] = useState("");
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -67,6 +76,23 @@ export default function ActivityClient() {
     load();
   }, [load]);
 
+  async function restore(a: Item) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/activity/${a.id}/restore`, { method: "POST" });
+      const d = await res.json();
+      if (d.success) {
+        toast.success(d.message);
+        setRestoring(null);
+        await load();
+      } else toast.danger(d.message);
+    } catch {
+      toast.danger(t("出错，请稍后再试", "Something went wrong — please try again later"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const today = dayKey(new Date().toISOString());
   const groups = useMemo(() => {
     const out: { day: string; items: Item[] }[] = [];
@@ -84,8 +110,8 @@ export default function ActivityClient() {
         <h3 className="mb-3 text-base font-semibold text-brand">🕘 {t("活动记录", "Activity log")}</h3>
         <p className="mb-3 text-xs text-gray-500">
           {t(
-            "系统里每一个成功的改动都会记下：谁、什么时间、做了什么（新增、修改、删除、付款、审批…）。密码会自动遮掉。",
-            "Every successful change is recorded: who, when and what (create, edit, delete, payments, approvals…). Passwords are masked."
+            "系统里每一个成功的改动都会记下：谁、什么时间、做了什么（新增、修改、删除、付款、审批…）。密码会自动遮掉。按错了可以按「恢复」改回去。",
+            "Every successful change is recorded: who, when and what (create, edit, delete, payments, approvals…). Passwords are masked. Press Restore to put a mistake back."
           )}
         </p>
         <div className="mb-2 flex gap-1 overflow-x-auto">
@@ -147,7 +173,7 @@ export default function ActivityClient() {
                 return (
                   <div key={a.id} className="flex gap-3 py-2">
                     <span className="w-11 shrink-0 pt-0.5 text-xs text-gray-400">{hm}</span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs text-gray-500">
                         <b className="text-gray-800">{a.userName}</b> · {ROLE_LABELS[a.role ?? ""] ?? a.role}
                       </div>
@@ -157,7 +183,19 @@ export default function ActivityClient() {
                         {a.summary}
                         {a.target && !a.summary.includes(a.target) && <span className="text-gray-400"> · {a.target}</span>}
                       </div>
+                      {a.restoredBy !== null && a.restoredBy !== undefined && (
+                        <div className="mt-1 text-xs text-gray-500">↩️ {t("已恢复", "Restored")}{a.restoredBy ? ` · ${a.restoredBy}` : ""}</div>
+                      )}
                     </div>
+                    {a.canRestore && (
+                      <button
+                        type="button"
+                        onClick={() => setRestoring(a)}
+                        className="h-fit shrink-0 rounded-full border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:border-brand hover:text-brand"
+                      >
+                        ↩️ {t("恢复", "Restore")}
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -165,6 +203,25 @@ export default function ActivityClient() {
           </div>
         ))
       )}
+
+      <ConfirmDialog
+        open={!!restoring}
+        title={t("恢复这个改动？", "Restore this change?")}
+        message={
+          <>
+            <span className="block font-medium text-gray-800">{restoring?.summary}</span>
+            <span className="mt-2 block text-gray-500">
+              {t(
+                "资料会改回这个动作之前的样子（删除的会回来，新增的会拿掉）。如果之后又被改过，系统会拒绝，不会盖掉之后的改动。已经发出去的 email 收不回来。",
+                "The data goes back to how it was before this action (deleted items come back, added ones are removed). If anything was changed again since, it's refused rather than overwriting later work. Emails already sent can't be taken back."
+              )}
+            </span>
+          </>
+        }
+        confirmLabel={busy ? t("恢复中…", "Restoring…") : t("恢复", "Restore")}
+        onConfirm={() => restoring && !busy && restore(restoring)}
+        onCancel={() => !busy && setRestoring(null)}
+      />
 
       {cursor && (
         <button onClick={() => load(cursor)} disabled={loading} className="btn-soft w-full py-2.5">

@@ -46,6 +46,8 @@ async function handlePOST(req: NextRequest) {
     await tx.meeting.deleteMany({});
     await tx.todo.deleteMany({});
     await tx.counter.deleteMany({});
+    // Nothing from before the reset can be put back afterwards.
+    await tx.undoJournal.deleteMany({});
     const users = await tx.user.deleteMany({ where: { role: { not: "ADMIN" } } });
 
     return {

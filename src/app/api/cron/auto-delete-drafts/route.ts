@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 /** Vercel Cron hits this daily. Deletes DRAFT contracts whose autoDeleteAt has passed
- * (3 days after creation, per RULES.DRAFT_AUTO_DELETE_DAYS) and frees the room back to VACANT. */
+ * (3 days after creation, per RULES.DRAFT_AUTO_DELETE_DAYS) and frees the room back to VACANT.
+ * Also clears undo journals older than 90 days (活动记录「恢复」only goes back that far). */
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
   if (process.env.CRON_SECRET && auth !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -27,5 +28,9 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, deleted });
+  const { count: oldJournals } = await prisma.undoJournal.deleteMany({
+    where: { createdAt: { lt: new Date(Date.now() - 90 * 24 * 3600 * 1000) } },
+  });
+
+  return NextResponse.json({ success: true, deleted, oldJournals });
 }
