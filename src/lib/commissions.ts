@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { computeBillBreakdown, depositsOwed as owedOn } from "@/lib/billBreakdown";
 import { COMPANY } from "@/lib/config";
 import {
   CLOSED_STATUSES,
@@ -90,10 +90,7 @@ export async function loadCommissions(where: Prisma.ContractWhereInput = {}): Pr
     for (const c of list) {
       let depositsOwed = 0;
       if (gated && c.commStatus !== "Paid") {
-        const { breakdown } = computeBillBreakdown(c, deposits.filter((p) => p.contractId === c.id), c.room.isCarpark);
-        depositsOwed = breakdown
-          .filter((b) => (COMMISSION_DEPOSIT_TYPES as readonly string[]).includes(b.item))
-          .reduce((s, b) => s + b.outstanding, 0);
+        depositsOwed = owedOn(computeBillBreakdown(c, deposits.filter((p) => p.contractId === c.id), c.room.isCarpark));
       }
       const commission = commissionView(c, gated, { movedIn: movedIn.has(c.id), depositsOwed });
       if (!commission) continue;

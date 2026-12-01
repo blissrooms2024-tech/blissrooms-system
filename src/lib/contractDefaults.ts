@@ -1,22 +1,17 @@
 /**
- * Default money + date figures for a brand-new contract, worked out from the listing price and
- * the move-in date. The new-contract form fills these in automatically; the Agent only types a
- * figure when the deal is different (and can switch back to the automatic one any time).
+ * 新合同的默认金额和日期 — 开新合同（Agent）和报价（管理层）都用这一份，所以报价发出去、
+ * 后来开的合同，算出来一定一样。规则写在 docs/RULES.md「押金和费用」「Pro-rata」。
+ *  - 押金 = 2 个月房租（车位不算）· 水电押金 = 半个月房租 · 门卡 RM100 · Admin Fee RM200
+ *  - 预付租金 1 个月 · 租期 12 个月
+ *  - 租约开始日由 Agent 自己选（任何一天，不从入住日猜）；到期日 = 开始日 + 租期，推到月尾
+ *    （见 lib/tenure.ts contractExpiry）
+ *  - Pro-rata（打勾才有）：入住日到那个月尾 × (月租 ÷ 那个月的天数)，入住日要付
  *
- * Same rules as the quick quotation (QUOTE_DEFAULTS in quote.ts), so a quote sent on WhatsApp
- * and the contract opened afterwards come out the same:
- *  - Security deposit = 2 months of room rent (carpark not included)
- *  - Utilities deposit = 0.5 month of room rent
- *  - Access card RM100 · Admin fee RM200 · 12-month tenure
- *  - The tenancy start date is picked by the Agent (any day — not guessed from move-in);
- *    expiry is start + tenure, rounded to the END of that month (contracts always end on a
- *    month end: 15 Oct 2026 for 12 months → 31 Oct 2027).
- *  - Pro-rata, when ticked: move-in day to the end of that month × (monthly rent ÷ days in that
- *    month), due on the move-in day. The Agent only gives the move-in date.
+ * The new-contract form fills these in; the Agent only types a figure when the deal is
+ * different (and can switch back to the automatic one any time).
  */
-import { QUOTE_DEFAULTS, addMonthsDay, isoDay, parseDay } from "./quote";
+import { contractExpiry, isoDay, parseDay } from "./tenure";
 
-const DAY = 24 * 3600 * 1000;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export interface ContractDefaultsInput {
@@ -24,7 +19,7 @@ export interface ContractDefaultsInput {
   carparkRental: number;
   /** YYYY-MM-DD, may be empty. */
   moveInDate: string;
-  /** YYYY-MM-DD, may be empty — when empty the default (1st of next month) is used. */
+  /** YYYY-MM-DD, may be empty — stays empty (no expiry yet) until the Agent picks one. */
   commencementDate: string;
   tenureMonths: number;
   /** Agent ticked 有 Pro-rata: charge from the move-in day to the end of that month. */
@@ -48,47 +43,58 @@ export interface ContractDefaults {
   prorataDueDate: string;
 }
 
+const ACCESS_CARD_SETS = 1;
+const ACCESS_CARD_PER_SET = 100;
+
 export const CONTRACT_DEFAULT_RULES = {
-  securityMonths: QUOTE_DEFAULTS.securityMonths,
-  utilitiesMonths: QUOTE_DEFAULTS.utilitiesMonths,
-  accessCard: QUOTE_DEFAULTS.accessCardSets * QUOTE_DEFAULTS.accessCardPerSet,
-  adminFee: QUOTE_DEFAULTS.adminFee,
-  tenureMonths: QUOTE_DEFAULTS.tenureMonths,
-};
+  /** 押金 = 2 个月房租（车位不算）. */
+  securityMonths: 2,
+  /** 水电押金 = 半个月房租. */
+  utilitiesMonths: 0.5,
+  /** 预付租金 = 1 个月（房租 + 车位）. */
+  advanceMonths: 1,
+  accessCardSets: ACCESS_CARD_SETS,
+  accessCardPerSet: ACCESS_CARD_PER_SET,
+  accessCard: ACCESS_CARD_SETS * ACCESS_CARD_PER_SET,
+  adminFee: 200,
+  tenureMonths: 12,
+} as const;
+
+export interface Prorata {
+  days: number;
+  /** Days in the move-in month — the daily rate is monthly rent ÷ this. */
+  monthDays: number;
+  /** Last day charged: the end of the move-in month. */
+  end: string;
+  amount: number;
+}
+
+/** Pro-rata rent for moving in on `moveInDate`: that day to the end of the month, each day at
+ * monthly rent ÷ days in that month. Move in 15 Oct → 15–31 Oct = 17 days × rent/31. */
+export function prorataFor(moveInDate: string, monthlyRent: number): Prorata | null {
+  const moveIn = parseDay(moveInDate);
+  if (moveIn === null) return null;
+  const d = new Date(moveIn);
+  const monthDays = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  const days = monthDays - d.getUTCDate() + 1;
+  const end = isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), monthDays));
+  const amount = monthlyRent > 0 ? round2((monthlyRent / monthDays) * days) : 0;
+  return { days, monthDays, end, amount };
+}
 
 export function computeContractDefaults(i: ContractDefaultsInput): ContractDefaults {
   const room = Number.isFinite(i.roomRental) && i.roomRental > 0 ? i.roomRental : 0;
   const carpark = Number.isFinite(i.carparkRental) && i.carparkRental > 0 ? i.carparkRental : 0;
   const tenure = Number.isFinite(i.tenureMonths) && i.tenureMonths > 0 ? i.tenureMonths : CONTRACT_DEFAULT_RULES.tenureMonths;
 
-  const moveIn = parseDay(i.moveInDate);
   // The tenancy start is never guessed from move-in (a tenant can move in on the 2nd with the
   // tenancy starting on the 1st) — the Agent picks it.
   const commencementDate = i.commencementDate && parseDay(i.commencementDate) !== null ? i.commencementDate : "";
-  const start = commencementDate ? parseDay(commencementDate) : null;
+  // Expiry always lands on a month end (lib/tenure.ts).
+  const expiredDate = commencementDate ? contractExpiry(commencementDate, tenure) : "";
 
-  // Expiry always lands on a month end: start + tenure − 1 day, then to the end of that month.
-  // 15 Oct 2026 + 12 months → 31 Oct 2027; 1 Dec 2026 + 12 months → 30 Nov 2027.
-  let expiredDate = "";
-  if (start !== null) {
-    const last = new Date(parseDay(addMonthsDay(commencementDate, Math.round(tenure)))! - DAY);
-    expiredDate = isoDay(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 0));
-  }
-
-  // Pro-rata (only when the Agent ticks it): from the move-in day to the END of that month,
-  // each day at monthly rent ÷ days in that month. Move in 15 Oct → 15–31 Oct = 17 days ×
-  // rent/31. The Agent only gives the move-in date — no days to count by hand.
-  const monthly = room + carpark;
-  let days = 0;
-  let monthDays = 30;
-  let prorataEnd = "";
-  if (i.prorata && moveIn !== null) {
-    const d = new Date(moveIn);
-    monthDays = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-    days = monthDays - d.getUTCDate() + 1;
-    prorataEnd = isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), monthDays));
-  }
-  const prorata = monthly > 0 ? (monthly / monthDays) * days : 0;
+  // Pro-rata only when the Agent ticks it — the Agent only gives the move-in date.
+  const p = i.prorata ? prorataFor(i.moveInDate, room + carpark) : null;
 
   return {
     securityDeposit: round2(CONTRACT_DEFAULT_RULES.securityMonths * room),
@@ -98,11 +104,11 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
     tenureMonths: tenure,
     commencementDate,
     expiredDate,
-    prorataAmount: round2(prorata),
-    prorataDays: days,
-    prorataMonthDays: monthDays,
-    prorataEnd,
-    prorataDueDate: days > 0 ? i.moveInDate : "",
+    prorataAmount: p?.amount ?? 0,
+    prorataDays: p?.days ?? 0,
+    prorataMonthDays: p?.monthDays ?? 30,
+    prorataEnd: p?.end ?? "",
+    prorataDueDate: p && p.days > 0 ? i.moveInDate : "",
   };
 }
 

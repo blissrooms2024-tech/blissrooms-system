@@ -25,8 +25,8 @@ export default function MyMoveInClient() {
       {selectedCard && selectedCard.status === "ACTIVE" && selectedCard.depositOutstanding > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
           {t(
-            "⚠️ 请先缴清押金 (Deposit)，才能填写 Move-in 表单，请尽快联系 Admin 缴费。",
-            "⚠️ Please settle the Deposit first before filling in the Move-in form — contact Admin to pay as soon as possible."
+            "⚠️ 请先缴清押金（押金、水电押金、门卡押金），才能填写 Move-in 表单，请尽快联系 Admin 缴费。",
+            "⚠️ Please settle the deposits (security, utilities and access card) first before filling in the Move-in form — contact Admin to pay as soon as possible."
           )}
         </div>
       )}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadContractMoney } from "@/lib/contractMoney";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -20,17 +21,9 @@ export async function GET() {
     },
   });
 
-  const [paidGroups, depositPaidGroups, moveForms, unpaidBills, openMaintenance, warningLetters] = await Promise.all([
-    prisma.payment.groupBy({
-      by: ["contractId"],
-      where: { contractId: { in: contracts.map((c) => c.id) }, status: "Paid" },
-      _sum: { amountPaid: true },
-    }),
-    prisma.payment.groupBy({
-      by: ["contractId"],
-      where: { contractId: { in: contracts.map((c) => c.id) }, status: "Paid", type: "DEPOSIT" },
-      _sum: { amountPaid: true },
-    }),
+  const [money, moveForms, unpaidBills, openMaintenance, warningLetters] = await Promise.all([
+    // 已收 / 还欠 / 押金还欠 — the same numbers the tenant's 账单 page and every staff page show.
+    loadContractMoney(contracts),
     prisma.moveInOutForm.findMany({
       where: { contractId: { in: contracts.map((c) => c.id) } },
       select: { contractId: true, type: true },
@@ -52,8 +45,6 @@ export async function GET() {
     }),
   ]);
 
-  const paidMap = new Map(paidGroups.map((g) => [g.contractId, Number(g._sum.amountPaid ?? 0)]));
-  const depositPaidMap = new Map(depositPaidGroups.map((g) => [g.contractId, Number(g._sum.amountPaid ?? 0)]));
   const moveSet = new Set(moveForms.map((m) => `${m.contractId}_${m.type}`));
   const unpaidBillCount = new Map<string, number>();
   for (const b of unpaidBills) unpaidBillCount.set(b.contractId, (unpaidBillCount.get(b.contractId) ?? 0) + 1);
@@ -63,12 +54,10 @@ export async function GET() {
   for (const w of warningLetters) warningLetterCount.set(w.contractId, (warningLetterCount.get(w.contractId) ?? 0) + 1);
 
   const cards = contracts.map((c) => {
-    const paid = paidMap.get(c.id) ?? 0;
-    const outstanding = Math.max(Number(c.totalOutstanding) - paid, 0);
-    const depositOutstanding = Math.max(
-      Number(c.securityDeposit) - (depositPaidMap.get(c.id) ?? 0),
-      0
-    );
+    const m = money.get(c.id)!;
+    const paid = m.totalPaid;
+    const outstanding = m.totalOutstanding;
+    const depositOutstanding = m.depositsOwed;
     const daysToExpiry = c.expiredDate
       ? Math.ceil((new Date(c.expiredDate).getTime() - Date.now()) / (24 * 3600 * 1000))
       : null;
@@ -80,7 +69,7 @@ export async function GET() {
       // add-on — either way, show the tenant which lot is theirs.
       carparkRoomCode: c.room.isCarpark ? c.room.roomCode : (c.carparkRoom?.roomCode ?? null),
       carparkLotNumber: c.room.isCarpark ? c.room.carparkLotNumber : (c.carparkRoom?.carparkLotNumber ?? null),
-      totalOutstanding: Number(c.totalOutstanding),
+      totalDue: m.totalDue,
       paid,
       outstanding,
       depositOutstanding,

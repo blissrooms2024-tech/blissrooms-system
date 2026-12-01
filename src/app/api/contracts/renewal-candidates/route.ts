@@ -14,8 +14,8 @@ export async function GET() {
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const cutoff = new Date(startOfToday);
-  cutoff.setMonth(cutoff.getMonth() + RULES.NOTICE_MONTHS);
+  // 快到期 = 60 天内, the same window as everywhere else (RULES.EXPIRING_SOON_DAYS).
+  const cutoff = new Date(startOfToday.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
   // Once a contract's been expired this long, the tenant's assumed to have already moved out —
   // keeping it on the renewal list forever would just clutter it with units Admin has nothing
   // left to action.

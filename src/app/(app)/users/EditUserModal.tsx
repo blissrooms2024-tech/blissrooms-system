@@ -113,15 +113,6 @@ export default function EditUserModal({
             <option value="PENDING">{userStatusLabel("PENDING", locale)}</option>
           </select>
         </Field>
-        <Field label={t("佣金率", "Commission Rate")}>
-          <input
-            type="number"
-            step="0.01"
-            className="input"
-            value={form.commRate}
-            onChange={(e) => setForm({ ...form, commRate: e.target.value === "" ? "" : Number(e.target.value) })}
-          />
-        </Field>
       </div>
       <div className="mt-2.5 flex flex-wrap gap-2.5">
         <Field label={t("银行名称", "Bank Name")}>

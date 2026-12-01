@@ -8,6 +8,7 @@
     "build": "prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint",
+    "test:rules": "tsx --test tests/*.test.ts",
     "seed": "npx tsx prisma/seed.ts",
     "backfill-properties": "npx tsx prisma/backfill-properties.ts"
   },

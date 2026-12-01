@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
-import { monthsBetween, endDateFromTenure } from "@/lib/tenure";
+import { contractExpiry, monthsBetween, myDay } from "@/lib/tenure";
 import { autoCommission, autoCommissionApplies, type CommissionTerms } from "@/lib/commission";
 import { fmtMoney } from "@/lib/format";
 
+/** A stored date as the Malaysian day the date box should show. */
 function dv(v: unknown) {
-  return v ? String(v).slice(0, 10) : "";
+  return v ? (myDay(String(v)) ?? "") : "";
 }
 
 export default function EditContractModal({
@@ -111,7 +112,8 @@ export default function EditContractModal({
       const m = monthsBetween(next.commencementDate, next.expiredDate);
       if (m > 0) next.tenureMonths = String(m);
     } else if (next.commencementDate && next.tenureMonths && (field === "tenureMonths" || !next.expiredDate)) {
-      next.expiredDate = endDateFromTenure(next.commencementDate, parseInt(next.tenureMonths, 10));
+      // Same rule as a new contract: start + tenure, to the end of that month (lib/tenure.ts).
+      next.expiredDate = contractExpiry(next.commencementDate, parseInt(next.tenureMonths, 10)) || next.expiredDate;
     }
     setForm(next);
   }
@@ -158,6 +160,8 @@ export default function EditContractModal({
           expiredDate: form.expiredDate || null,
         })
       : null;
+  // 租期 the dates give by the one rule (lib/tenure.ts) — offered when the typed 租期 differs.
+  const tenureByDates = form?.commencementDate && form.expiredDate ? monthsBetween(form.commencementDate, form.expiredDate) : 0;
 
   return (
     <Modal onClose={onClose} wide>
@@ -203,6 +207,15 @@ export default function EditContractModal({
                 value={form.tenureMonths}
                 onChange={(e) => onDateChange("tenureMonths", e.target.value)}
               />
+              {tenureByDates > 0 && tenureByDates !== Number(form.tenureMonths) && (
+                <button
+                  type="button"
+                  onClick={() => set("tenureMonths", String(tenureByDates))}
+                  className="mt-1 block text-left text-xs font-semibold text-amber-700 underline"
+                >
+                  {t(`按日期是 ${tenureByDates} 个月 — 按这里改成 ${tenureByDates}（日期不变）`, `The dates make it ${tenureByDates} months — tap to use ${tenureByDates} (dates unchanged)`)}
+                </button>
+              )}
             </Field>
           </Row>
           <Row>

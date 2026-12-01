@@ -7,20 +7,21 @@ import { RULES } from "@/lib/config";
 import { newId } from "@/lib/id";
 import type { MoveType } from "@/generated/prisma/enums";
 import { withActivity } from "@/lib/activity";
+import { loadOneContractMoney } from "@/lib/contractMoney";
 
 function typeToEnum(t: string | null): MoveType {
   return t === "MoveOut" ? "MOVE_OUT" : "MOVE_IN";
 }
 
-/** Deposit must be paid in full before the tenant can fill Move-in — Admin can still fill/edit
- * on the tenant's behalf regardless (see call sites: gate is skipped for non-tenant users). */
-async function depositOutstanding(contractId: string, securityDeposit: unknown): Promise<number> {
-  const paid = await prisma.payment.aggregate({
-    where: { contractId, type: "DEPOSIT", status: "Paid" },
-    _sum: { amountPaid: true },
-  });
-  return Math.max(Number(securityDeposit) - Number(paid._sum.amountPaid ?? 0), 0);
+/** 押金 (押金 + 水电押金 + 门卡押金) must be paid in full before the tenant can fill Move-in —
+ * the same 押金 the Agent pages and the commission check use (docs/RULES.md「押金」). Admin can
+ * still fill/edit on the tenant's behalf regardless (the gate is skipped for non-tenant users). */
+async function depositOutstanding(c: Parameters<typeof loadOneContractMoney>[0]): Promise<number> {
+  return (await loadOneContractMoney(c)).depositsOwed;
 }
+
+const DEPOSIT_FIRST = "请先缴清押金（押金、水电押金、门卡押金）才能填写 Move-in Form";
+const DEPOSIT_FIRST_EN = "Please settle the deposits (security, utilities and access card) first before filling in the Move-in Form";
 
 export async function GET(
   req: NextRequest,
@@ -69,9 +70,9 @@ export async function GET(
     } else if (isTenant && locked) {
       reason = "表单已提交并锁定, 如需修改请联系 Admin 重新开放";
       reasonEn = "This form has been submitted and locked — contact Admin to reopen it if you need to make changes";
-    } else if (isTenant && (await depositOutstanding(c.id, c.securityDeposit)) > 0) {
-      reason = "请先缴清押金 (Deposit) 才能填写 Move-in Form";
-      reasonEn = "Please settle the Deposit first before filling in the Move-in Form";
+    } else if (isTenant && (await depositOutstanding(c)) > 0) {
+      reason = DEPOSIT_FIRST;
+      reasonEn = DEPOSIT_FIRST_EN;
     } else canFill = true;
   } else {
     const days = c.expiredDate
@@ -155,11 +156,8 @@ async function handlePOST(
   if (!isTenant && user.role !== "ADMIN") {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
-  if (type === "MOVE_IN" && isTenant && (await depositOutstanding(c.id, c.securityDeposit)) > 0) {
-    return NextResponse.json(
-      { success: false, message: "请先缴清押金 (Deposit) 才能填写 Move-in Form" },
-      { status: 403 }
-    );
+  if (type === "MOVE_IN" && isTenant && (await depositOutstanding(c)) > 0) {
+    return NextResponse.json({ success: false, message: DEPOSIT_FIRST }, { status: 403 });
   }
 
   const existing = await prisma.moveInOutForm.findMany({

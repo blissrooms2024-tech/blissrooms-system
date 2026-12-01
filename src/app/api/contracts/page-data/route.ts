@@ -18,8 +18,8 @@ export async function GET() {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const escalationCutoff = new Date(startOfToday.getTime() - RENT_ARREARS.ESCALATION_DAYS * 24 * 3600 * 1000);
-  const expiringSoonCutoff = new Date(startOfToday);
-  expiringSoonCutoff.setMonth(expiringSoonCutoff.getMonth() + RULES.NOTICE_MONTHS);
+  // 快到期 = 60 天内, the same window as everywhere else (RULES.EXPIRING_SOON_DAYS).
+  const expiringSoonCutoff = new Date(startOfToday.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
 
   try {
     const [contracts, allPayments, vacantRooms, agents, escalatedRentBills] = await Promise.all([

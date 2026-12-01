@@ -7,7 +7,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtMoney } from "@/lib/format";
 import { COMPANY, roomStatusLabel } from "@/lib/config";
-import { buildQuoteText, computeQuote, defaultCommencement, lineLabel, QUOTE_DEFAULTS, waNumber, type QuoteInput } from "@/lib/quote";
+import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, waNumber, type QuoteInput } from "@/lib/quote";
 import type { QuoteOptions } from "@/lib/quoteOptions";
 import UnitRoomSelect, { EMPTY_PICK, pickOfRoom, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 
@@ -38,8 +38,8 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
     carpark: "",
     carparkRent: "",
     moveInDate: today,
-    commencementDate: defaultCommencement(today),
-    startTouched: false,
+    // Picked by hand, same as on a new contract — never guessed from the move-in date.
+    commencementDate: "",
     chargeProrata: true,
     tenureMonths: String(QUOTE_DEFAULTS.tenureMonths),
     securityMonths: String(QUOTE_DEFAULTS.securityMonths),
@@ -92,7 +92,7 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
     }
   }
   function setMoveIn(v: string) {
-    setF((s) => ({ ...s, moveInDate: v, commencementDate: s.startTouched ? s.commencementDate : defaultCommencement(v) }));
+    setF((s) => ({ ...s, moveInDate: v }));
   }
 
   const input: QuoteInput | null = room
@@ -132,9 +132,8 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
   const errorText: Record<string, string> = {
     NO_RENT: t("请填房租", "Please enter the rent"),
     INVALID_NUMBER: t("有数字填错了", "One of the numbers isn't valid"),
-    INVALID_DATE: t("日期不对", "Invalid date"),
-    START_BEFORE_MOVE_IN: t("起租日期不能早过入住日期", "Tenancy start can't be before move-in"),
-    PRORATA_TOO_LONG: t("提早入住超过 3 个月，请检查日期", "Early move-in is over 3 months — check the dates"),
+    INVALID_DATE: t("请选入住日期", "Pick the move-in date"),
+    NO_START: t("请选租约开始日（跟开新合同一样，自己选）", "Pick the tenancy start date (same as on a new contract)"),
   };
 
   const wa = waNumber(phone);
@@ -214,12 +213,12 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             <Field label={t("入住日期", "Move-in date")}>
               <input className="input" type="date" value={f.moveInDate} onChange={(e) => setMoveIn(e.target.value)} />
             </Field>
-            <Field label={t("起租日期（第一个完整月）", "Tenancy start (first full month)")}>
+            <Field label={t("租约开始日", "Tenancy start")}>
               <input
                 className="input"
                 type="date"
                 value={f.commencementDate}
-                onChange={(e) => setF((s) => ({ ...s, commencementDate: e.target.value, startTouched: true }))}
+                onChange={(e) => setF((s) => ({ ...s, commencementDate: e.target.value }))}
               />
             </Field>
             <Field label={t("租期（月）", "Tenure (months)")}>
@@ -227,7 +226,7 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             </Field>
             <label className="flex items-center gap-2 text-sm sm:pt-6">
               <input type="checkbox" checked={f.chargeProrata} onChange={(e) => setF((s) => ({ ...s, chargeProrata: e.target.checked }))} />
-              {t("提早入住收 pro-rata 租金", "Charge pro-rata for early move-in")}
+              {t("有 Pro-rata（入住日算到月尾）", "Pro-rata (move-in day to the month end)")}
             </label>
           </>
         )}
@@ -286,7 +285,7 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
           <div className="mt-4 rounded-xl border border-brand/20 bg-brand-light/40 p-3.5">
             <div className="mb-2 text-xs text-gray-500">
               {t("每月租金", "Monthly rental")} {fmtMoney(result.monthlyRent)}
-              {result.prorataDays > 0 && ` · ${t(`提早入住 ${result.prorataDays} 天`, `${result.prorataDays} early days`)}`}
+              {result.prorataDays > 0 && ` · ${t(`Pro-rata ${result.prorataDays} 天`, `Pro-rata ${result.prorataDays} days`)}`}
             </div>
             <div className="space-y-1 text-sm">
               {result.lines.map((l) => (

@@ -6,7 +6,8 @@ import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { fmtDate } from "@/lib/format";
-import { FEES } from "@/lib/config";
+import { FEES, RULES } from "@/lib/config";
+import { renewalDates } from "@/lib/tenure";
 
 interface Candidate {
   contractCode: string;
@@ -23,18 +24,6 @@ interface Candidate {
   securityDeposit: number;
   utilitiesDeposit: number;
   accessCardDeposit: number;
-}
-
-function addDays(dateStr: string | null, days: number) {
-  const d = dateStr ? new Date(dateStr) : new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function addMonths(dateStr: string | null, months: number) {
-  const d = dateStr ? new Date(dateStr) : new Date();
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
 }
 
 // Best-effort local-to-international normalization for a Malaysian mobile number, matching
@@ -86,8 +75,11 @@ export default function RenewalClient() {
 
   function openRow(c: Candidate) {
     setOpenId(c.contractCode);
-    setCommencementDate(addDays(c.expiredDate, 1));
-    setNewDate(addMonths(c.expiredDate, c.renewalRequestedMonths ?? 12));
+    // Day after the old expiry, for the months the tenant asked for, to a month end — same rule
+    // as a new contract.
+    const dates = renewalDates(c.expiredDate, c.renewalRequestedMonths ?? 12);
+    setCommencementDate(dates.start);
+    setNewDate(dates.end);
     setRoomRental(String(c.roomRental));
     setCarparkRental(String(c.carparkRental));
   }
@@ -153,8 +145,8 @@ export default function RenewalClient() {
         </div>
         <div className="mb-3.5 rounded-lg bg-brand-light/40 p-3.5 text-sm text-gray-600">
           {t(
-            `这里列出快到期 (提前 2 个月内) 或已经到期的生效中合同。租客要续约的话请他们直接联系 Admin，确认后在这里帮他们开一份新合同 (可以改房租等细节)，系统会开一笔 RM${FEES.RENEWAL.toFixed(2)} 续约行政费账单，押金直接带过去不用重新交，Agent 和租客要重新签名新合同才会生效。`,
-            `This lists active contracts that are expiring soon (within 2 months) or have already expired. If a tenant wants to renew, have them contact Admin directly — once confirmed, open a fresh contract here (you can adjust the rent and other details). The system creates a RM${FEES.RENEWAL.toFixed(2)} renewal admin fee bill, deposits carry over without being re-collected, and the Agent and tenant both need to sign the new contract before it takes effect.`
+            `这里列出 ${RULES.EXPIRING_SOON_DAYS} 天内到期或已经到期的生效中合同。租客要续约的话请他们直接联系 Admin，确认后在这里帮他们开一份新合同 (可以改房租等细节)，系统会开一笔 RM${FEES.RENEWAL.toFixed(2)} 续约行政费账单，押金直接带过去不用重新交，Agent 和租客要重新签名新合同才会生效。`,
+            `This lists active contracts ending within ${RULES.EXPIRING_SOON_DAYS} days or already expired. If a tenant wants to renew, have them contact Admin directly — once confirmed, open a fresh contract here (you can adjust the rent and other details). The system creates a RM${FEES.RENEWAL.toFixed(2)} renewal admin fee bill, deposits carry over without being re-collected, and the Agent and tenant both need to sign the new contract before it takes effect.`
           )}
         </div>
 

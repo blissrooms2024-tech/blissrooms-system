@@ -28,14 +28,13 @@ export const RULES = {
   RENT_DUE_DAY: 25, // 每月25号前交租
   RENT_GRACE_DAY: 5, // 最迟实际月份5号
   DRAFT_AUTO_DELETE_DAYS: 3, // 草稿3天没搞好自动删
-  NOTICE_MONTHS: 2, // 到期前2个月通知 — Agent/Admin 提前续约/re-market 的门槛
   DEPOSIT_REFUND_DAYS: 30, // 押金30工作天内退
   DEFAULT_COMM_RATE: 0.5, // Agent默认佣金率
   MOVE_OUT_WINDOW_DAYS: 14, // 到期前14天才开放 Move-out
   LEASE_EXPIRY_GRACE_DAYS: 5, // 合同过期后5天宽限期，第6天自动停用租客账号 (除非已续约/还有其他未过期合同)
   RENEWAL_LIST_HIDE_AFTER_DAYS: 10, // 续约管理列表：过期超过10天就不显示了，当作租客已经搬走
   TODO_PEEK: 10, // 首页「今日待办」点开一行，最多先列出几项（其余去那一页看）
-  EXPIRING_SOON_DAYS: 60, // 首页「60 天内到期」：几天内到期的合同要开始跟进续约
+  EXPIRING_SOON_DAYS: 60, // 「快到期」= 60 天内到期：首页、合同、续约管理、空房（Agent）、租客页面全部用这个
 } as const;
 
 export const COMPANY = {

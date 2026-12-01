@@ -1,4 +1,6 @@
 import { COMPANY } from "@/lib/config";
+import { DEPOSIT_ITEMS } from "@/lib/billBreakdown";
+import { monthsBetween, myDay } from "@/lib/tenure";
 
 /**
  * Agent 佣金规则（老板 2026-11-29 定）:
@@ -16,8 +18,9 @@ import { COMPANY } from "@/lib/config";
  * Pure — imported by the edit-contract form as well as the server.
  */
 export const COMMISSION_AUTO_FROM = "2026-12-01";
-/** The move-in deposits that all have to be paid before a commission can go out. */
-export const COMMISSION_DEPOSIT_TYPES = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
+/** The move-in deposits that all have to be paid before a commission can go out — the same
+ * 押金 list every page uses (lib/billBreakdown.ts DEPOSIT_ITEMS). */
+export const COMMISSION_DEPOSIT_TYPES = DEPOSIT_ITEMS;
 /** Contract states that end before move-in can ever happen — a commission still waiting on
  * these will never become payable, so it isn't listed. */
 export const CLOSED_STATUSES = ["TERMINATED", "MOVED_OUT", "EXPIRED", "RENEWED"];
@@ -25,7 +28,7 @@ export const CLOSED_STATUSES = ["TERMINATED", "MOVED_OUT", "EXPIRED", "RENEWED"]
 type DateLike = Date | string | null | undefined;
 
 /** The Malaysian calendar day of a stored date, whichever way the column was written. */
-export const myDate = (d: DateLike) => (d ? new Date(new Date(d).getTime() + 8 * 3600_000).toISOString().slice(0, 10) : null);
+export const myDate = (d: DateLike) => myDay(d);
 
 export interface CommissionTerms {
   agentName: string;
@@ -51,14 +54,14 @@ export function autoCommissionApplies(c: CommissionTerms): boolean {
   return !!start && start >= COMMISSION_AUTO_FROM;
 }
 
-/** Contract length in months: as entered, or worked out from the dates. */
+/** Contract length in months: the 租期 on the contract (what the tenant signed), or — when it
+ * was never filled in — worked out from the dates by the one rule in lib/tenure.ts. */
 export function tenureOf(c: Pick<CommissionTerms, "tenureMonths" | "commencementDate" | "expiredDate">): number | null {
   if (c.tenureMonths) return c.tenureMonths;
-  if (c.commencementDate && c.expiredDate) {
-    const days = (new Date(c.expiredDate).getTime() - new Date(c.commencementDate).getTime()) / 86_400_000 + 1;
-    return Math.max(1, Math.round(days / 30.44));
-  }
-  return null;
+  const start = myDay(c.commencementDate);
+  const end = myDay(c.expiredDate);
+  const months = start && end ? monthsBetween(start, end) : 0;
+  return months > 0 ? months : null;
 }
 
 /** The automatic amount: months ÷ 12 × one month's rent (a contract of unknown length counts
