@@ -12,6 +12,7 @@ import { isOversized } from "@/lib/imageUpload";
 import { groupOf, type Reading, type UnitMatch } from "@/lib/receiptMatch";
 import UnitRoomSelect, { COMPANY_GROUP, pickGroup, unitLabel, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { FileThumb, MAX_RECEIPTS, todayStr, uploadClaimFile } from "./claimFiles";
+import { CodePill, UnitRef, useCodeText } from "@/components/RoomRef";
 
 export interface ClaimUnit {
   propertyCode: string;
@@ -68,6 +69,7 @@ export default function NewClaimSheet({
   onClose: () => void;
   onSubmitted: () => void;
 }) {
+  const codeText = useCodeText();
   const { t, locale } = useLanguage();
   const toast = useToast();
 
@@ -224,6 +226,8 @@ export default function NewClaimSheet({
   const matched =
     done && !byHand && done.unit.via && (done.unit.propertyCode ? pick.unit === done.unit.propertyCode : pick.group === done.unit.building);
   const matchedUnit = done?.unit.propertyCode ? units.find((u) => u.propertyCode === done.unit.propertyCode) : undefined;
+  // The picked room's / unit's code, shown under the dropdowns so it reads like everywhere else.
+  const pickedCode = pick.group === COMPANY_GROUP ? "" : pick.room ? codeText.room(pick.room) : codeText.unit(pick.unit);
   const suggestOther = done && byHand && matchedUnit && pick.unit !== matchedUnit.propertyCode;
   const busy = saving || uploading > 0 || read.s === "reading";
   const dupeLine = (c: SameAs) =>
@@ -351,6 +355,11 @@ export default function NewClaimSheet({
           {/* 2 — which unit: 楼盘, then the unit number, then the room */}
           <div>
             <UnitRoomSelect units={units} value={pick} onChange={pickByHand} company />
+            {pickedCode && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500">
+                {pick.room ? "Room code" : "Unit code"} <CodePill code={pickedCode} title={pick.room ? "Room code" : "Unit code"} />
+              </p>
+            )}
             {matched && (
               <p className="mt-1.5 flex items-center gap-1 text-xs text-teal-700">
                 <IconCheck size={14} />
@@ -366,6 +375,7 @@ export default function NewClaimSheet({
                   `单据上看起来是 ${groupOf(matchedUnit)} · ${unitLabel(matchedUnit)}`,
                   `The receipt looks like ${groupOf(matchedUnit)} · ${unitLabel(matchedUnit)}`
                 )}
+                <UnitRef propertyCode={matchedUnit.propertyCode} />
                 <button
                   type="button"
                   onClick={() => pickByHand({ group: groupOf(matchedUnit), unit: matchedUnit.propertyCode, room: "" })}

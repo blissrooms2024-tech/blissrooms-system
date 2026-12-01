@@ -77,7 +77,9 @@
 
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
 
-## 10. Room code — `src/lib/roomRef.ts`
+## 10. Room code 和单位代号 — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）
 
-- 楼盘代号 + 单位号码 + 房间号，例 PXC250305
-- 楼盘代号在「楼盘 → 🏷 楼盘代号」设定
+- Room code = 楼盘代号 + 单位号码 + 房间号，例 PXC250305；车位例 PXC2503CP1
+- 单位代号 = 楼盘代号 + 单位号码，例 PXC2503（报销、水电、屋主账单这些整个单位的东西用它）
+- 楼盘代号在「楼盘 → 🏷 楼盘代号」设定；楼盘没代号或单位没单位号码，就不显示
+- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号

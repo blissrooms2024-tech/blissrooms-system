@@ -15,6 +15,7 @@ import PlacementSheet from "./PlacementSheet";
 import BuildingCodesSheet from "./BuildingCodesSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
 import { isTestUnit } from "@/lib/unitStatus";
+import { BuildingCode, UnitRef } from "@/components/RoomRef";
 
 interface PropertyRow {
   propertyCode: string;
@@ -238,6 +239,7 @@ export default function UnitsClient({ role }: { role: string }) {
       <section key={g} aria-label={g} className="space-y-1.5">
       <h2 className="flex items-baseline gap-1.5 px-1 pt-1 text-[13px] font-semibold text-gray-700">
         {g}
+        <BuildingCode name={g} />
         <span className="text-[11.5px] font-normal text-gray-400">{t(`${rows.length} 个单位`, `${rows.length} unit${rows.length === 1 ? "" : "s"}`)}</span>
       </h2>
       <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -246,6 +248,7 @@ export default function UnitsClient({ role }: { role: string }) {
             <Link href={`/units/${p.propertyCode}`} className="min-w-0 flex-1 py-0.5">
               <p className="flex min-w-0 items-baseline gap-1.5">
                 <b className="shrink-0 text-[15px] font-semibold text-gray-900">{unitNoOf.get(p.propertyCode) ?? p.name}</b>
+                <UnitRef propertyCode={p.propertyCode} className="shrink-0 self-center" />
                 <span className="truncate text-[12px] text-gray-400">
                   {unitNoOf.get(p.propertyCode) ? `${p.name} · ${p.propertyCode}` : p.propertyCode}
                 </span>
@@ -275,7 +278,19 @@ export default function UnitsClient({ role }: { role: string }) {
       </section>
       ))}
 
-      <Sheet open={!!menuFor} onClose={() => setMenuFor(null)} title={menuFor ? `${menuFor.name} · ${menuFor.propertyCode}` : ""}>
+      <Sheet
+        open={!!menuFor}
+        onClose={() => setMenuFor(null)}
+        title={
+          menuFor ? (
+            <>
+              {menuFor.name} · {menuFor.propertyCode} <UnitRef propertyCode={menuFor.propertyCode} className="align-middle" />
+            </>
+          ) : (
+            ""
+          )
+        }
+      >
         {menuFor && (
           <ul className="-mx-2">
             {[

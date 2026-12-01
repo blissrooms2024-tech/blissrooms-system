@@ -10,7 +10,7 @@ import Sheet from "@/components/Sheet";
 import { useLanguage } from "@/components/LanguageProvider";
 import { IconBed, IconBuilding, IconCamera, IconCheck, IconChevronRight, IconDots, IconPen, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@/components/icons";
 import RoomEditModal from "./RoomEditModal";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface Room {
   roomCode: string;
@@ -34,6 +34,7 @@ interface Room {
 /** The room list. On a unit's page (`propertyCode`, `embedded`) it shows only that unit's rooms,
  * without the page title and buttons. */
 export default function RoomsClient({ role, propertyCode, embedded = false }: { role: string; propertyCode?: string; embedded?: boolean }) {
+  const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [rooms, setRooms] = useState<Room[] | null>(null);
@@ -150,6 +151,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
   const matchesQ = (r: Room) =>
     !q ||
     r.roomCode.toLowerCase().includes(q) ||
+    codeText.room(r.roomCode).toLowerCase().includes(q) ||
     r.propertyName.toLowerCase().includes(q) ||
     (r.propertyCode ?? "").toLowerCase().includes(q) ||
     (r.roomType ?? "").toLowerCase().includes(q);
@@ -490,7 +492,16 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
       <Sheet
         open={!!menuRoom}
         onClose={() => !savingStatus && setMenuRoom(null)}
-        title={menuRoom ? `${menuRoom.roomCode}${menuRoom.roomType ? ` · ${menuRoom.roomType}` : ""}` : ""}
+        title={
+          menuRoom ? (
+            <>
+              {menuRoom.roomCode} <RoomRef roomCode={menuRoom.roomCode} className="align-middle" />
+              {menuRoom.roomType ? ` · ${menuRoom.roomType}` : ""}
+            </>
+          ) : (
+            ""
+          )
+        }
       >
         {menuRoom && (
           <>

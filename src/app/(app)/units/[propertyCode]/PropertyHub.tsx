@@ -19,6 +19,7 @@ import UnitDetailClient from "./UnitDetailClient";
 import UnitInfoClient from "./UnitInfoClient";
 import UnitReportClient from "./UnitReportClient";
 import { tabsFor, type HubTab } from "./tabs";
+import RoomRef, { UnitRef } from "@/components/RoomRef";
 
 type Overview = {
   property: { code: string; name: string; address: string | null; region: string | null; status: string | null; building: string | null; unitNo: string | null };
@@ -96,6 +97,7 @@ export default function PropertyHub({ propertyCode, role, initialTab, period }: 
         <h1 className="text-lg font-semibold text-gray-900">
           {p?.name ?? propertyCode}
           <span className="ml-1.5 text-sm font-normal text-gray-400">{propertyCode}</span>
+          <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
         </h1>
         {subline && <p className="truncate text-xs text-gray-500">{subline}</p>}
       </div>
@@ -212,7 +214,7 @@ function OverviewTab({ ov, today, propertyCode, onGo }: { ov: Overview; today: s
                 <Link href={`/contracts/${c.code}`} className="flex items-center gap-2 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] text-gray-900">
-                      <b className="font-semibold">{c.roomCode}</b> {c.tenantName}
+                      <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> {c.tenantName}
                     </span>
                     <span className="block text-[11.5px] text-gray-400">
                       {c.code}
@@ -241,7 +243,7 @@ function OverviewTab({ ov, today, propertyCode, onGo }: { ov: Overview; today: s
                   <Link href={`/contracts/${c.code}`} className="flex items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] text-gray-900">
-                        <b className="font-semibold">{c.roomCode}</b> {c.tenantName}
+                        <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> {c.tenantName}
                       </span>
                       <span className="block text-[11.5px] text-gray-400">{c.code}</span>
                     </span>

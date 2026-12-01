@@ -5,15 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Sheet from "./Sheet";
 import Pill from "./Pill";
+import { CodePill } from "./RoomRef";
 import { useLanguage } from "./LanguageProvider";
 import { IconBed, IconBuilding, IconChevronRight, IconContract, IconSearch, IconX } from "./icons";
 import { contractStatusLabel, contractStatusTone, roomStatusLabel } from "@/lib/config";
 
 type Results = {
   q: string;
-  units: { code: string; name: string; building: string | null; unitNo: string | null }[];
-  rooms: { code: string; unitName: string; type: string | null; isCarpark: boolean; status: string }[];
-  contracts: { code: string; tenantName: string; roomCode: string; status: string; phone: string | null }[];
+  units: { code: string; name: string; building: string | null; unitNo: string | null; ref: string | null }[];
+  rooms: { code: string; unitName: string; type: string | null; isCarpark: boolean; status: string; ref: string | null }[];
+  contracts: { code: string; tenantName: string; roomCode: string; ref: string | null; status: string; phone: string | null }[];
 };
 
 const ROOM_TONE: Record<string, "rose" | "teal" | "amber" | "gray" | "violet"> = { VACANT: "rose", OCCUPIED: "teal", RESERVED: "amber", MAINTENANCE: "gray", STORE: "violet" };
@@ -77,6 +78,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           icon: IconBuilding,
           tile: "bg-amber-50 text-amber-700",
           title: u.name,
+          ref: u.ref,
           sub: [u.code, u.building, u.unitNo].filter(Boolean).join(" · "),
           pill: null as null | { tone: "rose" | "teal" | "amber" | "gray" | "violet"; l: string },
           group: t("楼盘", "Properties"),
@@ -87,6 +89,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           icon: IconBed,
           tile: "bg-brand-light text-brand",
           title: r.code,
+          ref: r.ref,
           sub: [r.unitName, r.isCarpark ? t("车位", "Carpark") : r.type].filter(Boolean).join(" · "),
           pill: { tone: ROOM_TONE[r.status] ?? "gray", l: roomStatusLabel(r.status, locale) },
           group: t("房间", "Rooms"),
@@ -97,6 +100,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           icon: IconContract,
           tile: "bg-teal-50 text-teal-700",
           title: c.tenantName,
+          ref: c.ref,
           sub: [c.roomCode, c.code, c.phone].filter(Boolean).join(" · "),
           pill: { tone: contractStatusTone(c.status), l: contractStatusLabel(c.status, locale) },
           group: t("合同 / 租客", "Contracts / tenants"),
@@ -123,7 +127,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           enterKeyHint="search"
-          placeholder={t("例如 PXC-01、Siti、6789、CT-U2", "e.g. PXC-01, Siti, 6789, CT-U2")}
+          placeholder={t("例如 PXC250305、Siti、6789、CT-U2", "e.g. PXC250305, Siti, 6789, CT-U2")}
           className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 [&::-webkit-search-cancel-button]:hidden"
         />
         {q && (
@@ -141,13 +145,19 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
       <div className="mt-3 min-h-[40vh]" aria-live="polite">
         {term.length < 2 && (
           <p className="px-1 text-sm text-gray-500">
-            {t("打房号、租客名字、电话最后几个号码，或者合同号。", "Type a room number, a tenant's name, the last digits of a phone number, or a contract number.")}
+            {t(
+              "打房号（PXC-01 或 Room code PXC250305）、租客名字、电话最后几个号码，或者合同号。",
+              "Type a room number (PXC-01 or Room code PXC250305), a tenant's name, the last digits of a phone number, or a contract number."
+            )}
           </p>
         )}
         {term.length >= 2 && !shown && loading && <p className="px-1 text-sm text-gray-400">{t("搜索中…", "Searching…")}</p>}
         {shown && rows.length === 0 && (
           <p className="px-1 text-sm text-gray-500">
-            {t(`找不到「${term}」。房号可以只打一部分（PXC-0），电话打最后 4 个号码就好。`, `Nothing for “${term}”. Try part of a room number (PXC-0) or the last 4 digits of a phone.`)}
+            {t(
+              `找不到「${term}」。房号 / Room code 可以只打一部分（PXC-0、PXC25），电话打最后 4 个号码就好。`,
+              `Nothing for “${term}”. Try part of a room number or Room code (PXC-0, PXC25) or the last 4 digits of a phone.`
+            )}
           </p>
         )}
         {rows.length > 0 && (
@@ -160,7 +170,10 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
                     <r.icon size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium text-gray-900">{r.title}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-[14px] font-medium text-gray-900">{r.title}</span>
+                      <CodePill code={r.ref} title={r.key.startsWith("u-") ? "Unit code" : "Room code"} className="shrink-0" />
+                    </span>
                     <span className="block truncate text-[12px] text-gray-500">{r.sub}</span>
                   </span>
                   {r.pill && <Pill tone={r.pill.tone}>{r.pill.l}</Pill>}

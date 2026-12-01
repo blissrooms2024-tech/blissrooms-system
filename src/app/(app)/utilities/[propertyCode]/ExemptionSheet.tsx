@@ -9,6 +9,7 @@ import { IconTrash } from "@/components/icons";
 import { fmtDate } from "@/lib/format";
 import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
 import type { TenancyRow } from "@/lib/utilityBilling";
+import RoomRef from "@/components/RoomRef";
 
 /** 豁免 — a tenant who doesn't pay some usage charges for a while. The reason is required; the
  * end date defaults to the end of their contract. Their share is paid by the company. */
@@ -80,7 +81,15 @@ export default function ExemptionSheet({
   const label = (k: UtilityKind) => t(KIND_LABELS[k].zh, KIND_LABELS[k].en);
 
   return (
-    <Sheet open={!!tenancy} onClose={onClose} title={tenancy ? t(`${tenancy.roomCode} ${tenancy.tenantName} 的豁免`, `${tenancy.roomCode} ${tenancy.tenantName} — exemptions`) : ""} tall>
+    <Sheet open={!!tenancy} onClose={onClose} title={
+        tenancy ? (
+          <>
+            {tenancy.roomCode} <RoomRef roomCode={tenancy.roomCode} className="align-middle" /> {t(`${tenancy.tenantName} 的豁免`, `${tenancy.tenantName} — exemptions`)}
+          </>
+        ) : (
+          ""
+        )
+      } tall>
       {tenancy && (
         <>
           <p className="mb-3 text-xs text-gray-500">{t("豁免的那一份由公司承担，其他租客照原本的份额付。", "The company pays the exempt share; other tenants pay the same as before.")}</p>

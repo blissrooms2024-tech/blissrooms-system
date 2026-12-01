@@ -11,6 +11,7 @@ import { fmtMoney } from "@/lib/format";
 import { KIND_LABELS, UTILITY_KINDS, type UtilityKind } from "@/lib/utilitySplit";
 import { BILLED_KINDS } from "@/lib/features";
 import MonthSwitcher from "./MonthSwitcher";
+import RoomRef, { UnitRef } from "@/components/RoomRef";
 
 type Overview = {
   period: string;
@@ -238,8 +239,14 @@ export default function UtilitiesClient({ isAdmin, initialPeriod }: { isAdmin: b
                   <li key={u.propertyCode}>
                     <Link href={`/utilities/${u.propertyCode}${isAdmin ? "?setup=ac" : ""}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50">
                       <span className="min-w-0">
-                        <b>{u.propertyCode}</b> <span className="text-gray-500">{u.name}</span>
-                        <span className="mt-0.5 block text-xs text-gray-500">{u.rooms.join(t("、", ", "))}</span>
+                        <b>{u.propertyCode}</b> <UnitRef propertyCode={u.propertyCode} /> <span className="text-gray-500">{u.name}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500">
+                          {u.rooms.map((r) => (
+                            <span key={r} className="whitespace-nowrap">
+                              {r} <RoomRef roomCode={r} />
+                            </span>
+                          ))}
+                        </span>
                       </span>
                       {isAdmin && (
                         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-brand">
@@ -262,7 +269,7 @@ export default function UtilitiesClient({ isAdmin, initialPeriod }: { isAdmin: b
                   <li key={u.propertyCode}>
                     <Link href={`/utilities/${u.propertyCode}?period=${data.period}&setup=1`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50">
                       <span>
-                        <b>{u.propertyCode}</b> <span className="text-gray-500">{u.name}</span>
+                        <b>{u.propertyCode}</b> <UnitRef propertyCode={u.propertyCode} /> <span className="text-gray-500">{u.name}</span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-brand">
                         <IconPlus size={15} />
@@ -325,6 +332,7 @@ function UnitRow({ u, period }: { u: Overview["units"][number]; period: string }
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <b className="text-gray-900">{u.propertyCode}</b>
+            <UnitRef propertyCode={u.propertyCode} className="shrink-0" />
             <span className="truncate text-sm text-gray-500">{u.name}</span>
           </span>
           <span className="mt-0.5 block text-xs text-gray-500">

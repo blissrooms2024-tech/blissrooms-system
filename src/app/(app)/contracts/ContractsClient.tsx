@@ -8,7 +8,7 @@ import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import ContractActions, { type ActionableContract } from "./ContractActions";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 export interface Contract extends ActionableContract {
   roomCode?: string;
@@ -28,6 +28,7 @@ export const NOT_SIGNED_STATUSES = ["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"];
 
 
 export default function ContractsClient({ role }: { role: string }) {
+  const codeText = useCodeText();
   const { locale, t } = useLanguage();
   const toast = useToast();
   const [contracts, setContracts] = useState<Contract[] | null>(null);
@@ -116,6 +117,7 @@ export default function ContractsClient({ role }: { role: string }) {
         return (
           c.contractCode.toLowerCase().includes(q) ||
           (c.room?.roomCode ?? "").toLowerCase().includes(q) ||
+          codeText.room(c.room?.roomCode).toLowerCase().includes(q) ||
           c.tenantName.toLowerCase().includes(q) ||
           c.agentName.toLowerCase().includes(q)
         );

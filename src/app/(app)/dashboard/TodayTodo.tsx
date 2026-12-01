@@ -17,6 +17,7 @@ import {
 } from "@/lib/config";
 import type { DashboardData } from "@/lib/dashboard";
 import { dayGap, myClock, Pill } from "./ui";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 /**
  * 今日待办 — everything waiting on Boss / Admin, at the top of the home page.
@@ -167,11 +168,18 @@ export default function TodayTodo({
     );
   };
   const money = (v: number) => <span className="font-semibold tabular-nums text-gray-900">{fmtMoney(v)}</span>;
-  const who = (room: string, name: string | null) => (
+  const who = (bold: string, name: string | null) => (
     <>
-      <b className="font-semibold">{room}</b> <span className="text-gray-600">{name}</span>
+      <b className="font-semibold">{bold}</b> <span className="text-gray-600">{name}</span>
     </>
   );
+  /** A room, with its Room code (PXC250305) when it has one. */
+  const room = (roomCode: string, name: string | null) => (
+    <>
+      <b className="font-semibold">{roomCode}</b> <RoomRef roomCode={roomCode} /> <span className="text-gray-600">{name}</span>
+    </>
+  );
+  const codeText = useCodeText();
   const late = (text: string) => <span className="text-rose-600">{text}</span>;
 
   // ---- Data for the rows ----
@@ -198,7 +206,7 @@ export default function TodayTodo({
         <Item
           key={p.code}
           href="/payments/review"
-          main={who(p.roomCode, p.tenantName)}
+          main={room(p.roomCode, p.tenantName)}
           sub={join(paymentTypeLabelLocale(p.type, p.customLabel, locale), month(p.periodMonth))}
           right={
             <>
@@ -220,7 +228,7 @@ export default function TodayTodo({
         <Item
           key={c.contractCode}
           href={`/contracts/${c.contractCode}`}
-          main={who(c.roomCode, c.tenantName)}
+          main={room(c.roomCode, c.tenantName)}
           sub={join(c.contractCode, c.agentName === COMPANY.NAME ? t("公司续约", "Company renewal") : c.agentName)}
           right={
             <span className={c.daysWaiting > 3 ? "font-medium text-rose-600" : "text-gray-400"}>
@@ -241,7 +249,7 @@ export default function TodayTodo({
         <Item
           key={p.code}
           href={`/contracts/${p.contractCode}`}
-          main={who(p.roomCode, p.tenantName)}
+          main={room(p.roomCode, p.tenantName)}
           sub={join(paymentTypeLabelLocale(p.type, p.customLabel, locale), month(p.periodMonth), p.rejected && t("单据被拒", "slip rejected"))}
           right={
             <>
@@ -265,7 +273,7 @@ export default function TodayTodo({
         <Item
           key={m.contractCode}
           href={`/contracts/${m.contractCode}`}
-          main={who(m.roomCode, m.tenantName)}
+          main={room(m.roomCode, m.tenantName)}
           sub={
             <>
               {fmtDate(m.date)} · <span className={m.daysUntil < 0 ? "font-medium text-rose-600" : ""}>{relDay(m.daysUntil)}</span>
@@ -290,7 +298,7 @@ export default function TodayTodo({
         <Item
           key={c.contractCode}
           href={`/contracts/${c.contractCode}`}
-          main={who(c.roomCode, c.tenantName)}
+          main={room(c.roomCode, c.tenantName)}
           sub={`${fmtDate(c.expiredDate)} · ${relDay(c.daysLeft)}`}
           right={
             <Pill tone={c.state === "RENEW_REQUESTED" ? "teal" : c.state === "MOVING_OUT" ? "gray" : "amber"}>
@@ -313,7 +321,7 @@ export default function TodayTodo({
           href="/maintenance"
           main={
             <>
-              <b className="font-semibold">{m.roomCode}</b> {m.title}
+              <b className="font-semibold">{m.roomCode}</b> <RoomRef roomCode={m.roomCode} /> {m.title}
             </>
           }
           sub={join(m.requestCode, m.assignedTo ?? t("还没指派", "unassigned"))}
@@ -338,7 +346,7 @@ export default function TodayTodo({
       items: todo.bills.map((b) => (
         <li key={`${b.kind}-${b.id}-${b.period}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
           <Link href={`/units/${b.propertyCode}`} className="min-w-0">
-            <b className="font-semibold">{b.propertyCode}</b> {billLabel(b)}
+            <b className="font-semibold">{b.propertyCode}</b> <UnitRef propertyCode={b.propertyCode} /> {billLabel(b)}
             <span className="block truncate text-xs text-gray-500">{join(b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null)}</span>
             <span className={`block text-xs ${b.overdue ? "font-medium text-rose-600" : "text-amber-700"}`}>
               {fmtDate(b.dueDate)} {b.overdue ? t(`逾期 ${-b.daysLeft} 天`, `${-b.daysLeft} days overdue`) : `· ${relDay(b.daysLeft)}`}
@@ -359,13 +367,17 @@ export default function TodayTodo({
       key: "meters",
       count: counts.meters,
       label: t(`个单位 ${Number(meterPeriod.slice(5))}月还没抄表开单`, en(counts.meters, `unit's meters not billed for ${meterPeriod}`, `units' meters not billed for ${meterPeriod}`)),
-      sub: todo.meterBilling.units.map((u) => u.propertyCode).join(locale === "en" ? ", " : "、"),
+      sub: todo.meterBilling.units.map((u) => codeText.unit(u.propertyCode) || u.propertyCode).join(locale === "en" ? ", " : "、"),
       urgent: false,
       items: todo.meterBilling.units.slice(0, PEEK).map((u) => (
         <Item
           key={u.propertyCode}
           href={`/utilities/${u.propertyCode}?period=${meterPeriod}`}
-          main={who(u.propertyCode, u.name)}
+          main={
+            <>
+              <b className="font-semibold">{u.propertyCode}</b> <UnitRef propertyCode={u.propertyCode} /> <span className="text-gray-600">{u.name}</span>
+            </>
+          }
           right={<span className="font-medium text-brand">{t("去开单", "Bill it")}</span>}
         />
       )),

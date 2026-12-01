@@ -7,6 +7,7 @@ import { useToast } from "@/components/Toast";
 import { REPORT_DOC_STYLE } from "@/lib/reportDocStyle";
 import { useT } from "@/components/LanguageProvider";
 import FinancePhone from "./FinancePhone";
+import { RoomRefText, UnitRefText } from "@/components/RoomRef";
 
 export type Period = "month" | "year" | "all";
 
@@ -378,8 +379,14 @@ export default function FinanceOverviewClient() {
                         <td>
                           <b>{fmtDate(t.paidDate)}</b>
                         </td>
-                        <td>{t.roomCode || "-"}</td>
-                        <td>{t.carparkCode || "-"}</td>
+                        <td>
+                          {t.roomCode || "-"}
+                          <RoomRefText roomCode={t.roomCode} />
+                        </td>
+                        <td>
+                          {t.carparkCode || "-"}
+                          <RoomRefText roomCode={t.carparkCode} />
+                        </td>
                         <td>{t.contractCode}</td>
                         <td>{t.tenantName}</td>
                         <td>
@@ -457,6 +464,7 @@ export default function FinanceOverviewClient() {
                           </td>
                           <td>
                             <b>{e.propertyCode ?? "-"}</b>
+                            <UnitRefText propertyCode={e.propertyCode} />
                           </td>
                           <td>{e.propertyCode ? e.propertyName : tt("公司开销", "Company overhead")}</td>
                           <td>{e.label}</td>
@@ -523,6 +531,7 @@ export default function FinanceOverviewClient() {
                       <tr key={p.propertyCode}>
                         <td>
                           <b>{p.propertyCode}</b>
+                          <UnitRefText propertyCode={p.propertyCode} />
                         </td>
                         <td>{p.name}</td>
                         <td>{p.landlord || "-"}</td>
@@ -551,6 +560,7 @@ export default function FinanceOverviewClient() {
                       <tr key={p.propertyCode}>
                         <td>
                           <b>{p.propertyCode}</b>
+                          <UnitRefText propertyCode={p.propertyCode} />
                         </td>
                         <td>{p.name}</td>
                         <td>{p.landlord || "-"}</td>
@@ -635,6 +645,7 @@ export default function FinanceOverviewClient() {
                       <tr key={p.propertyCode}>
                         <td>
                           <b>{p.propertyCode}</b>
+                          <UnitRefText propertyCode={p.propertyCode} />
                         </td>
                         <td>{p.name}</td>
                         <td className="num">{fmtMoney(p.amount)}</td>

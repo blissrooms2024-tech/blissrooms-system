@@ -9,6 +9,7 @@ import { IconAlert, IconCheck, IconClock, IconRefresh, IconSearch, IconX } from 
 import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtDate, fmtMoney, isPdfUrl } from "@/lib/format";
 import PaymentsTabs from "../PaymentsTabs";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 /**
  * 交易单审核 — one card per uploaded slip, the slip itself big enough to check against the
@@ -49,6 +50,7 @@ const inUnit = (roomCode: string, unit: string) => roomCode === unit || roomCode
 /** `propertyCode` + `embedded`: the 账单 tab on a unit's page — that unit's slips only, without the
  * 待审核 / 未清账单 switch (the tab has its own). */
 export default function ReviewQueueClient({ canAct, propertyCode, embedded = false }: { canAct: boolean; propertyCode?: string; embedded?: boolean }) {
+  const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [items, setItems] = useState<PendingPayment[] | null>(null);
@@ -139,7 +141,13 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const shown = (items ?? []).filter((p) => {
     const key = p.type === "AC" && !p.periodMonth ? "AC_TOPUP" : p.type;
     if (typeFilter && key !== typeFilter) return false;
-    return !q || p.contractCode.toLowerCase().includes(q) || p.roomCode.toLowerCase().includes(q) || (p.tenantName ?? "").toLowerCase().includes(q);
+    return (
+      !q ||
+      p.contractCode.toLowerCase().includes(q) ||
+      p.roomCode.toLowerCase().includes(q) ||
+      codeText.room(p.roomCode).toLowerCase().includes(q) ||
+      (p.tenantName ?? "").toLowerCase().includes(q)
+    );
   });
   const total = (items ?? []).reduce((s, p) => s + p.amountPaid, 0);
   const today = myTime(new Date().toISOString()).day;
@@ -264,6 +272,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 <div className="flex items-baseline justify-between gap-2">
                   <Link href={`/contracts/${p.contractCode}`} className="flex min-w-0 items-baseline gap-1.5">
                     <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
+                    <RoomRef roomCode={p.roomCode} className="shrink-0" />
                     <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                   </Link>
                   <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(p.amountPaid)}</b>
@@ -326,7 +335,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           <div className="flex items-center justify-between gap-3 px-4 pb-2 text-white" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">
-                {viewing.roomCode} · {viewing.tenantName}
+                {viewing.roomCode} {codeText.room(viewing.roomCode)} · {viewing.tenantName}
               </p>
               <p className="text-xs text-white/60">
                 {label(viewing)} · {fmtMoney(viewing.amountPaid)}
@@ -398,7 +407,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
         {rejecting && (
           <>
             <p className="text-sm text-gray-600">
-              {rejecting.roomCode} · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
+              {rejecting.roomCode} <RoomRef roomCode={rejecting.roomCode} /> · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
             </p>
             <p className="mb-1.5 mt-4 text-sm font-medium text-gray-700">{t("原因（租客会看到）", "Reason (the tenant will see this)")}</p>
             <div className="mb-2 flex flex-wrap gap-1.5">

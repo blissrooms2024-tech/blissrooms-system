@@ -24,6 +24,7 @@ export const REPORT_DOC_STYLE = `
 .reportDoc table td{padding:7px 10px;border-bottom:1px solid #e3e7ee;font-size:12.5px;}
 .reportDoc table td b{color:#0f2a5c;}
 .reportDoc table .num{text-align:right;}
+.reportDoc .ref{margin-left:5px;font-size:11px;font-weight:600;color:#4338ca;letter-spacing:.3px;white-space:nowrap;}
 .reportDoc .summary{margin-top:10px;margin-left:auto;width:290px;}
 .reportDoc .summary .row{display:flex;justify-content:space-between;padding:5px 10px;font-size:12.5px;color:#475569;}
 .reportDoc .summary .row .neg{color:#dc2626;}

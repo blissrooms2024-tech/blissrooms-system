@@ -12,6 +12,7 @@ import { paymentTypeLabelLocale } from "@/lib/config";
 import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
 import { whatsappText } from "@/lib/utilityText";
 import type { UnitBilling } from "@/lib/utilityBilling";
+import RoomRef from "@/components/RoomRef";
 
 type Run = NonNullable<UnitBilling["run"]>;
 type Details = {
@@ -137,7 +138,8 @@ export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitB
             return (
               <li key={r.meterId} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0">
-                  {t(KIND_LABELS[kind].zh, KIND_LABELS[kind].en)} · {m?.roomCode ?? saved?.roomCode ?? t("整个单位", "whole unit")}
+                  {t(KIND_LABELS[kind].zh, KIND_LABELS[kind].en)} · {m?.roomCode ?? saved?.roomCode ?? t("整个单位", "whole unit")}{" "}
+                  <RoomRef roomCode={m?.roomCode ?? saved?.roomCode} />
                   <span className="block text-xs text-gray-500">
                     {r.previous !== null && r.reading !== null ? `${r.previous} → ${r.reading} = ` : ""}
                     {r.usage} {t("度", "kWh")} × RM{r.rate.toFixed(2)}

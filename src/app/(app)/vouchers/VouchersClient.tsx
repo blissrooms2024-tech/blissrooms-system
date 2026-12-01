@@ -8,6 +8,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import { VOUCHER_TEMPLATES, voucherGradient, type VoucherTemplate } from "@/lib/voucherTemplates";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface Voucher {
   id: string;
@@ -34,6 +35,7 @@ interface OccupiedContract {
 }
 
 export default function VouchersClient({ role }: { role: string }) {
+  const codeText = useCodeText();
   const { t } = useLanguage();
   const toast = useToast();
   const [vouchers, setVouchers] = useState<Voucher[] | null>(null);
@@ -254,7 +256,9 @@ export default function VouchersClient({ role }: { role: string }) {
                     <tr key={v.id} className="border-b border-gray-100 align-top">
                       <Td className="sticky left-0 z-[1] bg-white font-semibold">{v.voucherCode}</Td>
                       <Td>
-                        <div className="font-semibold">{v.roomCode}</div>
+                        <div className="font-semibold">
+                          {v.roomCode} <RoomRef roomCode={v.roomCode} />
+                        </div>
                         <Link href={`/contracts/${v.contractCode}`} className="text-xs text-brand hover:underline">
                           {v.contractCode}
                         </Link>
@@ -297,7 +301,12 @@ export default function VouchersClient({ role }: { role: string }) {
               {(() => {
                 const q = roomSearch.trim().toLowerCase();
                 const filtered = q
-                  ? occupied.filter((o) => o.roomCode.toLowerCase().includes(q) || o.tenantName.toLowerCase().includes(q))
+                  ? occupied.filter(
+                      (o) =>
+                        o.roomCode.toLowerCase().includes(q) ||
+                        codeText.room(o.roomCode).toLowerCase().includes(q) ||
+                        o.tenantName.toLowerCase().includes(q)
+                    )
                   : occupied;
                 const allVisibleSelected =
                   filtered.length > 0 && filtered.every((o) => selected.has(o.contractCode));
@@ -342,6 +351,7 @@ export default function VouchersClient({ role }: { role: string }) {
                             {o.isCarpark && "🅿️ "}
                             {o.roomCode}
                           </span>
+                          <RoomRef roomCode={o.roomCode} />
                           <span className="text-gray-500">— {o.tenantName}</span>
                         </label>
                       ))}

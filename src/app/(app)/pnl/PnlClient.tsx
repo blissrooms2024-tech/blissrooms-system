@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { expenseCategoryLabelLocale } from "@/lib/config";
+import { UnitRef } from "@/components/RoomRef";
 
 interface Cell {
   revenue: { RENTAL: number; CARPARK: number; OTHER: number };
@@ -303,7 +304,7 @@ export default function PnlClient() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold">
-                          {u.propertyCode ?? t("未分配单位", "No unit")}{" "}
+                          {u.propertyCode ?? t("未分配单位", "No unit")} <UnitRef propertyCode={u.propertyCode} />{" "}
                           <span className="font-normal text-gray-500">{u.name}</span>
                         </div>
                         <div className="mt-0.5 text-xs text-gray-500">
