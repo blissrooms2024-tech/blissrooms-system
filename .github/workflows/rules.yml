@@ -1,0 +1,24 @@
+# Rules check — runs on every PR (whichever session opened it) and on the production branch.
+# Fails when a rule in docs/RULES.md no longer matches its function (tests/rules.test.ts) or the
+# code no longer type-checks.
+name: Rules check
+
+on:
+  pull_request:
+  push:
+    branches: [claude/rental-management-system-35j1gg]
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 规则测试 (npm run test:rules)
+        run: npm run test:rules
+      - name: Type check
+        run: npx next typegen && npx tsc --noEmit
