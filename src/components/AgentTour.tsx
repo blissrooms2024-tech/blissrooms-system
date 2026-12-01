@@ -99,8 +99,8 @@ const PAGE_GUIDES: { match: (p: string) => boolean; key: string; steps: Step[] }
       },
       {
         targets: ["contract-receipt"],
-        zh: ["④ 上传 Booking 收据", "一定要上传租客付 Booking 的收据或转账截图，不然不能建立合同。"],
-        en: ["④ Booking receipt", "You must upload the tenant's booking receipt or transfer screenshot — the contract can't be created without it."],
+        zh: ["④ 上传 Booking 收据", "一定要上传租客付 Booking 的收据或转账截图，再填收据金额，不然不能建立合同。这笔钱会直接记成已收，还欠金额自动减少。"],
+        en: ["④ Booking receipt", "Upload the tenant's booking receipt and enter its amount — required. It's recorded as paid and the balance goes down."],
       },
       {
         zh: ["⑤ 建立之后", "合同会变成草稿，等 Admin 审核，然后你和租客签名。去「合同」或「Tenant 进度」跟进。"],

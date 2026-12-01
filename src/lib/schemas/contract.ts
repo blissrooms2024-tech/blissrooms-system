@@ -47,6 +47,10 @@ export const contractFormSchema = z.object({
   commStatus: z.enum(["Pending", "Paid"]).optional().default("Pending"),
   /** Booking payment receipt as a data-URL (image or PDF) — required on POST /api/contracts. */
   bookingReceipt: z.string().optional().default(""),
+  /** What the tenant paid with that receipt — recorded as a payment right away (deposit first). */
+  bookingAmount: z.coerce.number().min(0).optional().default(0),
+  bookingPaidDate: z.string().trim().optional().default(""),
+  bookingMethod: z.string().trim().optional().default("Bank Transfer"),
 });
 
 export type ContractFormInput = z.infer<typeof contractFormSchema>;
@@ -54,7 +58,7 @@ export type ContractFormInput = z.infer<typeof contractFormSchema>;
 /** Editing a contract corrects its printed details but never re-links the tenant account
  * (tenantId is set once at creation via tenantCode) — so this takes free-text name/IC instead. */
 export const contractEditSchema = contractFormSchema
-  .omit({ roomCode: true, agentId: true, tenantCode: true, bookingReceipt: true })
+  .omit({ roomCode: true, agentId: true, tenantCode: true, bookingReceipt: true, bookingAmount: true, bookingPaidDate: true, bookingMethod: true })
   .extend({
     tenantName: z.string().trim().min(1),
     tenantIc: z.string().trim().optional().default(""),

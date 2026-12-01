@@ -39,6 +39,9 @@ async function handlePOST(
     return NextResponse.json({ success: false, message: "请填金额" }, { status: 400 });
   }
   const { amount, dataUrl, paidDate, method } = parsed.data;
+  if (!dataUrl && method !== "Cash") {
+    return NextResponse.json({ success: false, message: "请上传交易单 / 收据（只有现金可以不传）" }, { status: 400 });
+  }
 
   try {
     const paidDateValue = paidDate ? new Date(paidDate) : new Date();
