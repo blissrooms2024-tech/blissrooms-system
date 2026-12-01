@@ -9,6 +9,7 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { isTestUnit } from "@/lib/unitStatus";
 import { uploadDataUrl } from "@/lib/storage";
+import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -60,6 +61,9 @@ async function handlePOST(req: NextRequest) {
       { success: false, message: "请先上传租客的 Booking 收据 (Receipt)，才能建立合同" },
       { status: 400 }
     );
+  }
+  if (!(d.bookingAmount > 0)) {
+    return NextResponse.json({ success: false, message: "请填 Booking 收据上的金额" }, { status: 400 });
   }
 
   const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode }, include: { property: true } });
@@ -230,12 +234,39 @@ async function handlePOST(req: NextRequest) {
     prorataMsg = ` | Pro-rata 租金账单已开: RM${d.prorataAmount.toFixed(2)}`;
   }
 
+  // The booking receipt is the tenant's first payment: record it straight away (same as the
+  // 合并收款 / lump-sum form — deposit first, then utilities, admin fee…) with the receipt as its
+  // slip, so 已收 / 还欠 on the contract match what the tenant has actually paid.
+  let bookingMsg = "";
+  try {
+    const full = await prisma.contract.findUnique({ where: { id: contract.id }, include: { room: true } });
+    if (full) {
+      const paid = d.bookingPaidDate ? new Date(d.bookingPaidDate) : new Date();
+      const result = await allocateLumpSum({
+        contract: full,
+        amount: d.bookingAmount,
+        paidDateValue: isNaN(paid.getTime()) ? new Date() : paid,
+        method: d.bookingMethod || "Bank Transfer",
+        receiptUrl: bookingReceiptLink,
+        recordedByName: user.name,
+        reviewerName: user.name,
+        adHocNotesSingle: "Booking 收款 (开合同时上传收据)",
+        adHocNotesMultiple: "Booking 收款 (开合同时上传收据)",
+        creditNotes: "Booking 多收 (预收余额)",
+      });
+      bookingMsg = ` | Booking RM${d.bookingAmount.toFixed(2)}: ${allocationMessage(result).replace(/^✅\s*/, "")}`;
+    }
+  } catch (e) {
+    console.error("booking payment allocation failed", e);
+    bookingMsg = " | ⚠️ Booking 收款没记到，请在「收款」手动记录";
+  }
+
   const utils = [d.utilElectric && "Electric", d.utilAircond && "Aircond", d.utilDryer && "Dryer"].filter(Boolean);
   const utilMsg = utils.length ? ` | 水电: ${utils.join(", ")}` : " | 水电: 无勾选";
 
   return NextResponse.json({
     success: true,
-    message: `✅ 合同已建: ${contract.contractCode} (草稿) | 租客账号: ${tenant.email}${utilMsg}${prorataMsg}`,
+    message: `✅ 合同已建: ${contract.contractCode} (草稿) | 租客账号: ${tenant.email}${utilMsg}${prorataMsg}${bookingMsg}`,
     id: contract.contractCode,
   });
 }

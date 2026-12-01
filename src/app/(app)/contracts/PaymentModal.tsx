@@ -126,6 +126,11 @@ export default function PaymentModal({
       toast.warning(t("请填金额", "Please enter an amount"));
       return;
     }
+    // Every lump sum needs its transfer slip / receipt as proof — only cash may have none.
+    if (!lumpFile && lumpForm.method !== "Cash") {
+      toast.warning(t("请上传交易单 / 收据", "Please upload the transaction slip / receipt"));
+      return;
+    }
     if (lumpFile && isOversized(lumpFile)) {
       toast.warning(t("文件太大(超过3MB)，请压缩", "File too large (over 3MB) — please compress it"));
       return;
@@ -559,7 +564,7 @@ export default function PaymentModal({
             </select>
           </div>
           <div className="min-w-[160px] flex-1">
-            <label className="mb-1.5 block text-sm text-gray-600">{t("交易单 (选填)", "Transaction Slip (optional)")}</label>
+            <label className="mb-1.5 block text-sm text-gray-600">{lumpForm.method === "Cash" ? t("收据 (现金可不传)", "Receipt (optional for cash)") : t("交易单 (一定要)", "Transaction Slip (required)")}</label>
             <input
               ref={lumpFileInputRef}
               type="file"

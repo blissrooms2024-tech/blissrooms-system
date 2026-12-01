@@ -60,6 +60,10 @@ const initialForm = {
   // tenant's account below so they're not lost, just no longer shown as agent input fields.
   contactNumber: "",
   email: "",
+  // The booking payment shown on the receipt — recorded as the tenant's first payment.
+  bookingAmount: "",
+  bookingPaidDate: "",
+  bookingMethod: "Bank Transfer",
 };
 type FormState = typeof initialForm;
 
@@ -101,7 +105,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean; booking?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -241,8 +245,8 @@ export default function ContractForm({
     e.preventDefault();
     const rentOk = Number(values.roomRental) > 0;
     const prorataBad = hasProrata && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
-    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate };
-    if (nextErrors.roomCode || nextErrors.tenant || nextErrors.rent || nextErrors.receipt || nextErrors.prorata || nextErrors.start) {
+    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate, booking: !(Number(form.bookingAmount) > 0) };
+    if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
       const missing = [
         nextErrors.roomCode && t("房间", "room"),
@@ -250,6 +254,7 @@ export default function ContractForm({
         nextErrors.start && t("租约开始日", "tenancy start"),
         nextErrors.rent && t("房租", "rent"),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
+        nextErrors.booking && t("Booking 金额", "booking amount"),
         nextErrors.prorata && t("Pro-rata 要先填 Move-in 入住日", "move-in date for pro-rata"),
       ].filter(Boolean);
       toast.warning(t(`还没填：${missing.join("、")}`, `Still missing: ${missing.join(", ")}`));
@@ -284,6 +289,9 @@ export default function ContractForm({
           utilAircond: utils.aircond,
           utilDryer: utils.dryer,
           bookingReceipt: receipt!.dataUrl,
+          bookingAmount: form.bookingAmount,
+          bookingPaidDate: form.bookingPaidDate || new Date().toLocaleDateString("en-CA"),
+          bookingMethod: form.bookingMethod,
         }),
       });
       const data = await res.json().catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
@@ -515,8 +523,8 @@ export default function ContractForm({
       <Section n={4} title={t("Booking 收据 (一定要)", "Booking Receipt (required)")} tour="contract-receipt">
         <p className="-mt-1 text-xs text-gray-500">
           {t(
-            "上传租客付 Booking 的收据 / 转账截图。没有收据，系统不会让你建立合同。",
-            "Upload the tenant's booking payment receipt / transfer screenshot. The contract can't be created without it."
+            "上传租客付 Booking 的收据 / 转账截图，再填收据上的金额。没有收据，系统不会让你建立合同。建立后这笔钱会直接记成已收（先扣押金），还欠的金额会自动减少。",
+            "Upload the tenant's booking receipt / transfer screenshot and enter its amount. The contract can't be created without it. Once created, this amount is recorded as paid (deposit first) and the balance owing goes down."
           )}
         </p>
         <input
@@ -555,6 +563,41 @@ export default function ContractForm({
             <span className="font-semibold">{readingReceipt ? t("读取中...", "Reading...") : t("拍照 / 选收据", "Take photo / choose receipt")}</span>
             <span className="text-xs">{t("照片或 PDF", "Photo or PDF")}</span>
           </button>
+        )}
+        <Grid>
+          <Field label={t("收据金额 RM", "Receipt Amount RM")}>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              className={`input ${errors.booking ? "border-red-400 ring-1 ring-red-300" : ""}`}
+              value={form.bookingAmount}
+              placeholder={t("收据上的金额", "Amount on receipt")}
+              onChange={(e) => {
+                set("bookingAmount", e.target.value);
+                setErrors((x) => ({ ...x, booking: false }));
+              }}
+            />
+          </Field>
+          <Field label={t("付款日期", "Paid On")}>
+            <input type="date" className="input" value={form.bookingPaidDate} onChange={(e) => set("bookingPaidDate", e.target.value)} />
+          </Field>
+          <Field label={t("方式", "Method")}>
+            <select className="input" value={form.bookingMethod} onChange={(e) => set("bookingMethod", e.target.value)}>
+              <option>Bank Transfer</option>
+              <option>Cash</option>
+              <option>Cheque</option>
+            </select>
+          </Field>
+        </Grid>
+        {Number(form.bookingAmount) > 0 && (
+          <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm">
+            <span className="text-gray-600">{t("建立后还欠", "Still owing after this")}</span>
+            <b className={total - Number(form.bookingAmount) > 0 ? "text-red-600" : "text-teal-700"}>
+              {fmtMoney(Math.max(0, total - Number(form.bookingAmount)))}
+            </b>
+          </div>
         )}
       </Section>
 
