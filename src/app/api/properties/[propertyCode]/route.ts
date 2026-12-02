@@ -13,6 +13,7 @@ export async function GET(
   if (!user || !["BOSS", "ADMIN", "AGENT"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
+  const owner = user.role === "BOSS" || user.role === "ADMIN";
   const { propertyCode } = await params;
   const property = await prisma.property.findUnique({
     where: { propertyCode },
@@ -32,10 +33,11 @@ export async function GET(
       name: property.name,
       address: property.address,
       region: property.region,
-      landlord: property.landlord,
-      managementFeeRate: property.managementFeeRate ? Number(property.managementFeeRate) : null,
-      ownerRentalAmount: property.ownerRentalAmount ? Number(property.ownerRentalAmount) : null,
-      ownerDeposit: property.ownerDeposit ? Number(property.ownerDeposit) : null,
+      // Landlord / owner rent / management fee are for Boss and Admin only (docs/RULES.md 第 13 条).
+      landlord: owner ? property.landlord : null,
+      managementFeeRate: owner && property.managementFeeRate ? Number(property.managementFeeRate) : null,
+      ownerRentalAmount: owner && property.ownerRentalAmount ? Number(property.ownerRentalAmount) : null,
+      ownerDeposit: owner && property.ownerDeposit ? Number(property.ownerDeposit) : null,
       status: property.status,
       notes: property.notes,
       rooms: property.rooms,

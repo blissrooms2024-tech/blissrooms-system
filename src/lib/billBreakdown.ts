@@ -36,7 +36,13 @@ export interface ContractFieldsForBreakdown {
   accessCardDeposit: unknown;
   carparkRental: unknown;
   roomRental: unknown;
+  /** Set when the tenant cancelled and the booking was kept (「取消 + 没收 Booking」): nothing
+   * more is owed — 总款 = 已收 (docs/RULES.md 第 5 条). Required, so no page can forget it. */
+  bookingForfeitedAt: Date | string | null;
 }
+
+/** Was this contract cancelled with its booking kept (「取消 + 没收 Booking」)? */
+export const isBookingForfeited = (c: Pick<ContractFieldsForBreakdown, "bookingForfeitedAt">) => c.bookingForfeitedAt != null;
 export interface PaymentFieldsForBreakdown {
   type: string;
   amountDue: unknown;
@@ -148,9 +154,17 @@ export function computeBillBreakdown(
   isCarpark: boolean
 ): BillBreakdown {
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
+  // A cancelled booking: the money already received is kept and nothing more is owed.
+  const forfeited = isBookingForfeited(contract);
   const breakdown: BreakdownRow[] = items.map((item) => {
     const l = itemLedger(item, cents(contractAmount(contract, item)), payments.filter((p) => p.type === item));
-    return { item, due: rm(l.dueC), paid: rm(l.paidC), outstanding: rm(l.outstandingC), reviewing: rm(l.reviewingC) };
+    return {
+      item,
+      due: rm(forfeited ? l.paidC : l.dueC),
+      paid: rm(l.paidC),
+      outstanding: forfeited ? 0 : rm(l.outstandingC),
+      reviewing: rm(l.reviewingC),
+    };
   });
 
   const totalDue = rm(breakdown.reduce((s, b) => s + cents(b.due), 0));
@@ -179,7 +193,8 @@ export function billsStillOwed(
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
   for (const item of items) {
     const rows = payments.filter((p) => p.type === item);
-    let leftC = itemLedger(item, cents(contractAmount(contract, item)), rows).outstandingC;
+    // A cancelled booking owes nothing, so no bill on it is still owed (no late fee, no letter).
+    let leftC = isBookingForfeited(contract) ? 0 : itemLedger(item, cents(contractAmount(contract, item)), rows).outstandingC;
     const unpaid = rows.filter((p) => isBill(p) && UNPAID_BILL.has(p.status)).sort(oldestFirst);
     for (let i = unpaid.length - 1; i >= 0; i--) {
       const owed = Math.min(cents(unpaid[i].amountDue), leftC);
@@ -211,6 +226,7 @@ export function planBillTidy<P extends PaymentFieldsForBreakdown>(
   isCarpark: boolean
 ): HealStep<P>[] {
   const steps: HealStep<P>[] = [];
+  if (isBookingForfeited(contract)) return steps; // nothing is owed on it — nothing to tidy
   const owed = billsStillOwed(contract, payments, isCarpark);
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
   for (const item of items) {

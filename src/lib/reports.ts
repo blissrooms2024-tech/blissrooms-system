@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { computePnl } from "@/lib/pnl";
 import { addMonths, myDay, periodOf } from "@/lib/bills";
+import { AGENT_USERS_WHERE } from "@/lib/agents";
 
 /**
  * Home-page reports for a chosen month and a chosen year: revenue / costs / net profit (same
@@ -30,7 +31,7 @@ export async function getReports(month: string, year: number) {
   const [monthPnl, yearPnl, agents, salesTotal, salesYear, salesMonth, firstContract, firstPayment] = await Promise.all([
     computePnl(prevP, month),
     yearStart <= yearEnd ? computePnl(yearStart, yearEnd) : Promise.resolve(null),
-    prisma.user.findMany({ where: { role: "AGENT" }, select: { id: true, name: true } }),
+    prisma.user.findMany({ where: AGENT_USERS_WHERE, select: { id: true, name: true } }),
     // Same definition as the old leaderboard: every non-draft contract counts as a deal.
     prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" } }, _count: true }),
     prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, createdAt: { gte: yStart, lt: yEnd } }, _count: true }),
