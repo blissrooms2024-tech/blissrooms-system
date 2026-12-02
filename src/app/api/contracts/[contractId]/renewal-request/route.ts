@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { notifyAdminsRenewalRequested } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { recordTenantAnswer } from "@/lib/renewalFollowUpServer";
 
 const schema = z.object({ months: z.coerce.number().int().min(1).max(60) });
 
@@ -36,6 +37,8 @@ async function handlePOST(
     where: { id: c.id },
     data: { renewalRequestedAt: new Date(), renewalRequestedMonths: months },
   });
+  // 续约跟进 (docs/RULES.md 第 18 条): the tenant's own answer goes in the follow-up history too.
+  await recordTenantAnswer(c, user, { status: "RENEWING", months, note: `租客在系统按「我要续约」${months} 个月` });
 
   await notifyAdminsRenewalRequested(c.contractCode, c.room.roomCode, c.tenantName, c.contactNumber, months, user.name);
 

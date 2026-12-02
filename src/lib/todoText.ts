@@ -61,22 +61,34 @@ export interface DigestIssue {
   meetingTitle: string;
   as: "OWNER" | "FOLLOW_UP";
 }
+/** A renewal follow-up the person is 负责人 for (docs/RULES.md 第 18 条). */
+export interface DigestRenewal {
+  /** The contract code. */
+  code: string;
+  /** Room and tenant. */
+  title: string;
+  dueDate: string;
+  /** 等回复 / 考虑中 / 联系不到. */
+  statusLabel: string;
+}
 export interface Digest {
   overdue: (DigestTodo & { daysLate: number })[];
   dueToday: DigestTodo[];
   issues: (DigestIssue & { daysLate: number })[];
+  renewals: (DigestRenewal & { daysLate: number })[];
   total: number;
 }
 
-/** What goes in one person's 8am email: open to-dos and meeting items that are due today or
- * already late (oldest first). Nothing due and nothing late means no email at all. */
-export function digestOf(todos: DigestTodo[], issues: DigestIssue[], today: string): Digest {
+/** What goes in one person's 8am email: open to-dos, meeting items and renewal follow-ups that
+ * are due today or already late (oldest first). Nothing due and nothing late means no email at all. */
+export function digestOf(todos: DigestTodo[], issues: DigestIssue[], today: string, renewals: DigestRenewal[] = []): Digest {
   const late = (due: string) => daysBetween(due, today);
   const byDue = <T extends { dueDate: string }>(a: T, b: T) => a.dueDate.localeCompare(b.dueDate);
   const overdue = todos.filter((t) => late(t.dueDate) > 0).sort(byDue).map((t) => ({ ...t, daysLate: late(t.dueDate) }));
   const dueToday = todos.filter((t) => late(t.dueDate) === 0);
   const items = issues.filter((i) => late(i.dueDate) >= 0).sort(byDue).map((i) => ({ ...i, daysLate: late(i.dueDate) }));
-  return { overdue, dueToday, issues: items, total: overdue.length + dueToday.length + items.length };
+  const renew = renewals.filter((r) => late(r.dueDate) >= 0).sort(byDue).map((r) => ({ ...r, daysLate: late(r.dueDate) }));
+  return { overdue, dueToday, issues: items, renewals: renew, total: overdue.length + dueToday.length + items.length + renew.length };
 }
 
 // --- Monday's team email to the Boss -------------------------------------------------------------

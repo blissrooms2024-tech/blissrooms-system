@@ -39,6 +39,8 @@ const AREAS: [RegExp, string][] = [
   [/^\/api\/contracts\/[^/]+\/warning-letter/, "警告信"],
   [/^\/api\/contracts\/[^/]+\/(move|move-out|move-out-notice)(\/|$)/, "入住/退房"],
   [/^\/api\/contracts\/[^/]+\/pay-commission/, "Agent 佣金"],
+  [/^\/api\/contracts\/[^/]+\/(follow-ups|renewal-request)/, "续约跟进"],
+  [/^\/api\/follow-ups/, "续约跟进"],
   [/^\/api\/contracts/, "合同"],
   [/^\/api\/payments/, "收款/账单"],
   [/^\/api\/(maintenance|worker\/maintenance)/, "报修"],

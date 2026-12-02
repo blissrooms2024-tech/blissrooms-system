@@ -48,6 +48,7 @@ async function handlePOST(
       prisma.warningLetter.deleteMany({ where: { contractId: contract.id } }),
       prisma.moveInOutForm.deleteMany({ where: { contractId: contract.id } }),
       prisma.contractAmendment.deleteMany({ where: { contractId: contract.id } }),
+      prisma.renewalFollowUp.deleteMany({ where: { contractId: contract.id } }),
       prisma.contract.delete({ where: { id: contract.id } }),
     ]);
   } catch (e) {
