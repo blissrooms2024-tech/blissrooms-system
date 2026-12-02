@@ -14,6 +14,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   MoveInOutForm: ["photos", "conditions", "remarks"],
   MaintenanceRequest: ["photos", "workerBeforePhotos", "workerAfterPhotos"],
   UtilityBillRun: ["details"],
+  ContractAmendment: ["changes"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -92,6 +93,7 @@ export const MODEL_ORDER: readonly string[] = [
   "MoveInOutForm",
   "Voucher",
   "WarningLetter",
+  "ContractAmendment",
   "PropertyInfo",
   "AccessCard",
   "UtilityAccount",

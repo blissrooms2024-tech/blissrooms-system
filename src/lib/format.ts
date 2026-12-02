@@ -45,3 +45,14 @@ export function fmtDateTime(v: string | null | undefined): string {
   const min = String(d.getMinutes()).padStart(2, "0");
   return `${dd}/${mm}/${d.getFullYear()} ${hh}:${min}`;
 }
+
+/** A moment in time on Malaysian clock, whatever timezone the code runs in (emails, printouts,
+ * the server): "02/12/2026 18:55". */
+export function fmtDateTimeMY(v: Date | string | null | undefined): string {
+  if (!v) return "-";
+  const t = new Date(v).getTime();
+  if (Number.isNaN(t)) return "-";
+  const d = new Date(t + 8 * 3600_000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}

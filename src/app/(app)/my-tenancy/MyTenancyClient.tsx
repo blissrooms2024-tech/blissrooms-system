@@ -14,6 +14,7 @@ import WarningLettersModal from "./WarningLettersModal";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
 import TenantWifiCard from "@/components/TenantWifiCard";
+import TenantAmendments from "@/components/TenantAmendments";
 
 interface Card {
   contractCode: string;
@@ -219,6 +220,7 @@ export default function MyTenancyClient({
           setEditingInfo(cards.find((x) => x.contractCode === code) ?? null);
         }}
       />
+      <TenantAmendments onSigned={load} />
       <TenantWifiCard />
       {cards.map((c) => {
         const icDone = c.hasICFront && c.hasICBack;

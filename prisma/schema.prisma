@@ -377,6 +377,7 @@ model Contract {
   vouchers            Voucher[]
   utilityExemptions   UtilityExemption[]
   utilityCredits      UtilityCredit[]
+  amendments          ContractAmendment[]
 
   @@index([status])
   @@index([agentId])
@@ -609,6 +610,44 @@ model ExpenseClaim {
   @@index([submittedById])
   @@index([propertyId])
   @@index([receiptNo])
+}
+
+/// 合同修改 — a change to a signed tenancy agreement that the tenant agrees to and signs
+/// (docs/RULES.md 第 14 条, lib/amendments.ts). Admin writes what changes and, optionally, what
+/// the system applies once the tenant has signed: a new monthly rent / carpark from a month, a
+/// new expiry date, a monthly fixed fee added or stopped from a month. Nothing applies before
+/// the tenant signs, and every step keeps its time.
+model ContractAmendment {
+  id              String    @id @default(cuid())
+  amendmentCode   String    @unique
+  contractId      String
+  contract        Contract  @relation(fields: [contractId], references: [id])
+  title           String
+  details         String
+  /// What applies once signed: { rent?: { room?, carpark?, from: "YYYY-MM" }, expiry?: "YYYY-MM-DD",
+  /// fees?: [{ label, amount, from: "YYYY-MM" }] } — a fee of 0 stops it from that month.
+  changes         Json      @default("{}")
+  /// SENT (waiting for the tenant) → SIGNED | QUESTION (tenant asked something; can still sign) |
+  /// CANCELLED (Admin withdrew it).
+  status          String    @default("SENT")
+  createdById     String
+  createdByName   String
+  createdAt       DateTime  @default(now())
+  /// The signature it was signed with (the tenant's saved one, or one drawn for it).
+  tenantSignature String?
+  signedAt        DateTime?
+  signedIp        String?
+  signedUserAgent String?
+  /// The tenant's questions, each line stamped with its time.
+  question        String?
+  questionAt      DateTime?
+  /// What the system changed when it was signed (bills updated / opened, expiry moved).
+  appliedNote     String?
+  cancelledAt     DateTime?
+  cancelledByName String?
+
+  @@index([contractId])
+  @@index([status])
 }
 
 model WarningLetter {

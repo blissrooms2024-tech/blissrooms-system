@@ -13,6 +13,7 @@ import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBre
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
+import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -177,3 +178,46 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
 });
+
+test("合同修改：签了才生效；新月租从那个月起，预付的那个月照原本", () => {
+  const base = { roomRental: 750, carparkRental: 150 };
+  const a = (changes: object, signedAt: string | null, status = "SIGNED") => ({ status, signedAt, changes });
+  const up = a({ rent: { room: 800, from: "2027-03" } }, "2027-01-10T00:00:00Z");
+  // 还没签（或取消）的不算
+  assert.deepEqual(rentForPeriod(base, [a({ rent: { room: 800, from: "2027-03" } }, null, "SENT")], "2027-04"), { room: 750, carpark: 150 });
+  assert.deepEqual(rentForPeriod(base, [up], "2027-02"), { room: 750, carpark: 150 });
+  assert.deepEqual(rentForPeriod(base, [up], "2027-03"), { room: 800, carpark: 150 });
+  // 车位 0 = 不再收；房租不变
+  assert.deepEqual(rentForPeriod(base, [up, a({ rent: { carpark: 0, from: "2027-05" } }, "2027-02-01T00:00:00Z")], "2027-06"), { room: 800, carpark: 0 });
+  // 两份都改：先看哪个月开始，同一个月看谁后签
+  const later = a({ rent: { room: 820, from: "2027-01" } }, "2027-02-01T00:00:00Z");
+  assert.equal(rentForPeriod(base, [up, later], "2027-02").room, 820);
+  assert.equal(rentForPeriod(base, [up, later], "2027-04").room, 800);
+});
+
+test("合同修改：每月固定费用，金额 0 = 从那个月起停", () => {
+  const add = { status: "SIGNED", signedAt: "2027-01-01T00:00:00Z", changes: { fees: [{ label: "清洁费", amount: 50, from: "2027-02" }] } };
+  const stop = { status: "SIGNED", signedAt: "2027-03-01T00:00:00Z", changes: { fees: [{ label: "清洁费", amount: 0, from: "2027-05" }] } };
+  assert.deepEqual(feesForPeriod([add], "2027-01"), []);
+  assert.deepEqual(feesForPeriod([add], "2027-02"), [{ label: "清洁费", amount: 50 }]);
+  assert.deepEqual(feesForPeriod([add, stop], "2027-04"), [{ label: "清洁费", amount: 50 }]);
+  assert.deepEqual(feesForPeriod([add, stop], "2027-05"), []);
+});
+
+test("合同修改：检查和租客看到的说明", () => {
+  const contract = { commencementDate: "2026-12-02", firstFullMonth: "2027-01" };
+  const ok = { title: "调整月租", details: "从三月起房租调到 RM800", changes: parseChanges({ rent: { room: 800, from: "2027-03" } }) };
+  assert.equal(amendmentError(ok, contract), null);
+  assert.equal(amendmentError({ ...ok, title: " " }, contract), "请写标题（例如：调整月租）");
+  // 预付的那个月（1/2027）照原本的，最早从下个月改
+  assert.match(amendmentError({ ...ok, changes: parseChanges({ rent: { room: 800, from: "2027-01" } }) }, contract) ?? "", /最早从 2\/2027/);
+  assert.equal(amendmentError({ ...ok, changes: parseChanges({ rent: { room: 800, from: "2027-02" } }) }, contract), null);
+  assert.match(amendmentError({ ...ok, changes: parseChanges({ expiry: "2026-11-30" }) }, contract) ?? "", /开始日之后/);
+  assert.deepEqual(describeChanges(parseChanges({ rent: { room: 800, from: "2027-03" }, expiry: "2027-12-31" }), { room: 750, carpark: 0, expiry: "2027-11-30" }, "zh"), [
+    "从 3/2027 起每月：房租 RM800.00（原本 RM750.00）",
+    "到期日改成 31/12/2027（原本 30/11/2027）",
+  ]);
+  // 坏的资料不会出错，直接丢掉
+  assert.deepEqual(parseChanges({ rent: { room: "x", from: "2027-3" }, expiry: "2027-02-30", fees: [{ label: "", amount: 5, from: "2027-01" }] }), {});
+});
+

@@ -14,6 +14,7 @@ import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
 import RoomRef from "@/components/RoomRef";
 import { monthsBetween, myDay } from "@/lib/tenure";
+import AmendmentsPanel from "./AmendmentsPanel";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -60,6 +61,8 @@ interface ContractDetail extends ActionableContract {
   _moveInDone: boolean;
   _isLegacy: boolean;
   _expired: boolean;
+  /** A signed 合同修改 moved the expiry date — the dates then differ from the 租期 on purpose. */
+  _expiryAmended?: boolean;
 }
 
 export default function ContractDetailClient({ contractId, role }: { contractId: string; role: string }) {
@@ -174,7 +177,10 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <Info label={t("到期日", "Expiry Date")}>{fmtDate(c.expiredDate)}</Info>
           <Info label={t("租期", "Tenure")}>
             {c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}
-            {role !== "TENANT" && tenureByDates > 0 && tenureByDates !== c.tenureMonths && (
+            {role !== "TENANT" && c._expiryAmended && (
+              <span className="block text-xs text-gray-500">{t("到期日按合同修改改过（租期、佣金照原本）", "Expiry changed by an amendment (tenure and commission as signed)")}</span>
+            )}
+            {role !== "TENANT" && !c._expiryAmended && tenureByDates > 0 && tenureByDates !== c.tenureMonths && (
               <span className="block text-xs font-medium text-amber-700">
                 {t(
                   `⚠️ 按开始日和到期日算是 ${tenureByDates} 个月，跟租期不一样 — 请在「编辑合同」改对（佣金也按租期算）`,
@@ -283,6 +289,8 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           </a>
         )}
       </div>
+
+      <AmendmentsPanel contractCode={c.contractCode} role={role} onChanged={load} />
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">👤 {t("租客资料", "Tenant Information")}</h3>

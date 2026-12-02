@@ -19,12 +19,13 @@ export async function GET(
   const contract = await prisma.contract.findUnique({ where: { contractCode: contractId } });
   if (!contract) return NextResponse.json({ success: false, message: "找不到合同" }, { status: 404 });
 
-  const [paymentCount, commissionCount, maintenanceCount, warningCount, moveFormCount] = await Promise.all([
+  const [paymentCount, commissionCount, maintenanceCount, warningCount, moveFormCount, amendmentCount] = await Promise.all([
     prisma.payment.count({ where: { contractId: contract.id } }),
     prisma.commission.count({ where: { contractId: contract.id } }),
     prisma.maintenanceRequest.count({ where: { contractId: contract.id } }),
     prisma.warningLetter.count({ where: { contractId: contract.id } }),
     prisma.moveInOutForm.count({ where: { contractId: contract.id } }),
+    prisma.contractAmendment.count({ where: { contractId: contract.id } }),
   ]);
 
   const parts: string[] = [];
@@ -33,6 +34,7 @@ export async function GET(
   if (maintenanceCount) parts.push(`${maintenanceCount}笔报修`);
   if (warningCount) parts.push(`${warningCount}封警告信`);
   if (moveFormCount) parts.push(`${moveFormCount}份Move-in/out表格`);
+  if (amendmentCount) parts.push(`${amendmentCount}份合同修改`);
 
   return NextResponse.json({
     success: true,

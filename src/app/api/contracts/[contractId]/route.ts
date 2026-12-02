@@ -9,6 +9,8 @@ import { loadCommission } from "@/lib/commissions";
 import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { describeChanges, parseChanges } from "@/lib/amendments";
+import { myDay } from "@/lib/tenure";
 
 const PRORATA_NOTE = "Pro-rata 租金 (提前入住)";
 
@@ -45,7 +47,7 @@ export async function GET(
   startOfToday.setHours(0, 0, 0, 0);
   const escalationCutoff = new Date(startOfToday.getTime() - RENT_ARREARS.ESCALATION_DAYS * 24 * 3600 * 1000);
 
-  const [payments, pendingReviewAgg, escalatedBill, moveInForm, signEvidence] = await Promise.all([
+  const [payments, pendingReviewAgg, escalatedBill, moveInForm, signEvidence, signedAmendments] = await Promise.all([
     prisma.payment.findMany({
       where: { contractId: contract.id },
       select: { type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
@@ -69,6 +71,12 @@ export async function GET(
     prisma.log.findFirst({
       where: { type: "TENANT_SIGN_EVIDENCE", relatedId: contract.contractCode },
       select: { timestamp: true },
+    }),
+    // 合同修改 the tenant signed — printed with the agreement (docs/RULES.md 第 14 条).
+    prisma.contractAmendment.findMany({
+      where: { contractId: contract.id, status: "SIGNED" },
+      orderBy: { signedAt: "asc" },
+      select: { amendmentCode: true, title: true, details: true, changes: true, signedAt: true, tenantSignature: true },
     }),
   ]);
   const pendingReview = Number(pendingReviewAgg._sum.amountPaid ?? 0);
@@ -107,6 +115,20 @@ export async function GET(
       // The 10-notice appendix now lives in 入住指南. Only contracts the tenant already signed
       // under the old flow (no click-to-sign evidence) keep showing it, exactly as they signed it.
       _showAppendix: !!contract.tenantSignature && !signEvidence,
+      _expiryAmended: signedAmendments.some((a) => !!parseChanges(a.changes).expiry),
+      amendments: signedAmendments.map((a) => {
+        const ch = parseChanges(a.changes);
+        const was = ch.was ?? { room: Number(contract.roomRental), carpark: Number(contract.carparkRental), expiry: myDay(contract.expiredDate) };
+        return {
+          amendmentCode: a.amendmentCode,
+          title: a.title,
+          details: a.details,
+          lines: describeChanges(ch, was, "en"),
+          // A full timestamp (serialize() would cut a Date to its UTC day).
+          signedAt: a.signedAt?.toISOString() ?? null,
+          tenantSignature: a.tenantSignature,
+        };
+      }),
     }),
   });
 }
