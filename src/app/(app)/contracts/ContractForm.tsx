@@ -666,8 +666,8 @@ export default function ContractForm({
                 onChange={(e) => setUtilPicks({ ...utilPicks, [k]: e.target.checked })}
               />
               {label}
-              {k === "dryer" && listing?.utilDefaults?.dryer && utilPicks.dryer === undefined && (
-                <span className="text-xs text-gray-400">{t("（这个单位有烘干机，默认要付）", "(this unit has a dryer — ticked by default)")}</span>
+              {listing?.utilDefaults?.[k] && utilPicks[k] === undefined && (
+                <span className="text-xs text-gray-400">{t("（这个单位默认要付）", "(charged by default in this unit)")}</span>
               )}
             </label>
           ))}

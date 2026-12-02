@@ -641,7 +641,8 @@ export default function UnitBillingClient({
                             </span>
                           )}
                           <button type="button" onClick={() => setExemptFor(tn.contractId)} className="rounded-xl bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100">
-                            {tn.exemptions.length > 0 ? t(`豁免记录 (${tn.exemptions.length})`, `Exemptions (${tn.exemptions.length})`) : t("设豁免…", "Exempt…")}
+                            {t("设豁免", "Set exemption")}
+                            {tn.exemptions.length > 0 ? ` (${tn.exemptions.length})` : ""}
                           </button>
                           {AIRCON_MONTHLY_BILLING && (bill?.lines.some((l) => l.kind === "AC") || (tn.credit.AC ?? 0) > 0) && (
                             <button

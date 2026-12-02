@@ -442,9 +442,15 @@ test("Pro-rata：入住日在第一个完整的月里面就没有 Pro-rata（那
 });
 
 
-test("水电勾选默认值跟单位走：单位有洗衣烘干电表 → 烘干机默认要付", () => {
-  assert.deepEqual(contractUtilDefaults(["ELECTRIC", "LAUNDRY"]), { electric: false, aircond: false, dryer: true });
-  assert.deepEqual(contractUtilDefaults(["ELECTRIC", "AC"]), { electric: false, aircond: false, dryer: false });
-  assert.deepEqual(contractUtilDefaults([]), { electric: false, aircond: false, dryer: false }); // 还没设电表
+test("水电默认要付跟楼盘走，个别单位例外", () => {
+  const none = { electric: false, aircond: false, dryer: false };
+  assert.deepEqual(contractUtilDefaults("PXC", "27-01"), { ...none, dryer: true }); // Pixel City 收洗衣烘干
+  assert.deepEqual(contractUtilDefaults("PXC", "9-6"), none); // 09-06 例外
+  assert.deepEqual(contractUtilDefaults("MR", "A-1-1"), { ...none, dryer: true }); // Midah Ria
+  assert.deepEqual(contractUtilDefaults("PC", "A-09-07"), { ...none, electric: true }); // Cemara 收电费
+  assert.deepEqual(contractUtilDefaults("TLA", null), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("PL", "1-1"), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("NCS", "1-1"), none); // 没列的楼盘：都不勾
+  assert.deepEqual(contractUtilDefaults(null, null), none);
   assert.equal(CONTRACT_UTIL_FLAG.LAUNDRY, "utilDryer");
 });

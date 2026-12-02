@@ -46,8 +46,8 @@ export async function GET() {
           securityDeposit: true,
           property: {
             select: {
-              building: { select: { name: true, depositPlan: true } },
-              utilityMeters: { where: { active: true }, select: { kind: true } },
+              building: { select: { name: true, depositPlan: true, code: true } },
+              info: { select: { unitNo: true } },
             },
           },
         },
@@ -120,7 +120,7 @@ export async function GET() {
       depositPlan: property?.building?.depositPlan ?? null,
       buildingName: property?.building?.name ?? null,
       // 水电勾选默认值跟单位走 (docs/RULES.md 第 17 条).
-      utilDefaults: contractUtilDefaults((property?.utilityMeters ?? []).map((m) => m.kind)),
+      utilDefaults: contractUtilDefaults(property?.building?.code, property?.info?.unitNo),
     }));
     return NextResponse.json({
       success: true,

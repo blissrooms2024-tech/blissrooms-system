@@ -216,7 +216,7 @@
 | 规则 | 函数 | 例子 |
 |---|---|---|
 | 合同上勾了的水电项目 = 租客要付（印在合约第 27 条）；没勾 = 公司承担 | `CONTRACT_UTIL_FLAG` | |
-| 开新合同：**烘干机跟单位走** —— 单位在「抄表开单」设了洗衣烘干电表，烘干机默认勾；电费、冷气还是 Agent 自己勾。Agent 还是可以改 | `contractUtilDefaults` | PXC2701 有洗衣烘干电表 → 新合同烘干机默认要付（Chloe 3/12/2026 定） |
+| 开新合同：**默认勾哪些跟楼盘走，个别单位例外**（`UTIL_DEFAULTS_BY_BUILDING`）。Agent 还是可以改 | `contractUtilDefaults` | 洗衣烘干：Pixel City（PXC）全部单位，**除了 09-06**；Midah Ria（MR）。电费：Cemara（PC）、Lumayan（TLA）、Lestari（PL）。其他楼盘都不勾（Chloe 3/12/2026 定） |
 | 抄表开单页：合同没勾的租客显示「合同没包含，公司承担」，Admin 按「改成要付」（一间或全部）就改合同，从这次开单起要付 | `POST /api/contracts/[id]/utilities` | |
-| 「设豁免」是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
+| 「设豁免」（按钮名）是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
 | 只影响还没开的单；已经开了的单不会自动改 | — | |
