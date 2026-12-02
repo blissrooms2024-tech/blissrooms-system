@@ -431,9 +431,9 @@ test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   assert.equal(c.canSubmitClaims({ role: "TENANT" }), false);
   assert.equal(c.canClaimForOthers(admin), true);
   assert.equal(c.canClaimForOthers(agent), false);
-  // 股东批，不能批自己的
+  // 股东批，自己的也可以（Chloe 2/12/2026）
   assert.equal(c.canApproveClaim(yx, { submittedById: "u4" }), true);
-  assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), false);
+  assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(boss, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(admin, { submittedById: "u4" }), false);
   // 付款：股东都可以，包括自己的

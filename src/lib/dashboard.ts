@@ -22,9 +22,9 @@ const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - 
 const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 export async function getDashboardData(viewer: { id: string; role: string; alsoBoss?: boolean }) {
-  // 报销 (docs/RULES.md 第 17 条): the shareholders approve (never their own) and pay (their own too).
+  // 报销 (docs/RULES.md 第 17 条): the shareholders approve and pay — their own claims too.
   const approver = isBossUser(viewer);
-  const toReviewWhere = approver ? { status: "PENDING" as const, submittedById: { not: viewer.id } } : { id: "-" };
+  const toReviewWhere = approver ? { status: "PENDING" as const } : { id: "-" };
   const toPayWhere = approver ? { status: "APPROVED" as const } : { id: "-" };
   const today = myDay();
   const curP = periodOf(today);

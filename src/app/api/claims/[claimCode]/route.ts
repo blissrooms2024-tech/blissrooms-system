@@ -63,7 +63,7 @@ function fail(message: string, status = 400, extra: Record<string, unknown> = {}
 
 /**
  * One claim (docs/RULES.md 第 17 条):
- *  - approve: PENDING → APPROVED, books the expense (P&L month = receipt date). Shareholders, never their own.
+ *  - approve: PENDING → APPROVED, books the expense (P&L month = receipt date). Shareholders (own ones too, marked 自批).
  *  - return:  PENDING → RETURNED (退回修改) with a reason; the submitter fixes it and it comes back PENDING.
  *  - reject:  PENDING / RETURNED → REJECTED with a reason.
  *  - pay:     APPROVED → PAID with date, method, account (slip optional). Any shareholder.
@@ -92,7 +92,7 @@ async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ cla
 
   if (body.action === "approve") {
     if (!canApproveClaim(user, claim)) {
-      return fail(claim.submittedById === user.sub ? "自己的报销要由另一位股东批准" : "只有股东（Boss）可以批准报销", 403);
+      return fail("只有股东（Boss）可以批准报销", 403);
     }
     if (status !== "PENDING") return fail("这笔报销已经处理过了", 409);
     let expenseCode: string | null = null;
@@ -105,7 +105,7 @@ async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ cla
   }
 
   if (body.action === "return" || body.action === "reject") {
-    if (!canApproveClaim(user, claim)) return fail("只有股东（Boss）可以退回或拒绝报销，而且不能是自己的", 403);
+    if (!canApproveClaim(user, claim)) return fail("只有股东（Boss）可以退回或拒绝报销", 403);
     const from: ClaimStatus[] = body.action === "return" ? ["PENDING"] : ["PENDING", "RETURNED"];
     const updated = await prisma.expenseClaim.updateMany({
       where: { id: claim.id, status: { in: from } },

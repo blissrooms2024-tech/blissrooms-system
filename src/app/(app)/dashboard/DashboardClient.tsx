@@ -457,11 +457,6 @@ export default function DashboardClient({
             <Link href="/claims?new=1" className="btn-primary mt-3 block w-full py-2.5 text-center">
               {t("提交报销", "New claim")}
             </Link>
-            {claims.month && (
-              <p className="mt-2 text-xs text-gray-400">
-                {t("待审批不包括你自己的报销（由另一位股东批）。", "To review leaves out your own claims — another shareholder approves them.")}
-              </p>
-            )}
           </Section>
 
           {/* ---------------- Activity ---------------- */}

@@ -51,7 +51,7 @@ async function handlePOST(req: NextRequest) {
 
   if (body.action === "approve") {
     if (!claims.every((c) => canApproveClaim(user, c))) {
-      return fail(claims[0].submittedById === user.sub ? "自己的报销要由另一位股东批准" : "只有股东（Boss）可以批准报销", 403);
+      return fail("只有股东（Boss）可以批准报销", 403);
     }
     const now = new Date();
     for (const c of claims) {

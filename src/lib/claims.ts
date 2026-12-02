@@ -29,8 +29,9 @@ export function canApproveClaims(user: Who | null): boolean {
 }
 export const canPayClaims = canApproveClaims;
 
-/** Nobody approves their own claim — another shareholder does (Chloe 2/12/2026). */
-export const SELF_APPROVE = false;
+/** A shareholder may approve their own claim (Chloe 2/12/2026); it's marked 自批 in the claim's
+ * history and the activity log shows who did it. */
+export const SELF_APPROVE = true;
 
 export function canApproveClaim(user: Who | null, claim: { submittedById: string }): boolean {
   return canApproveClaims(user) && (SELF_APPROVE || claim.submittedById !== user!.sub);

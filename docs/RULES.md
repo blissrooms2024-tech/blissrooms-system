@@ -216,7 +216,7 @@
 |---|---|---|
 | 可以报销：Boss、Admin、Agent、Worker（租客不行）；报销人 = 登入的人 | `canSubmitClaims` | |
 | **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
-| **批准 / 退回修改 / 拒绝**：股东（`isBossUser`），**不能批自己的**，由另一位股东批 | `canApproveClaim`、`SELF_APPROVE` = false | Yi Xuan 的报销由 Tan Phui Yian 或 Chloe 批 |
+| **批准 / 退回修改 / 拒绝**：股东（`isBossUser`），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
 | **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
 | 状态：待审批 → （退回修改 / 已拒绝）→ 已批准·待付款 → 已付款 | `ClaimStatus` | |
 | 退回修改、拒绝一定要写原因；退回的改好重新提交，**编号不变**，回到待审批 | `statusAfterEdit` | CL-0005 退回 → 改好 → 还是 CL-0005，待审批 |

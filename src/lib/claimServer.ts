@@ -56,7 +56,7 @@ export async function approveClaim(tx: Tx, claim: ExpenseClaim, by: Actor, now =
       reviewedByName: by.name,
       reviewedAt: now,
       rejectReason: null,
-      history: withHistory(claim, { by: by.name, action: "approve" }),
+      history: withHistory(claim, { by: by.name, action: "approve", ...(by.sub === claim.submittedById ? { reason: "自批" } : {}) }),
     },
   });
   if (updated.count !== 1) throw new Error("ALREADY_HANDLED");

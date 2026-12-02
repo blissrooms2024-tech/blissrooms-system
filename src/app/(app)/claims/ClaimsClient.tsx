@@ -529,9 +529,6 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
               🗑️ {c.isMine ? t("撤回", "Withdraw") : t("删除", "Delete")}
             </button>
           )}
-          {canApprove && c.isMine && c.status === "PENDING" && (
-            <div className="w-full text-xs text-gray-400">{t("自己的报销由另一位股东批准", "Another shareholder approves your own claim")}</div>
-          )}
         </div>
       </div>
     );

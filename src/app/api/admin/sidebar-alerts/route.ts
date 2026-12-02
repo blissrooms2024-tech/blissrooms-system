@@ -17,10 +17,10 @@ export async function GET() {
     prisma.contract.count({ where: { status: "PENDING_APPROVE" } }),
     prisma.payment.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.user.count({ where: { status: "PENDING" } }),
-    // Claims a shareholder can act on (docs/RULES.md 第 17 条): others' to approve, any to pay back.
+    // Claims a shareholder can act on (docs/RULES.md 第 17 条): to approve (own ones too) and to pay back.
     isBossUser(user)
       ? prisma.expenseClaim.count({
-          where: { OR: [{ status: "PENDING", submittedById: { not: user.sub } }, { status: "APPROVED" }] },
+          where: { status: { in: ["PENDING", "APPROVED"] } },
         })
       : Promise.resolve(0),
   ]);
