@@ -37,6 +37,7 @@ async function handlePOST(req: NextRequest) {
     const maintenance = await tx.maintenanceRequest.deleteMany({});
     const warningLetters = await tx.warningLetter.deleteMany({});
     await tx.contractAmendment.deleteMany({});
+    await tx.renewalFollowUp.deleteMany({});
     const contracts = await tx.contract.deleteMany({});
     const rooms = await tx.room.deleteMany({});
     const properties = await tx.property.deleteMany({});

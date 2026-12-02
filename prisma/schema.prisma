@@ -388,6 +388,7 @@ model Contract {
   utilityExemptions   UtilityExemption[]
   utilityCredits      UtilityCredit[]
   amendments          ContractAmendment[]
+  renewalFollowUps    RenewalFollowUp[]
 
   @@index([status])
   @@index([agentId])
@@ -658,6 +659,39 @@ model ContractAmendment {
 
   @@index([contractId])
   @@index([status])
+}
+
+/// 续约跟进 (docs/RULES.md 第 18 条): one row each time someone asks the tenant whether they'll
+/// renew, or the tenant answers in the system themself. The newest row is where it stands now;
+/// the older ones are the history.
+model RenewalFollowUp {
+  id            String    @id @default(cuid())
+  followUpCode  String    @unique
+  contractId    String
+  contract      Contract  @relation(fields: [contractId], references: [id])
+  /// WAITING 等回复 | CONSIDERING 考虑中 | RENEWING 要续约 | NOT_RENEWING 不续约 |
+  /// COMPANY_NOT_RENEWING 公司不续 | UNREACHABLE 联系不到
+  status        String
+  /// WHATSAPP | CALL | MEET | OTHER | SYSTEM (the tenant answered in the system)
+  method        String?
+  /// The day the tenant was contacted (UTC midnight of the Malaysian day).
+  contactedOn   DateTime?
+  /// The next follow-up: when the tenant said they'd reply, or when to try again. Only for
+  /// WAITING / CONSIDERING / UNREACHABLE.
+  nextOn        DateTime?
+  /// 要续约: how many months.
+  months        Int?
+  note          String?
+  /// 负责人 — reminded on nextOn (今日待办 + the morning email).
+  ownerId       String?
+  ownerName     String?
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([contractId, createdAt])
+  @@index([nextOn])
 }
 
 model WarningLetter {

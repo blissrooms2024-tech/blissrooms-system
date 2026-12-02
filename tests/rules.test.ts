@@ -18,6 +18,8 @@ import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApp
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
+import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
+import { digestOf } from "@/lib/todoText";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -419,3 +421,70 @@ test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 给的�
   assert.equal(suggestBuildingCode("1 World"), "1W");
   assert.equal(suggestBuildingCode("Golden Triangle 1"), "GT1");
 });
+
+test("续约跟进：最新的那一条就是现在的状况", () => {
+  assert.equal(renewalState({}, null), "UNDECIDED");
+  // 以前租客在系统按的（还没有跟进记录）照旧算
+  assert.equal(renewalState({ renewalRequestedAt: "2026-11-20" }, null), "RENEW_REQUESTED");
+  assert.equal(renewalState({ moveOutNoticeDate: "2027-01-31" }, null), "MOVING_OUT");
+  // 有记录就看最新那一条：租客按了「我要续约」，后来 Admin 记「公司不续」→ 要搬走
+  assert.equal(renewalState({ renewalRequestedAt: "2026-11-20" }, { status: "COMPANY_NOT_RENEWING" }), "MOVING_OUT");
+  assert.equal(renewalState({}, { status: "NOT_RENEWING" }), "MOVING_OUT");
+  for (const s of ["WAITING", "CONSIDERING", "UNREACHABLE"]) assert.equal(renewalState({}, { status: s }), "FOLLOWING_UP", s);
+  assert.equal(renewalState({}, { status: "RENEWING" }), "RENEW_REQUESTED");
+  // 已经开了续约合同 = 要续约
+  assert.equal(renewalState({ renewalOpened: true }, { status: "WAITING" }), "RENEW_REQUESTED");
+});
+
+test("续约跟进：还在等的一定要有下次跟进日期；日期不能乱填", () => {
+  const today = "2026-12-02";
+  assert.equal(NEXT_FOLLOW_UP_DAYS, 3);
+  assert.equal(defaultNextOn(today), "2026-12-05");
+  assert.equal(followUpError({ status: "WAITING", nextOn: "2026-12-05" }, today), null);
+  assert.equal(followUpError({ status: "RENEWING", months: 12 }, today), null);
+  assert.equal(followUpError({ status: "NOT_RENEWING" }, today), null); // 有结果就不用下次跟进
+  assert.match(followUpError({ status: "CONSIDERING" }, today)?.zh ?? "", /几号回复/);
+  assert.match(followUpError({ status: "UNREACHABLE", nextOn: "2026-12-01" }, today)?.zh ?? "", /过去/);
+  assert.match(followUpError({ status: "WAITING", nextOn: "2026-12-05", contactedOn: "2026-12-03" }, today)?.zh ?? "", /还没到/);
+  assert.match(followUpError({ status: "RENEWING", months: 0 }, today)?.zh ?? "", /1 到 60/);
+  assert.match(followUpError({ status: "MAYBE" }, today)?.zh ?? "", /请选/);
+  // 下次跟进在到期之后：可以存，但提醒
+  assert.ok(followUpWarning({ status: "CONSIDERING", nextOn: "2027-01-05" }, "2026-12-31"));
+  assert.equal(followUpWarning({ status: "CONSIDERING", nextOn: "2026-12-20" }, "2026-12-31"), null);
+});
+
+test("续约跟进：跟进日到了才提醒，只看最新那一条、还在等的", () => {
+  const today = "2026-12-05";
+  assert.deepEqual(followUpDue({ status: "WAITING", nextOn: "2026-12-05" }, today), { daysLate: 0 });
+  assert.deepEqual(followUpDue({ status: "CONSIDERING", nextOn: "2026-12-03" }, today), { daysLate: 2 });
+  assert.equal(followUpDue({ status: "WAITING", nextOn: "2026-12-06" }, today), null);
+  assert.equal(followUpDue({ status: "RENEWING", nextOn: null }, today), null);
+  assert.equal(followUpDue(null, today), null);
+  // 负责人早上的 email 也列出来（算进总数）
+  const d = digestOf([], [], today, [{ code: "CT-0001", title: "PXC2503-01 Ali", dueDate: "2026-12-03", statusLabel: "考虑中" }]);
+  assert.equal(d.total, 1);
+  assert.equal(d.renewals[0].daysLate, 2);
+});
+
+test("续约管理：60 天内 + 有跟进的；过期 10 天后还在等的留到有结果", () => {
+  const today = "2026-12-02";
+  assert.equal(showOnRenewalList({ expiredDate: "2027-01-31" }, "UNDECIDED", false, today), true); // 60 天
+  assert.equal(showOnRenewalList({ expiredDate: "2027-02-01" }, "UNDECIDED", false, today), false); // 61 天
+  assert.equal(showOnRenewalList({ expiredDate: "2027-02-01" }, "FOLLOWING_UP", true, today), true); // 早问了也列出来
+  assert.equal(showOnRenewalList({ expiredDate: "2026-11-22" }, "UNDECIDED", false, today), true); // 过期 10 天
+  assert.equal(showOnRenewalList({ expiredDate: "2026-11-21" }, "UNDECIDED", false, today), false); // 过期 11 天
+  assert.equal(showOnRenewalList({ expiredDate: "2026-11-21" }, "FOLLOWING_UP", true, today), true);
+  assert.equal(showOnRenewalList({ expiredDate: "2026-11-21" }, "RENEW_REQUESTED", true, today), true); // 还没开新合同
+  assert.equal(showOnRenewalList({ expiredDate: "2026-11-21" }, "MOVING_OUT", true, today), false); // 有结果了
+});
+
+test("Agent 空房的「快到期」：租客要续约的不显示；不续约的提早显示", () => {
+  const today = "2026-12-02";
+  assert.equal(agentSeesExpiring("2026-12-31", "UNDECIDED", today), true);
+  assert.equal(agentSeesExpiring("2026-12-31", "FOLLOWING_UP", today), true);
+  assert.equal(agentSeesExpiring("2026-12-31", "RENEW_REQUESTED", today), false);
+  assert.equal(agentSeesExpiring("2027-03-31", "MOVING_OUT", today), true); // 不到 60 天也显示
+  assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
+  assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
+});
+

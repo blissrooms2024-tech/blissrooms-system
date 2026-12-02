@@ -18,6 +18,7 @@ import {
 import type { DashboardData } from "@/lib/dashboard";
 import { dayGap, myClock, Pill } from "./ui";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
+import { FOLLOW_UP_LABEL, type FollowUpStatus } from "@/lib/renewalFollowUp";
 
 /**
  * 今日待办 — everything waiting on Boss / Admin, at the top of the home page.
@@ -35,6 +36,7 @@ const KEYS = [
   "approve",
   "overdue",
   "moveIns",
+  "followUps",
   "expiring",
   "maintenance",
   "bills",
@@ -56,6 +58,7 @@ export function todoCountsOf(data: DashboardData, isAdmin: boolean): Record<Todo
     approve: todo.pendingApprove,
     overdue: todo.overdueBills.count,
     moveIns: todo.moveIns.length,
+    followUps: todo.renewalFollowUps.length,
     expiring: rooms.expiring.length,
     maintenance: todo.maintenanceCount,
     bills: todo.bills.length,
@@ -188,7 +191,11 @@ export default function TodayTodo({
   const approveWait = Math.max(0, ...approving.map((c) => c.daysWaiting));
   const movedInUnchecked = todo.moveIns.filter((m) => m.daysUntil < 0).length;
   const renewing = rooms.expiring.filter((c) => c.state === "RENEW_REQUESTED").length;
+  const followingUp = rooms.expiring.filter((c) => c.state === "FOLLOWING_UP").length;
   const undecided = rooms.expiring.filter((c) => c.state === "UNDECIDED").length;
+  const followUps = todo.renewalFollowUps;
+  const followUpsLate = followUps.filter((f) => f.daysLate > 0).length;
+  const fuLabel = (s: string | null) => (s && s in FOLLOW_UP_LABEL ? FOLLOW_UP_LABEL[s as FollowUpStatus] : null);
   const repairs = todo.maintenance.flatMap((u) => u.items).sort((a, b) => b.daysOpen - a.daysOpen);
   const billsLate = todo.bills.filter((b) => b.overdue).length;
   const meterPeriod = todo.meterBilling.period;
@@ -286,13 +293,42 @@ export default function TodayTodo({
       more: counts.moveIns > PEEK ? { href: "/contracts", label: t("去合同页", "Go to contracts") } : undefined,
     },
     {
+      // 续约跟进 (docs/RULES.md 第 18 条): the day someone said they'd follow up has come.
+      key: "followUps",
+      count: counts.followUps,
+      label: t("位租客今天要跟进续约", en(counts.followUps, "renewal follow-up due", "renewal follow-ups due")),
+      sub: followUpsLate ? late(t(`${followUpsLate} 位已经过了日期`, `${followUpsLate} past the date`)) : undefined,
+      urgent: followUpsLate > 0,
+      items: followUps.slice(0, PEEK).map((f) => {
+        const l = fuLabel(f.followUp.status);
+        return (
+          <Item
+            key={f.contractCode}
+            href={`/contracts/${f.contractCode}`}
+            main={room(f.roomCode, f.tenantName)}
+            sub={
+              <>
+                {f.followUp.status === "CONSIDERING"
+                  ? t(`租客说 ${fmtDate(f.followUp.nextOn)} 回复`, `Replies by ${fmtDate(f.followUp.nextOn)}`)
+                  : t(`跟进日 ${fmtDate(f.followUp.nextOn)}`, `Follow up on ${fmtDate(f.followUp.nextOn)}`)}
+                {f.daysLate > 0 ? <> · {late(t(`迟了 ${f.daysLate} 天`, `${f.daysLate} days late`))}</> : ` · ${t("今天", "today")}`}
+                {f.followUp.ownerName ? ` · ${t("负责人", "owner")} ${f.followUp.ownerName}` : ""}
+              </>
+            }
+            right={l ? <Pill tone={l.tone}>{locale === "en" ? l.en : l.zh}</Pill> : undefined}
+          />
+        );
+      }),
+      more: isAdmin ? { href: "/contracts/renewal", label: t("去续约管理", "Go to renewals") } : undefined,
+    },
+    {
       key: "expiring",
       count: counts.expiring,
       label: t(
         `份合同 ${RULES.EXPIRING_SOON_DAYS} 天内到期`,
         en(counts.expiring, `contract ending within ${RULES.EXPIRING_SOON_DAYS} days`, `contracts ending within ${RULES.EXPIRING_SOON_DAYS} days`)
       ),
-      sub: t(`${renewing} 要续约 · ${undecided} 未决定`, `${renewing} renewing · ${undecided} undecided`),
+      sub: t(`${renewing} 要续约 · ${followingUp} 跟进中 · ${undecided} 未联系`, `${renewing} renewing · ${followingUp} following up · ${undecided} not contacted`),
       urgent: false,
       items: rooms.expiring.slice(0, PEEK).map((c) => (
         <Item
@@ -300,11 +336,16 @@ export default function TodayTodo({
           href={`/contracts/${c.contractCode}`}
           main={room(c.roomCode, c.tenantName)}
           sub={`${fmtDate(c.expiredDate)} · ${relDay(c.daysLeft)}`}
-          right={
-            <Pill tone={c.state === "RENEW_REQUESTED" ? "teal" : c.state === "MOVING_OUT" ? "gray" : "amber"}>
-              {c.state === "RENEW_REQUESTED" ? t("要续约", "Renewing") : c.state === "MOVING_OUT" ? t("要搬走", "Moving out") : t("未决定", "Undecided")}
-            </Pill>
-          }
+          right={(() => {
+            // The newest follow-up's own words (等回复, 公司不续 …); otherwise where it stands.
+            const l = fuLabel(c.followUpStatus);
+            if (l) return <Pill tone={l.tone}>{locale === "en" ? l.en : l.zh}</Pill>;
+            return (
+              <Pill tone={c.state === "RENEW_REQUESTED" ? "teal" : c.state === "MOVING_OUT" ? "gray" : "amber"}>
+                {c.state === "RENEW_REQUESTED" ? t("要续约", "Renewing") : c.state === "MOVING_OUT" ? t("要搬走", "Moving out") : t("未联系", "Not contacted")}
+              </Pill>
+            );
+          })()}
         />
       )),
       more: isAdmin ? { href: "/contracts/renewal", label: t("去续约管理", "Go to renewals") } : { href: "/contracts", label: t("去合同页", "Go to contracts") },

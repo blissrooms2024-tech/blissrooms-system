@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendTodoDigest, sendTodoTeamWeekly } from "@/lib/mail";
 import { TODO_ROLES, dayToDate } from "@/lib/todos";
-import { digestOf, teamLate, todayMY, weekdayOf, type DigestIssue, type DigestTodo, type TeamLateItem } from "@/lib/todoText";
+import { digestOf, teamLate, todayMY, weekdayOf, type DigestIssue, type DigestRenewal, type DigestTodo, type TeamLateItem } from "@/lib/todoText";
+import { dueFollowUps } from "@/lib/renewalFollowUpServer";
+import { FOLLOW_UP_LABEL, type FollowUpStatus } from "@/lib/renewalFollowUp";
 import { isBossUser } from "@/lib/roles";
 
 /** Vercel Cron, every morning at 8am Malaysia time (00:00 UTC; on Vercel's free plan it can land
  * any time in that hour).
  *
- * 1. Every staff member with an open to-do or meeting item that is due today or already late gets
- *    one email listing them. Nothing due → no email.
+ * 1. Every staff member with an open to-do, meeting item or renewal follow-up (as 负责人, docs/RULES.md
+ *    第 18 条) that is due today or already late gets one email listing them. Nothing due → no email.
  * 2. On Mondays every Boss also gets the team's late items, one block per person.
  *
  * Each email is sent at most once per person per day (checked against the email log), so a
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
   });
   const ids = staff.map((u) => u.id);
 
-  const [todos, issues] = await Promise.all([
+  const [todos, issues, followUps] = await Promise.all([
     prisma.todo.findMany({
       where: { status: "OPEN", ownerId: { in: ids }, dueDate: { lte: endOfToday } },
       select: { todoCode: true, title: true, dueDate: true, ownerId: true, createdById: true, createdByName: true },
@@ -39,6 +41,7 @@ export async function GET(req: NextRequest) {
       where: { status: "OPEN", dueDate: { lte: endOfToday }, OR: [{ ownerId: { in: ids } }, { followUpId: { in: ids } }] },
       select: { issueCode: true, title: true, dueDate: true, ownerId: true, followUpId: true, meeting: { select: { title: true } } },
     }),
+    dueFollowUps(today),
   ]);
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
@@ -63,7 +66,15 @@ export async function GET(req: NextRequest) {
     const items: DigestIssue[] = issues
       .filter((i) => i.ownerId === u.id || i.followUpId === u.id)
       .map((i) => ({ code: i.issueCode, title: i.title, dueDate: day(i.dueDate), meetingTitle: i.meeting.title, as: i.ownerId === u.id ? "OWNER" : "FOLLOW_UP" }));
-    const d = digestOf(mine, items, today);
+    const renewals: DigestRenewal[] = followUps
+      .filter((f) => f.followUp.ownerId === u.id && f.followUp.nextOn)
+      .map((f) => ({
+        code: f.contractCode,
+        title: `${f.roomCode} ${f.tenantName}`,
+        dueDate: f.followUp.nextOn!,
+        statusLabel: FOLLOW_UP_LABEL[f.followUp.status as FollowUpStatus]?.zh ?? f.followUp.status,
+      }));
+    const d = digestOf(mine, items, today, renewals);
     if (!d.total) {
       result.nothingDue++;
       continue;

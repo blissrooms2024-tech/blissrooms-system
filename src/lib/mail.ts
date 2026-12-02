@@ -816,7 +816,7 @@ export async function sendTodoDigest(person: { name: string; email: string }, d:
   const li = (title: string, extra: string, color = "#555") => `<li style="margin:4px 0;"><b>${esc(title)}</b> <span style="color:${color};">${extra}</span></li>`;
   const block = (heading: string, color: string, items: string[]) =>
     items.length ? `<p style="margin:14px 0 4px;color:${color};font-weight:bold;">${heading}</p><ul style="margin:0;padding-left:20px;">${items.join("")}</ul>` : "";
-  const late = d.overdue.length + d.issues.filter((i) => i.daysLate > 0).length;
+  const late = d.overdue.length + d.issues.filter((i) => i.daysLate > 0).length + d.renewals.filter((r) => r.daysLate > 0).length;
   const html = wrap(
     "今天的待办",
     `<p>${esc(person.name)} 早安，</p>
@@ -842,8 +842,17 @@ export async function sendTodoDigest(person: { name: string; email: string }, d:
          )
        )
      )}
-     <p style="margin-top:16px;">做好了就在系统里打勾，明天就不会再提醒。还没办法做的，可以在系统里改期限。</p>
-     ${TODO_BTN("/todos", "打开我的待办")}`,
+     ${block(
+       `续约跟进（${d.renewals.length}）`,
+       "#0f766e",
+       d.renewals.map((r) =>
+         li(`${r.code} · ${r.title}`, `— ${esc(r.statusLabel)} · ${r.daysLate > 0 ? `迟了 ${r.daysLate} 天` : "今天要跟进"}`, r.daysLate > 0 ? "#e11d48" : "#555")
+       )
+     )}
+     <p style="margin-top:16px;">做好了就在系统里打勾，明天就不会再提醒。还没办法做的，可以在系统里改期限。${
+       d.renewals.length ? "续约跟进：问了租客之后，在「续约管理」按「跟进」记下答复或下次跟进的日期。" : ""
+     }</p>
+     ${TODO_BTN("/todos", "打开我的待办")}${d.renewals.length ? ` ${TODO_BTN("/contracts/renewal", "打开续约管理")}` : ""}`,
     "#7c3aed"
   );
   const subject = `Bliss Rooms — 今天的待办：${d.total} 项${late ? `（${late} 项已过期）` : ""}`;
