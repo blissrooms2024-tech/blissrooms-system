@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { fmtDate } from "@/lib/format";
 import { longDateZh, type Digest } from "@/lib/todoText";
+import { FINE_PER_DAY, finedDaily } from "@/lib/lateFees";
 import { TERMS } from "@/lib/contractContent";
 import { COMPANY } from "@/lib/config";
 
@@ -180,9 +181,9 @@ export async function notifyTenantBillCreated(tenant: { name: string; email: str
      <p><b>${typeLabel(bill.type, bill.periodMonth)}</b> · RM${bill.amountDue.toFixed(2)}${bill.periodMonth ? ` · ${bill.periodMonth}` : ""}</p>
      <p>Due date: ${fmtDate(bill.dueDate)}</p>
      <p style="color:#c0392b;">${
-       ["ELECTRIC", "DRYER", "AC"].includes(bill.type)
-         ? "If it stays unpaid after the due date, the company may charge a late payment penalty under your tenancy agreement."
-         : "A late payment penalty of RM30.00/day applies if the transaction slip isn't uploaded by the due date."
+       finedDaily(bill.type)
+         ? `A late payment penalty of RM${FINE_PER_DAY.toFixed(2)}/day applies if the transaction slip isn't uploaded by the due date.`
+         : "If it stays unpaid after the due date, the company may charge a late payment penalty under your tenancy agreement."
      }</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Upload Transaction Slip</a></p>`
   );
@@ -261,11 +262,13 @@ export async function notifyTenantUtilityBills(
   return send(tenant.email, `Bliss Rooms — Utility Bill ${info.period}: RM${total.toFixed(2)}`, html, "UtilityBill", info.runCode, triggeredBy);
 }
 
-/** Daily cron, for an unpaid usage bill past its due date (every few days, not every day). */
-export async function notifyTenantUtilityOverdue(tenant: { name: string; email: string }, bill: BillInfo, daysOverdue: number) {
+/** Daily cron, for an unpaid bill that is reminded rather than fined (deposits, admin fee, usage
+ * bills, other charges — docs/RULES.md 第 8 条): day 1 overdue, then every 3 days. */
+export async function notifyTenantBillOverdue(tenant: { name: string; email: string }, bill: BillInfo, daysOverdue: number) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
+  const usage = ["ELECTRIC", "DRYER", "AC"].includes(bill.type);
   const html = wrap(
-    "Utility Bill Overdue",
+    usage ? "Utility Bill Overdue" : "Bill Overdue",
     `<p>Hi ${tenant.name},</p>
      <p>Your <b>${typeLabel(bill.type, bill.periodMonth)}</b> bill of <b>RM${bill.amountDue.toFixed(2)}</b>${bill.periodMonth ? ` (${bill.periodMonth})` : ""} for ${bill.roomCode} is now <b>${daysOverdue} day${daysOverdue === 1 ? "" : "s"} overdue</b>.</p>
      <p>Please pay and upload the transaction slip as soon as possible. The company may charge a late payment penalty under your tenancy agreement for bills that remain unpaid.</p>
@@ -273,17 +276,27 @@ export async function notifyTenantUtilityOverdue(tenant: { name: string; email: 
      <p><a href="${APP_URL}/my-bills" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Pay Now</a></p>`,
     "#c0392b"
   );
-  return send(tenant.email, `Bliss Rooms — Overdue: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "UtilityOverdue", bill.paymentCode, "system-cron");
+  return send(
+    tenant.email,
+    `Bliss Rooms — Overdue: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`,
+    html,
+    usage ? "UtilityOverdue" : "BillOverdue",
+    bill.paymentCode,
+    "system-cron"
+  );
 }
 
-/** Cron-generated late fee — lets the tenant know a penalty was charged and why. */
-export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, originalType: string) {
+/** Daily cron: today's RM30 fine for a contract with rent / carpark overdue — one a day per
+ * contract however many of those bills are late (docs/RULES.md 第 8 条). */
+export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, lateTypes: string | string[]) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
+  const types = (Array.isArray(lateTypes) ? lateTypes : [lateTypes]).map((t) => typeLabel(t));
+  const what = types.length > 1 ? `${types.slice(0, -1).join(", ")} and ${types[types.length - 1]} bills are` : `${types[0] ?? "Room Rental"} bill is`;
   const html = wrap(
     "Late Payment Penalty",
     `<p>Hi ${tenant.name},</p>
-     <p>Your <b>${typeLabel(originalType)}</b> bill is overdue, so a late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.</p>
-     <p>This penalty accrues daily — please upload the transaction slip for the original bill and the penalty as soon as possible to avoid further charges.</p>
+     <p>Your <b>${what}</b> overdue, so today's late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.</p>
+     <p>Under your tenancy agreement this penalty is charged for each day of delayed payment — please upload the transaction slip for the overdue bill${types.length > 1 ? "s" : ""} and the penalty as soon as possible to avoid further charges.</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Handle Now</a></p>`
   );
   return send(tenant.email, `Bliss Rooms — Late Payment Penalty RM${bill.amountDue.toFixed(2)}`, html, "LateFee", bill.paymentCode, "system-cron");
@@ -401,6 +414,33 @@ export async function notifyAdminsRentEscalation(
       send(a.email, `Bliss Rooms — ${contractCode} Rent Overdue ${daysOverdue} Days, Action Needed`, html, "RentEscalation", bill.paymentCode, "system-cron")
     )
   );
+}
+
+/** A draft contract past its 3 days that the job can't delete, because money (the booking) is
+ * already recorded on it — so it stays, and its room stays held for it. Sent once, to its Agent
+ * and every Admin (docs/RULES.md 第 12 条). Staff email, in Chinese. */
+export async function notifyStaleDraft(
+  draft: { contractCode: string; roomCode: string; tenantName: string; agentName: string; createdAt: Date; received: number; roomHeld: boolean },
+  to: { name: string; email: string }[]
+) {
+  const html = wrap(
+    "草稿合同超过 3 天",
+    `<p>合同 <b>${esc(draft.contractCode)}</b>（${esc(draft.roomCode)}，租客 ${esc(draft.tenantName)}，Agent ${esc(draft.agentName)}）在 ${fmtDate(draft.createdAt.toISOString())} 开了草稿，超过 3 天还没送审批。</p>
+     <p>${draft.received > 0 ? `已经收了 RM${draft.received.toFixed(2)}，` : "这份合同已经有账单，"}所以系统不会自动删掉它，房间也继续留给这份合同。</p>
+     ${draft.roomHeld ? "" : `<p style="color:#c0392b;"><b>注意：这间房现在没有留给这份合同（以前被系统放回了空房），请检查有没有人订了同一间。</b></p>`}
+     <p>请处理：资料齐了就送审批；租客不租了，就由 Admin 在合同页取消或删除这份合同。</p>
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(draft.contractCode)}" style="background:#d97706;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#d97706"
+  );
+  const seen = new Set<string>();
+  const sends: Promise<string>[] = [];
+  for (const p of to) {
+    const key = p.email.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    sends.push(send(p.email, `Bliss Rooms — 草稿合同 ${draft.contractCode} 超过 3 天还没送审批`, html, "DraftStale", draft.contractCode, "system-cron"));
+  }
+  return Promise.all(sends);
 }
 
 /** Cron auto-disabled a tenant's login because every contract they're on has been expired

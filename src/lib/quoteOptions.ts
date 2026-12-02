@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { AGENT_USERS_WHERE } from "@/lib/agents";
 
 /** Rooms, vacant carparks and agents for the quick-quote form (Boss/Admin home page). */
 export async function getQuoteOptions() {
@@ -24,7 +25,7 @@ export async function getQuoteOptions() {
       orderBy: { roomCode: "asc" },
     }),
     prisma.user.findMany({
-      where: { role: "AGENT", status: "ACTIVE" },
+      where: { ...AGENT_USERS_WHERE, status: "ACTIVE" },
       select: { name: true, phone: true },
       orderBy: { name: "asc" },
     }),
