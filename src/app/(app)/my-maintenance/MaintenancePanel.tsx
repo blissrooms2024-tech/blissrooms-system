@@ -88,6 +88,10 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
       toast.warning(t("请填标题, 简单说一下什么坏了", "Please enter a title — briefly describe what's broken"));
       return;
     }
+    if (photos.length === 0) {
+      toast.warning(t("请拍照上传，至少 1 张照片", "Please add at least 1 photo"));
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch(`/api/contracts/${contractCode}/maintenance`, {
@@ -133,9 +137,15 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
             onChange={(e) => setDescription(e.target.value)}
           />
           <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              📷 {t("照片（必填，最多 3 张）", "Photos (required, up to 3)")}
+            </label>
+            <p className="mb-1.5 text-xs text-gray-500">
+              {t("请拍坏掉的地方，我们看了照片比较快安排师傅。", "Photograph what's broken — it helps us send the right technician faster.")}
+            </p>
             <input
               type="file"
-              accept="image/*,application/pdf"
+              accept="image/*"
               onChange={(e) => e.target.files?.[0] && addPhoto(e.target.files[0])}
               className="block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2.5 sm:file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark"
             />
@@ -150,14 +160,24 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
                       📄 PDF
                     </div>
                   ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={i} src={p} alt="" className="h-14 w-14 rounded-lg object-cover" />
+                    <div key={i} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setPhotos((arr) => arr.filter((_, j) => j !== i))}
+                        aria-label={t("删除照片", "Remove photo")}
+                        className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-sm text-white shadow"
+                      >
+                        ×
+                      </button>
+                    </div>
                   )
                 )}
               </div>
             )}
           </div>
-          <button type="submit" disabled={submitting} className="btn-primary w-full">
+          <button type="submit" disabled={submitting || photos.length === 0} className="btn-primary w-full">
             {submitting ? t("提交中...", "Submitting...") : t("提交报修", "Submit Request")}
           </button>
         </form>
