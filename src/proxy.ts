@@ -31,7 +31,8 @@ const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
 // for any authenticated role (defense-in-depth role checks also happen per-page/route).
 const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/dashboard", roles: ["BOSS", "ADMIN"] },
-  { prefix: "/more", roles: ["BOSS", "ADMIN"] },
+  // 更多 — the same page for every role with a phone bottom bar (docs/RULES.md 第 15 条).
+  { prefix: "/more", roles: ["BOSS", "ADMIN", "AGENT", "TENANT"] },
   { prefix: "/my-home", roles: ["TENANT"] },
   { prefix: "/utilities", roles: ["BOSS", "ADMIN"] },
   { prefix: "/meetings", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
@@ -64,10 +65,11 @@ async function verify(token: string): Promise<SessionPayload | null> {
     // ACTIVE, otherwise a deleted/disabled user (including one wiped via the danger-zone
     // reset) keeps browsing for the rest of their 6-hour token lifetime. Proxy runs on the
     // Node.js runtime by default in Next.js 16, so a real Prisma query here is fine.
-    const user = await prisma.user.findUnique({ where: { id: session.sub }, select: { status: true } });
+    const user = await prisma.user.findUnique({ where: { id: session.sub }, select: { status: true, role: true, alsoBoss: true, alsoAgent: true } });
     if (!user || user.status !== "ACTIVE") return null;
 
-    return session;
+    // The role as the account has it now (same as getRealUser), so a role change applies at once.
+    return { ...session, role: user.role, alsoBoss: user.alsoBoss, alsoAgent: user.alsoAgent };
   } catch {
     return null;
   }

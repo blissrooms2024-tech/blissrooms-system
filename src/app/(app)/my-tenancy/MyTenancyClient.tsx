@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { RULES, contractStatusLabel } from "@/lib/config";
+import { RULES, contractStatusLabel, contractStatusTone } from "@/lib/config";
+import { PILL } from "@/components/Pill";
+import { PageNote, PageTitle } from "@/components/PageUI";
 import { fmtDate } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -14,6 +16,7 @@ import WarningLettersModal from "./WarningLettersModal";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
 import TenantWifiCard from "@/components/TenantWifiCard";
+import TenantAmendments from "@/components/TenantAmendments";
 
 interface Card {
   contractCode: string;
@@ -195,18 +198,14 @@ export default function MyTenancyClient({
     }
   }
 
-  if (error) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!cards) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
-  if (cards.length === 0) {
-    return (
-      <div className="rounded-xl bg-white p-4 sm:p-5 text-center text-gray-400 shadow-sm">
-        {t("你还没有租约", "You don't have a tenancy yet")}
-      </div>
-    );
-  }
+  const title = <PageTitle title={t("我的租约", "My tenancy")} subtitle={t("合同、IC、个人资料、续约或搬出", "Your agreement, IC, personal info, renewal or moving out")} />;
+  if (error) return <div className="app-type space-y-3">{title}<PageNote tone="error">{error}</PageNote></div>;
+  if (!cards) return <div className="app-type space-y-3">{title}<PageNote>{t("载入中...", "Loading...")}</PageNote></div>;
+  if (cards.length === 0) return <div className="app-type space-y-3">{title}<PageNote>{t("你还没有租约", "You don't have a tenancy yet")}</PageNote></div>;
 
   return (
-    <div className="space-y-5">
+    <div className="app-type space-y-4">
+      {title}
       <TenantSetup
         cards={cards}
         userCode={userCode}
@@ -219,6 +218,7 @@ export default function MyTenancyClient({
           setEditingInfo(cards.find((x) => x.contractCode === code) ?? null);
         }}
       />
+      <TenantAmendments onSigned={load} />
       <TenantWifiCard />
       {cards.map((c) => {
         const icDone = c.hasICFront && c.hasICBack;
@@ -238,25 +238,20 @@ export default function MyTenancyClient({
         );
 
         return (
-          <div key={c.contractCode} className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-br from-brand to-fuchsia-600 px-4 py-4 text-white sm:px-5">
-              <div>
-                <div className="text-lg font-bold">{c.contractCode}</div>
-                <div className="text-sm opacity-90">🏠 {c.roomCode}</div>
-                {c.carparkRoomCode && (
-                  <div className="text-sm opacity-90">
-                    🚗 {c.carparkRoomCode}
-                    {c.carparkLotNumber ? ` (Lot ${c.carparkLotNumber})` : ""}
-                  </div>
-                )}
+          <div key={c.contractCode} className="overflow-hidden rounded-[20px] bg-white shadow-[0_1px_2px_rgba(30,27,46,0.04),0_12px_28px_-18px_rgba(76,29,149,0.22)]">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-gray-50 px-4 pb-3 pt-4 sm:px-5">
+              <div className="min-w-0">
+                <div className="text-[15px] font-semibold text-gray-900">{c.contractCode}</div>
+                <div className="text-xs text-gray-500">
+                  {c.roomCode}
+                  {c.carparkRoomCode && ` · ${t("车位", "Carpark")} ${c.carparkRoomCode}${c.carparkLotNumber ? ` (Lot ${c.carparkLotNumber})` : ""}`}
+                </div>
               </div>
-              <div className="rounded-full bg-white/20 px-3.5 py-1 text-xs font-semibold">
-                {contractStatusLabel(c.status, locale)}
-              </div>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[contractStatusTone(c.status)]}`}>{contractStatusLabel(c.status, locale)}</span>
             </div>
 
             <div className="border-b border-gray-50 px-4 py-4 sm:px-5">
-              <b className="mb-2.5 block text-sm text-gray-600">{t("📋 合同 & 付款流程", "📋 Contract & Payment Progress")}</b>
+              <h2 className="mb-2.5 text-[15px] font-semibold text-gray-900">{t("合同 & 付款流程", "Contract & payment progress")}</h2>
               {flow.nextAction && (
                 <div
                   className={`mb-2.5 rounded-lg px-3.5 py-2.5 text-sm ${

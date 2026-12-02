@@ -143,6 +143,12 @@ model User {
   phone        String?
   ic           String?
   commRate     Decimal?   @db.Decimal(6, 4)
+  /// An Admin who also works as an Agent: can be a contract's 负责 Agent and gets commission like
+  /// one (「也做 Agent」on the user — docs/RULES.md 第 6 条). Only meaningful for ADMIN.
+  alsoAgent    Boolean    @default(false)
+  /// An Admin who is also a Boss (shareholder): everything a Boss can do on top of Admin's work
+  /// (「也是 Boss」on the user — docs/RULES.md 第 16 条). Only meaningful for ADMIN.
+  alsoBoss     Boolean    @default(false)
   /// Bank details for paying out commissions (agents) or wages (in-house workers).
   bankName          String?
   bankAccountName   String?
@@ -331,6 +337,10 @@ model Contract {
   tenantSignature String?
   tenantSignDate  DateTime?
 
+  /// Set when the tenant cancelled before moving in and the booking money was kept
+  /// (「取消 + 没收 Booking」). The contract is TERMINATED, nothing more is owed on it, and its
+  /// agent gets half a month's rent as commission straight away (docs/RULES.md 第 5、6 条).
+  bookingForfeitedAt DateTime?
   commAmount Decimal?  @db.Decimal(10, 2)
   commStatus String?   @default("Pending")
   commPaidAt DateTime?
@@ -377,6 +387,7 @@ model Contract {
   vouchers            Voucher[]
   utilityExemptions   UtilityExemption[]
   utilityCredits      UtilityCredit[]
+  amendments          ContractAmendment[]
 
   @@index([status])
   @@index([agentId])
@@ -609,6 +620,44 @@ model ExpenseClaim {
   @@index([submittedById])
   @@index([propertyId])
   @@index([receiptNo])
+}
+
+/// 合同修改 — a change to a signed tenancy agreement that the tenant agrees to and signs
+/// (docs/RULES.md 第 14 条, lib/amendments.ts). Admin writes what changes and, optionally, what
+/// the system applies once the tenant has signed: a new monthly rent / carpark from a month, a
+/// new expiry date, a monthly fixed fee added or stopped from a month. Nothing applies before
+/// the tenant signs, and every step keeps its time.
+model ContractAmendment {
+  id              String    @id @default(cuid())
+  amendmentCode   String    @unique
+  contractId      String
+  contract        Contract  @relation(fields: [contractId], references: [id])
+  title           String
+  details         String
+  /// What applies once signed: { rent?: { room?, carpark?, from: "YYYY-MM" }, expiry?: "YYYY-MM-DD",
+  /// fees?: [{ label, amount, from: "YYYY-MM" }] } — a fee of 0 stops it from that month.
+  changes         Json      @default("{}")
+  /// SENT (waiting for the tenant) → SIGNED | QUESTION (tenant asked something; can still sign) |
+  /// CANCELLED (Admin withdrew it).
+  status          String    @default("SENT")
+  createdById     String
+  createdByName   String
+  createdAt       DateTime  @default(now())
+  /// The signature it was signed with (the tenant's saved one, or one drawn for it).
+  tenantSignature String?
+  signedAt        DateTime?
+  signedIp        String?
+  signedUserAgent String?
+  /// The tenant's questions, each line stamped with its time.
+  question        String?
+  questionAt      DateTime?
+  /// What the system changed when it was signed (bills updated / opened, expiry moved).
+  appliedNote     String?
+  cancelledAt     DateTime?
+  cancelledByName String?
+
+  @@index([contractId])
+  @@index([status])
 }
 
 model WarningLetter {

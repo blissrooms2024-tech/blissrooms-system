@@ -2,10 +2,11 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { tryApplyCreditToNewBill } from "@/lib/creditBalance";
-import { firstFullPeriod, monthlyRentAction } from "@/lib/rentSchedule";
+import { ADVANCE_METHOD, firstFullPeriod, monthlyRentAction } from "@/lib/rentSchedule";
+import { feeKey, feesForPeriod, rentForPeriod } from "@/lib/amendments";
+import { signedAmendmentsByContract } from "@/lib/amendmentServer";
 
-/** Payment method on a month the advance (预付租金) already paid. */
-export const ADVANCE_METHOD = "Booking Fee 抵扣";
+export { ADVANCE_METHOD };
 
 /** Opens next month's RENTAL bill (and CARPARK bill, if the contract has one) for every ACTIVE
  * contract, due on the 5th of that next month. Skips a contract whose expiredDate falls before
@@ -19,7 +20,11 @@ export const ADVANCE_METHOD = "Booking Fee 抵扣";
  * Which month gets what is monthlyRentAction (docs/RULES.md 第 1、8 条): nothing before the
  * contract's first full month (that part month is the Pro-rata); the first full month of a new
  * contract (waiveFirstMonthRent) is recorded as already paid by the advance — rent and carpark —
- * instead of billed, then the flag is cleared; every other month is a normal bill. */
+ * instead of billed, then the flag is cleared; every other month is a normal bill.
+ *
+ * A signed 合同修改 (docs/RULES.md 第 14 条) can change a month's rent / carpark from a month on
+ * (rentForPeriod) and add monthly fixed fees (feesForPeriod, billed as their own OTHER bills) —
+ * the prepaid first month always stays at the contract's own amounts. */
 export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
   const now = new Date();
   const nextMonthYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
@@ -32,8 +37,11 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
     include: { room: true, tenant: true },
   });
 
+  const amendmentsOf = await signedAmendmentsByContract(contracts.map((c) => c.id));
+
   let rentalCreated = 0;
   let carparkCreated = 0;
+  let feesCreated = 0;
   let skippedExpiring = 0;
   let waivedByBookingFee = 0;
   let skippedBeforeFirstMonth = 0;
@@ -70,6 +78,9 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
       // Its first full month went by without a run — the advance was for that month.
       await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
     }
+    // This month's amounts after any signed 合同修改 (the advance month keeps the contract's own).
+    const amendments = amendmentsOf.get(c.id) ?? [];
+    const rent = action === "advance" ? { room: Number(c.roomRental), carpark: Number(c.carparkRental) } : rentForPeriod(c, amendments, periodMonth);
 
     const existingRental = await prisma.payment.findFirst({
       where: { contractId: c.id, type: "RENTAL", periodMonth },
@@ -108,7 +119,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             tenantName: c.tenantName,
             periodMonth,
             type: "RENTAL",
-            amountDue: c.roomRental,
+            amountDue: rent.room,
             amountPaid: 0,
             dueDate,
             status: "PENDING",
@@ -116,7 +127,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
           },
         });
         rentalCreated++;
-        const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, Number(c.roomRental));
+        const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, rent.room);
         if (settledByCredit) {
           creditApplied++;
         } else if (c.tenant) {
@@ -127,7 +138,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
               contractCode: c.contractCode,
               roomCode: c.room.roomCode,
               type: "RENTAL",
-              amountDue: Number(c.roomRental),
+              amountDue: rent.room,
               amountPaid: 0,
               dueDate: dueDate.toISOString(),
               periodMonth,
@@ -138,7 +149,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
       }
     }
 
-    if (Number(c.carparkRental) > 0) {
+    if (rent.carpark > 0) {
       const existingCarpark = await prisma.payment.findFirst({
         where: { contractId: c.id, type: "CARPARK", periodMonth },
       });
@@ -174,7 +185,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             tenantName: c.tenantName,
             periodMonth,
             type: "CARPARK",
-            amountDue: c.carparkRental,
+            amountDue: rent.carpark,
             amountPaid: 0,
             dueDate,
             status: "PENDING",
@@ -182,7 +193,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
           },
         });
         carparkCreated++;
-        const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, Number(c.carparkRental));
+        const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, rent.carpark);
         if (settledByCredit) {
           creditApplied++;
         } else if (c.tenant) {
@@ -193,7 +204,7 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
               contractCode: c.contractCode,
               roomCode: c.room.roomCode,
               type: "CARPARK",
-              amountDue: Number(c.carparkRental),
+              amountDue: rent.carpark,
               amountPaid: 0,
               dueDate: dueDate.toISOString(),
               periodMonth,
@@ -203,7 +214,56 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
         }
       }
     }
+
+    // Monthly fixed fees from signed 合同修改 — each its own bill, once per month.
+    for (const fee of feesForPeriod(amendments, periodMonth)) {
+      const existing = await prisma.payment.findFirst({
+        where: { contractId: c.id, type: "OTHER", periodMonth, customLabel: { equals: fee.label, mode: "insensitive" } },
+        select: { id: true, customLabel: true },
+      });
+      if (existing && feeKey(existing.customLabel ?? "") === feeKey(fee.label)) continue;
+      const paymentCode = await newId("PY");
+      const payment = await prisma.payment.create({
+        data: {
+          paymentCode,
+          contractId: c.id,
+          roomCode: c.room.roomCode,
+          tenantId: c.tenantId,
+          tenantName: c.tenantName,
+          periodMonth,
+          type: "OTHER",
+          customLabel: fee.label,
+          amountDue: fee.amount,
+          amountPaid: 0,
+          dueDate,
+          status: "PENDING",
+          recordedBy,
+          notes: "每月固定费用（合同修改）",
+        },
+      });
+      feesCreated++;
+      const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, fee.amount);
+      if (settledByCredit) {
+        creditApplied++;
+      } else if (c.tenant) {
+        await notifyTenantBillCreated(
+          c.tenant,
+          {
+            paymentCode,
+            contractCode: c.contractCode,
+            roomCode: c.room.roomCode,
+            type: "OTHER",
+            amountDue: fee.amount,
+            amountPaid: 0,
+            dueDate: dueDate.toISOString(),
+            periodMonth,
+            label: fee.label,
+          },
+          "system-cron"
+        );
+      }
+    }
   }
 
-  return { periodMonth, rentalCreated, carparkCreated, skippedExpiring, skippedBeforeFirstMonth, waivedByBookingFee, creditApplied };
+  return { periodMonth, rentalCreated, carparkCreated, feesCreated, skippedExpiring, skippedBeforeFirstMonth, waivedByBookingFee, creditApplied };
 }

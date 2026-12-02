@@ -82,17 +82,20 @@ export default function ContractForm({
   vacantRooms,
   vacantCarparks,
   agents,
+  defaultAgentId = "",
   onCreated,
 }: {
   role: string;
   vacantRooms: VacantRoom[];
   vacantCarparks: VacantRoom[];
   agents: Agent[];
+  /** Admin who also works as an Agent: themselves, unless they pick someone else. */
+  defaultAgentId?: string;
   onCreated: () => void;
 }) {
   const toast = useToast();
   const t = useT();
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setForm] = useState<FormState>({ ...initialForm, agentId: defaultAgentId });
   const [manual, setManual] = useState<Set<AutoKey>>(new Set());
   // Pro-rata only when the Agent ticks it and types the days (move-in dates often shift, so
   // the days aren't guessed from the dates); the amount is then worked out.
@@ -311,7 +314,7 @@ export default function ContractForm({
       const data = await res.json().catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
       if (data.success) {
         toast.success(data.message);
-        setForm(initialForm);
+        setForm({ ...initialForm, agentId: defaultAgentId });
         setManual(new Set());
         setHasProrata(false);
         setRoomPick(EMPTY_PICK);
@@ -370,7 +373,7 @@ export default function ContractForm({
           {role === "ADMIN" && (
             <Field label={t("负责 Agent", "Assigned Agent")}>
               <select className="input" value={form.agentId} onChange={(e) => set("agentId", e.target.value)}>
-                <option value="">-- {t("选 Agent", "Select Agent")} --</option>
+                <option value="">-- {t("公司（没有佣金）", "Company (no commission)")} --</option>
                 {agents.map((a) => (
                   <option key={a.userCode} value={a.userCode}>
                     {a.name}

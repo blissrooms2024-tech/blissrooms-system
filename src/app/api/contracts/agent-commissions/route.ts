@@ -29,6 +29,7 @@ export async function GET() {
         commPaidAt: c.commPaidAt,
         auto: c.commission.auto,
         months: c.commission.months,
+        forfeited: c.commission.forfeited,
         autoAmount: c.commission.autoAmount,
         signed: c.commission.signed,
         movedIn: c.commission.movedIn,

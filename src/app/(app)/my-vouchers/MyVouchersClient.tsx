@@ -6,6 +6,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import { voucherGradient } from "@/lib/voucherTemplates";
+import { CARD, PageTitle } from "@/components/PageUI";
 
 interface Voucher {
   id: string;
@@ -73,9 +74,9 @@ export default function MyVouchersClient() {
   const inactive = vouchers?.filter((v) => !(v.status === "ISSUED" && new Date(v.expiryDate) >= now)) ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl bg-white p-4 sm:p-5 shadow-sm">
-        <h3 className="mb-1 text-base font-semibold text-brand">🎟️ {t("我的代金券", "My Vouchers")}</h3>
+    <div className="app-type space-y-3">
+      <PageTitle title={t("我的代金券", "My vouchers")} />
+      <div className={CARD}>
         <p className="mb-4 text-sm text-gray-500">
           {t(
             "公司给你的奖励/补偿，可以兑换抵扣账单 (效果跟现金一样)，截至日期前没兑换就会过期失效。",

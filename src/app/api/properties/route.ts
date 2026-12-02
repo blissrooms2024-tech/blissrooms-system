@@ -15,6 +15,7 @@ export async function GET() {
   if (!user || !["BOSS", "ADMIN", "AGENT"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
+  const owner = user.role === "BOSS" || user.role === "ADMIN";
 
   const properties = await prisma.property.findMany({
     where: user.role === "AGENT" ? AGENT_VISIBLE_UNIT : undefined,
@@ -47,10 +48,11 @@ export async function GET() {
       name: p.name,
       address: p.address,
       region: p.region,
-      landlord: p.landlord,
-      managementFeeRate: p.managementFeeRate ? Number(p.managementFeeRate) : null,
-      ownerRentalAmount: p.ownerRentalAmount ? Number(p.ownerRentalAmount) : null,
-      ownerDeposit: p.ownerDeposit ? Number(p.ownerDeposit) : null,
+      // Landlord / owner rent / management fee are for Boss and Admin only (docs/RULES.md 第 13 条).
+      landlord: owner ? p.landlord : null,
+      managementFeeRate: owner && p.managementFeeRate ? Number(p.managementFeeRate) : null,
+      ownerRentalAmount: owner && p.ownerRentalAmount ? Number(p.ownerRentalAmount) : null,
+      ownerDeposit: owner && p.ownerDeposit ? Number(p.ownerDeposit) : null,
       status: p.status,
       notes: p.notes,
       building: p.building?.name ?? null,

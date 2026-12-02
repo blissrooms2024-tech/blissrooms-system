@@ -14,6 +14,7 @@ import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
 import RoomRef from "@/components/RoomRef";
 import { monthsBetween, myDay } from "@/lib/tenure";
+import AmendmentsPanel from "./AmendmentsPanel";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -24,6 +25,8 @@ interface ContractDetail extends ActionableContract {
   commencementDate: string | null;
   expiredDate: string | null;
   moveOutNoticeDate: string | null;
+  /** 取消 + 没收 Booking. */
+  bookingForfeitedAt: string | null;
   tenureMonths: number | null;
   roomRental: number;
   carparkRental: number;
@@ -60,9 +63,11 @@ interface ContractDetail extends ActionableContract {
   _moveInDone: boolean;
   _isLegacy: boolean;
   _expired: boolean;
+  /** A signed 合同修改 moved the expiry date — the dates then differ from the 租期 on purpose. */
+  _expiryAmended?: boolean;
 }
 
-export default function ContractDetailClient({ contractId, role }: { contractId: string; role: string }) {
+export default function ContractDetailClient({ contractId, role, userId }: { contractId: string; role: string; userId?: string }) {
   const { locale, t } = useLanguage();
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [error, setError] = useState("");
@@ -110,6 +115,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
       outstanding: c._outstanding,
       isLegacy: c._isLegacy,
       isRenewal: !!c.renewedFromContractId,
+      forfeited: !!c.bookingForfeitedAt,
     },
     t
   );
@@ -150,6 +156,15 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
             ⚠️ {t("租金逾期超10天", "Rent overdue 10+ days")}
           </div>
         )}
+        {c.bookingForfeitedAt && (
+          <div className="mb-3.5 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            🚫{" "}
+            {t(
+              `租客取消，Booking 已没收（${fmtDate(c.bookingForfeitedAt)}）。不用再收钱；Agent 佣金是半个月租金（房租 + 车位）。`,
+              `Tenant cancelled — booking kept (${fmtDate(c.bookingForfeitedAt)}). Nothing more to collect; the agent's commission is half a month's rent.`
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <Info label={t("房间", "Room")}>
@@ -174,7 +189,10 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <Info label={t("到期日", "Expiry Date")}>{fmtDate(c.expiredDate)}</Info>
           <Info label={t("租期", "Tenure")}>
             {c.tenureMonths ? `${c.tenureMonths} ${t("个月", "months")}` : "-"}
-            {role !== "TENANT" && tenureByDates > 0 && tenureByDates !== c.tenureMonths && (
+            {role !== "TENANT" && c._expiryAmended && (
+              <span className="block text-xs text-gray-500">{t("到期日按合同修改改过（租期、佣金照原本）", "Expiry changed by an amendment (tenure and commission as signed)")}</span>
+            )}
+            {role !== "TENANT" && !c._expiryAmended && tenureByDates > 0 && tenureByDates !== c.tenureMonths && (
               <span className="block text-xs font-medium text-amber-700">
                 {t(
                   `⚠️ 按开始日和到期日算是 ${tenureByDates} 个月，跟租期不一样 — 请在「编辑合同」改对（佣金也按租期算）`,
@@ -190,11 +208,16 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
                 <span className={c._commission.state === "PAID" ? "text-green-700" : c._commission.state === "READY" ? "text-amber-600" : "text-gray-500"}>
                   ({c._commission.state === "PAID" ? t("已发", "Paid") : c._commission.state === "READY" ? t("待发", "To pay") : t("等入住/押金", "Waiting")})
                 </span>
-                {c._commission.auto && c._commission.months && (
+                {c._commission.auto && c._commission.forfeited && (
+                  <span className="block text-xs text-gray-500">
+                    {t("租客取消，Booking 没收：半个月租金（房租 + 车位）", "Tenant cancelled, booking kept: half a month's rent")}
+                  </span>
+                )}
+                {c._commission.auto && !c._commission.forfeited && c._commission.months && (
                   <span className="block text-xs text-gray-500">
                     {t(
-                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月房租`,
-                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent`
+                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月租金（房租 + 车位）`,
+                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent (room + carpark)`
                     )}
                   </span>
                 )}
@@ -284,6 +307,8 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
         )}
       </div>
 
+      <AmendmentsPanel contractCode={c.contractCode} role={role} onChanged={load} />
+
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">👤 {t("租客资料", "Tenant Information")}</h3>
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -309,7 +334,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">🔧 {t("操作", "Actions")}</h3>
-        <ContractActions contract={c} role={role} onChanged={load} variant="full" />
+        <ContractActions contract={c} role={role} userId={userId} onChanged={load} variant="full" />
       </div>
     </div>
   );

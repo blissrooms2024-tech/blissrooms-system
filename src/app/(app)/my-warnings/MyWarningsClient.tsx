@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useT } from "@/components/LanguageProvider";
 import { fmtDate } from "@/lib/format";
+import { CARD, PageTitle } from "@/components/PageUI";
 
 interface Letter {
   letterCode: string;
@@ -34,8 +35,9 @@ export default function MyWarningsClient() {
   }, []);
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-5 shadow-sm">
-      <h3 className="text-base font-bold text-brand sm:text-lg">{t("⚠️ 警告信 Warning Letter", "⚠️ Warning Letters")}</h3>
+    <div className="app-type space-y-3">
+      <PageTitle title={t("警告信", "Warning letters")} />
+      <div className={CARD}>
 
       {error && <div className="mt-3 text-sm text-red-600">{error}</div>}
       {!letters && !error && <div className="mt-3 text-sm text-gray-500">{t("载入中...", "Loading...")}</div>}
@@ -64,6 +66,7 @@ export default function MyWarningsClient() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
