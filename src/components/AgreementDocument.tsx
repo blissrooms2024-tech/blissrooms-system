@@ -2,7 +2,17 @@
 
 import { TERMS, RULES, NOTICE_TITLES, utilExcludedItems } from "@/lib/contractContent";
 import { COMPANY, COMPANY_AUTO_SIGNATURE, CONTRACT_IMAGES } from "@/lib/config";
-import { fmtMoney, fmtDate } from "@/lib/format";
+import { fmtMoney, fmtDate, fmtDateTimeMY } from "@/lib/format";
+
+export interface AgreementAmendment {
+  amendmentCode: string;
+  title: string;
+  details: string;
+  /** What it changed, in English (lib/amendments describeChanges). */
+  lines: string[];
+  signedAt: string | null;
+  tenantSignature: string | null;
+}
 
 export interface AgreementContract {
   contractCode: string;
@@ -45,6 +55,8 @@ export interface AgreementContract {
   agentSignDate: string | null;
   tenantSignature: string | null;
   tenantSignDate: string | null;
+  /** 合同修改 the tenant signed (docs/RULES.md 第 14 条), printed at the end. */
+  amendments?: AgreementAmendment[];
 }
 
 const DOC_STYLE = `
@@ -532,6 +544,37 @@ export default function AgreementDocument({
         <Sig name={c.tenantName} ic={c.tenantIc} role="Tenant" {...tenantSig("particulars")} />
         <Sig name={c.agentName} ic={c.agentIc} img={c.agentSignature} date={c.agentSignDate} role="Negotiator" stamp={companyStamp} />
       </div>
+
+      {/* ===== AMENDMENTS the tenant agreed to and signed after this agreement ===== */}
+      {!!c.amendments?.length && (
+        <>
+          <h2 style={{ pageBreakBefore: "always" }}>AMENDMENTS TO THIS AGREEMENT</h2>
+          <p>
+            The following amendments were agreed to and signed by the Tenant after this Agreement. Each forms part of this
+            Agreement from the date it was signed; all other terms remain unchanged.
+          </p>
+          {c.amendments.map((a, i) => (
+            <div key={a.amendmentCode} style={{ pageBreakInside: "avoid", border: "1px solid #ccc", borderRadius: 4, padding: "8px 10px", margin: "10px 0" }}>
+              <div style={{ fontWeight: 700 }}>
+                Amendment {i + 1} ({a.amendmentCode}): {a.title}
+              </div>
+              <p style={{ whiteSpace: "pre-line", margin: "4px 0" }}>{a.details}</p>
+              {a.lines.length > 0 && (
+                <ul style={{ margin: "4px 0 4px 18px" }}>
+                  {a.lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              )}
+              <div style={{ marginTop: 8 }}>
+                Tenant Signature:{" "}
+                {a.tenantSignature ? <img src={a.tenantSignature} alt="signature" style={{ maxHeight: 40, verticalAlign: "middle" }} /> : "____________________________"}
+                &nbsp;&nbsp; Signed: {a.signedAt ? fmtDateTimeMY(a.signedAt) : "____________"}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
 
       {showAppendix && NP}
 

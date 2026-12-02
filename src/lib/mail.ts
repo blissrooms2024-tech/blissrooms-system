@@ -2,7 +2,7 @@ import { Resend } from "resend";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTimeMY } from "@/lib/format";
 import { longDateZh, type Digest } from "@/lib/todoText";
 import { FINE_PER_DAY, finedDaily } from "@/lib/lateFees";
 import { TERMS } from "@/lib/contractContent";
@@ -150,6 +150,8 @@ interface BillInfo {
   amountPaid: number;
   dueDate?: string | null;
   periodMonth?: string | null;
+  /** An OTHER bill's own name (customLabel), shown instead of "Other". */
+  label?: string | null;
 }
 
 /** Fires whenever a tenant uploads a slip — every ACTIVE Admin gets pinged to go review it. */
@@ -178,7 +180,7 @@ export async function notifyTenantBillCreated(tenant: { name: string; email: str
     "New Bill",
     `<p>Hi ${tenant.name},</p>
      <p>You have a new bill. Please pay and upload your transaction slip as soon as possible:</p>
-     <p><b>${typeLabel(bill.type, bill.periodMonth)}</b> · RM${bill.amountDue.toFixed(2)}${bill.periodMonth ? ` · ${bill.periodMonth}` : ""}</p>
+     <p><b>${bill.label || typeLabel(bill.type, bill.periodMonth)}</b> · RM${bill.amountDue.toFixed(2)}${bill.periodMonth ? ` · ${bill.periodMonth}` : ""}</p>
      <p>Due date: ${fmtDate(bill.dueDate)}</p>
      <p style="color:#c0392b;">${
        finedDaily(bill.type)
@@ -187,7 +189,7 @@ export async function notifyTenantBillCreated(tenant: { name: string; email: str
      }</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Upload Transaction Slip</a></p>`
   );
-  return send(tenant.email, `Bliss Rooms — New Bill: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "BillCreated", bill.paymentCode, triggeredBy);
+  return send(tenant.email, `Bliss Rooms — New Bill: ${bill.label || typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "BillCreated", bill.paymentCode, triggeredBy);
 }
 
 /** Admin issues a voucher ahead of time — tenant redeems it themselves later from 我的代金券. */
@@ -646,6 +648,75 @@ export async function notifyAgentBookingForfeited(
 ) {
   const { subject, html } = bookingForfeitedAgentLetter(agent, n, commission);
   return send(agent.email, subject, html, "BookingForfeitedAgent", n.contractCode, triggeredBy);
+}
+
+// --- 合同修改 (docs/RULES.md 第 14 条) ---------------------------------------------------------
+
+export interface AmendmentMailInfo {
+  amendmentCode: string;
+  contractCode: string;
+  roomCode: string;
+  tenantName: string;
+  title: string;
+  details: string;
+}
+const nl2br = (s: string) => esc(s).replace(/\n/g, "<br>");
+
+/** A new amendment for the tenant to read and sign (or ask about). */
+export async function notifyTenantAmendmentSent(tenant: { name: string; email: string }, a: AmendmentMailInfo, lines: string[], triggeredBy: string) {
+  const html = wrap(
+    "Amendment to Your Tenancy Agreement",
+    `<p>Hi ${esc(tenant.name)},</p>
+     <p>There is an amendment to your tenancy agreement <b>${esc(a.contractCode)}</b> (${esc(a.roomCode)}) for you to review and sign:</p>
+     <p style="border-left:3px solid #0b5394;padding:6px 12px;background:#f2f6fb;"><b>${esc(a.title)}</b><br>${nl2br(a.details)}</p>
+     ${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     <p>Nothing changes until you sign. If anything is unclear, tap <b>I have a question</b> on the same page and we'll get back to you.</p>
+     <p><a href="${APP_URL}/my-tenancy" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Review &amp; Sign</a></p>`
+  );
+  return send(tenant.email, `Bliss Rooms — Amendment to Your Tenancy Agreement (${a.contractCode})`, html, "AmendmentSent", a.amendmentCode, triggeredBy);
+}
+
+/** Admin withdrew an amendment the tenant hadn't signed. */
+export async function notifyTenantAmendmentCancelled(tenant: { name: string; email: string }, a: AmendmentMailInfo, triggeredBy: string) {
+  const html = wrap(
+    "Amendment Withdrawn",
+    `<p>Hi ${esc(tenant.name)},</p>
+     <p>The amendment <b>${esc(a.title)}</b> to your tenancy agreement ${esc(a.contractCode)} has been withdrawn — nothing changes and there is nothing for you to sign.</p>`
+  );
+  return send(tenant.email, `Bliss Rooms — Amendment Withdrawn (${a.contractCode})`, html, "AmendmentCancelled", a.amendmentCode, triggeredBy);
+}
+
+async function activeAdmins() {
+  return prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+}
+
+/** The tenant signed: what the system changed, and anything Admin still has to sort out. Staff email, in Chinese. */
+export async function notifyAdminsAmendmentSigned(a: AmendmentMailInfo, signedAt: Date, done: string[], check: string[], triggeredBy: string) {
+  const html = wrap(
+    "租客已签合同修改",
+    `<p>${esc(a.tenantName)}（${esc(a.contractCode)}，${esc(a.roomCode)}）在 ${fmtDateTimeMY(signedAt)} 签了合同修改 <b>${esc(a.amendmentCode)}</b>：</p>
+     <p style="border-left:3px solid #0f766e;padding:6px 12px;background:#f0fdfa;"><b>${esc(a.title)}</b></p>
+     ${done.length ? `<p>系统已经做了：</p><ul>${done.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     ${check.length ? `<p style="color:#c0392b;"><b>请自己处理：</b></p><ul>${check.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(a.contractCode)}" style="background:#0f766e;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#0f766e"
+  );
+  const admins = await activeAdmins();
+  return Promise.all(admins.map((x) => send(x.email, `Bliss Rooms — ${a.contractCode} 租客已签合同修改 ${a.amendmentCode}`, html, "AmendmentSigned", a.amendmentCode, triggeredBy)));
+}
+
+/** The tenant asked about an amendment instead of signing. Staff email, in Chinese. */
+export async function notifyAdminsAmendmentQuestion(a: AmendmentMailInfo, question: string, triggeredBy: string) {
+  const html = wrap(
+    "租客对合同修改有问题",
+    `<p>${esc(a.tenantName)}（${esc(a.contractCode)}，${esc(a.roomCode)}）对合同修改 <b>${esc(a.amendmentCode)}「${esc(a.title)}」</b>有问题：</p>
+     <p style="border-left:3px solid #d97706;padding:6px 12px;background:#fffbeb;">${nl2br(question)}</p>
+     <p>请联络租客回答。回答了，租客还是可以在系统里签；要改内容的话，先取消这份，再开一份新的。</p>
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(a.contractCode)}" style="background:#d97706;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#d97706"
+  );
+  const admins = await activeAdmins();
+  return Promise.all(admins.map((x) => send(x.email, `Bliss Rooms — ${a.contractCode} 租客对合同修改有问题`, html, "AmendmentQuestion", a.amendmentCode, triggeredBy)));
 }
 
 /** An Agent self-registers — every ACTIVE Admin gets pinged to review and approve the account

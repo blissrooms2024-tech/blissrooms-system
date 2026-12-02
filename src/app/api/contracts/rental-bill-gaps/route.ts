@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { firstFullPeriod } from "@/lib/rentSchedule";
+import { rentForPeriod } from "@/lib/amendments";
+import { signedAmendmentsByContract } from "@/lib/amendmentServer";
 
 /** Admin's "which rooms still need this cycle's rental/carpark bill" check — mirrors the same
  * periodMonth and RENTAL+CARPARK logic the monthly cron (runMonthlyRentJob) uses, so it flags
@@ -39,6 +41,9 @@ export async function GET() {
     where: { type: { in: ["RENTAL", "CARPARK"] }, periodMonth: targetMonth, contractId: { in: contracts.map((c) => c.id) } },
     select: { contractId: true, type: true },
   });
+  // That month's amounts after any signed 合同修改 (docs/RULES.md 第 14 条), like the monthly run.
+  const amendmentsOf = await signedAmendmentsByContract(contracts.map((c) => c.id));
+  const rentOf = (c: (typeof contracts)[number]) => rentForPeriod(c, amendmentsOf.get(c.id) ?? [], targetMonth);
   const billedRentalSet = new Set(billed.filter((b) => b.type === "RENTAL").map((b) => b.contractId));
   const billedCarparkSet = new Set(billed.filter((b) => b.type === "CARPARK").map((b) => b.contractId));
 
@@ -49,16 +54,16 @@ export async function GET() {
       roomCode: c.room.roomCode,
       tenantName: c.tenantName,
       billType: "RENTAL" as const,
-      amount: Number(c.roomRental),
+      amount: rentOf(c).room,
     }));
   const carparkGaps = contracts
-    .filter((c) => Number(c.carparkRental) > 0 && !billedCarparkSet.has(c.id))
+    .filter((c) => rentOf(c).carpark > 0 && !billedCarparkSet.has(c.id))
     .map((c) => ({
       contractCode: c.contractCode,
       roomCode: c.room.roomCode,
       tenantName: c.tenantName,
       billType: "CARPARK" as const,
-      amount: Number(c.carparkRental),
+      amount: rentOf(c).carpark,
     }));
 
   const gaps = [...rentalGaps, ...carparkGaps].sort((a, b) => a.roomCode.localeCompare(b.roomCode));

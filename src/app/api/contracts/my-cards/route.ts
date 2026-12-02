@@ -21,7 +21,7 @@ export async function GET() {
     },
   });
 
-  const [money, moveForms, unpaidBills, openMaintenance, warningLetters] = await Promise.all([
+  const [money, moveForms, unpaidBills, openMaintenance, warningLetters, openAmendments] = await Promise.all([
     // 已收 / 还欠 / 押金还欠 — the same numbers the tenant's 账单 page and every staff page show.
     loadContractMoney(contracts),
     prisma.moveInOutForm.findMany({
@@ -43,6 +43,11 @@ export async function GET() {
       where: { contractId: { in: contracts.map((c) => c.id) } },
       select: { contractId: true },
     }),
+    // 合同修改 waiting for the tenant to sign (docs/RULES.md 第 14 条).
+    prisma.contractAmendment.findMany({
+      where: { contractId: { in: contracts.map((c) => c.id) }, status: { in: ["SENT", "QUESTION"] } },
+      select: { contractId: true },
+    }),
   ]);
 
   const moveSet = new Set(moveForms.map((m) => `${m.contractId}_${m.type}`));
@@ -52,6 +57,8 @@ export async function GET() {
   for (const m of openMaintenance) openMaintenanceCount.set(m.contractId, (openMaintenanceCount.get(m.contractId) ?? 0) + 1);
   const warningLetterCount = new Map<string, number>();
   for (const w of warningLetters) warningLetterCount.set(w.contractId, (warningLetterCount.get(w.contractId) ?? 0) + 1);
+  const amendmentCount = new Map<string, number>();
+  for (const a of openAmendments) amendmentCount.set(a.contractId, (amendmentCount.get(a.contractId) ?? 0) + 1);
 
   const cards = contracts.map((c) => {
     const m = money.get(c.id)!;
@@ -89,6 +96,7 @@ export async function GET() {
       unpaidBillCount: unpaidBillCount.get(c.id) ?? 0,
       openMaintenanceCount: openMaintenanceCount.get(c.id) ?? 0,
       warningLetterCount: warningLetterCount.get(c.id) ?? 0,
+      pendingAmendmentCount: amendmentCount.get(c.id) ?? 0,
       expiredDate: c.expiredDate,
       daysToExpiry,
       moveOutNoticeDate: c.moveOutNoticeDate,
