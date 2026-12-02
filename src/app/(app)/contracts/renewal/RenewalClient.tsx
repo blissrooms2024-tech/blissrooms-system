@@ -8,6 +8,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { fmtDate } from "@/lib/format";
 import { FEES, RULES } from "@/lib/config";
 import { renewalDates } from "@/lib/tenure";
+import { waNumber } from "@/lib/quote";
 import RoomRef from "@/components/RoomRef";
 
 interface Candidate {
@@ -27,15 +28,21 @@ interface Candidate {
   accessCardDeposit: number;
 }
 
-// Best-effort local-to-international normalization for a Malaysian mobile number, matching
-// the same logic used server-side when the renewal-request email builds its wa.me link.
+/** The message the 📱 WhatsApp button opens with, asking the tenant whether they want to renew
+ * (wording from Chloe, 2 Dec 2026). */
+function renewalWhatsAppText(tenantName: string) {
+  return [
+    `Hi ${tenantName}`,
+    "We would like to inform you that your current tenancy agreement is approaching its expiry date.",
+    "May we know if you are interested in renewing your tenancy for another term?",
+    "Kindly let us know your decision. Thank you! 😊",
+  ].join("\n\n");
+}
+
 function toWhatsAppLink(phone: string | null, tenantName: string) {
-  if (!phone) return null;
-  const digits = phone.replace(/\D/g, "");
-  if (!digits) return null;
-  const intl = digits.startsWith("0") ? "60" + digits.slice(1) : digits;
-  const text = encodeURIComponent(`Hi ${tenantName}, this is Bliss Rooms regarding your tenancy renewal. `);
-  return `https://wa.me/${intl}?text=${text}`;
+  const wa = waNumber(phone);
+  if (!wa) return null;
+  return `https://wa.me/${wa}?text=${encodeURIComponent(renewalWhatsAppText(tenantName))}`;
 }
 
 export default function RenewalClient() {
