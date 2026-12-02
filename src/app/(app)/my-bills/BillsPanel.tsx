@@ -360,13 +360,25 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                 {fmt(p.amountPaid)} · {fmtDate(p.paidDate)}
               </div>
             </div>
-            <Link
+            <div className="flex shrink-0 flex-col gap-1">
+            {p.receiptLink &&
+              (isPdfUrl(p.receiptLink) ? (
+                <a href={p.receiptLink} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700">
+                  📎 {t("交易单", "Slip")}
+                </a>
+              ) : (
+                <button type="button" onClick={() => setZoomUrl(p.receiptLink)} className="rounded-lg bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700">
+                  📎 {t("交易单", "Slip")}
+                </button>
+              ))}
+                        <Link
               href={`/receipt/${p.paymentCode}`}
               target="_blank"
               className="shrink-0 rounded-lg bg-brand-light px-3 py-2 text-xs font-semibold text-brand"
             >
               {t("🧾 收据", "🧾 Receipt")}
             </Link>
+            </div>
           </div>
         ))}
       </div>
@@ -377,7 +389,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
             <th className="px-2.5 py-1.5 font-semibold">{t("金额", "Amount")}</th>
             <th className="px-2.5 py-1.5 font-semibold">{t("日期", "Date")}</th>
             <th className="px-2.5 py-1.5 font-semibold">{t("Admin 审核", "Reviewed By")}</th>
-            <th className="px-2.5 py-1.5 font-semibold">{t("收据", "Receipt")}</th>
+            <th className="px-2.5 py-1.5 font-semibold">{t("交易单 / 收据", "Slip / Receipt")}</th>
           </tr>
         </thead>
         <tbody>
@@ -408,7 +420,17 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                 )}
               </td>
               <td className="px-2.5 py-1.5">
-                <Link href={`/receipt/${p.paymentCode}`} target="_blank" className="text-xs font-semibold text-brand underline">
+{p.receiptLink &&
+              (isPdfUrl(p.receiptLink) ? (
+                <a href={p.receiptLink} target="_blank" rel="noopener noreferrer" className="mb-1 block text-xs font-semibold text-gray-700 underline">
+                  📎 {t("交易单", "Slip")}
+                </a>
+              ) : (
+                <button type="button" onClick={() => setZoomUrl(p.receiptLink)} className="mb-1 block text-xs font-semibold text-gray-700 underline">
+                  📎 {t("交易单", "Slip")}
+                </button>
+              ))}
+                            <Link href={`/receipt/${p.paymentCode}`} target="_blank" className="text-xs font-semibold text-brand underline">
                   {t("🧾 查看 Receipt", "🧾 View Receipt")}
                 </Link>
               </td>
