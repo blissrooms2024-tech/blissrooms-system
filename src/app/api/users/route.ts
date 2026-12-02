@@ -71,6 +71,8 @@ export async function GET() {
         name: u.name,
         email: u.email,
         role: u.role,
+        alsoAgent: u.alsoAgent,
+        alsoBoss: u.alsoBoss,
         phone: u.phone,
         status: u.status,
         verified: u.verified,

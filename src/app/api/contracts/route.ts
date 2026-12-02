@@ -11,6 +11,7 @@ import { isTestUnit } from "@/lib/unitStatus";
 import { uploadDataUrl } from "@/lib/storage";
 import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
 import { loadContractMoney } from "@/lib/contractMoney";
+import { isAgentUser } from "@/lib/agents";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -105,6 +106,10 @@ async function handlePOST(req: NextRequest) {
   let agentName = user.name;
   if (user.role === "ADMIN") {
     const a = d.agentId ? await prisma.user.findUnique({ where: { userCode: d.agentId } }) : null;
+    // Only an Agent, or an Admin who also works as one (「也做 Agent」), can be the 负责 Agent.
+    if (a && !isAgentUser(a)) {
+      return NextResponse.json({ success: false, message: `${a.name} 不是 Agent，不能当负责 Agent` }, { status: 400 });
+    }
     if (a) {
       agentId = a.id;
       agentName = a.name;
