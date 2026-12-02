@@ -78,6 +78,7 @@
 - 用户资料以前的「佣金率」不用了
 - **谁可以当负责 Agent**（签 Agent 那栏、拿佣金、进销售排行）= `isAgentUser` / `AGENT_USERS_WHERE`（`src/lib/agents.ts`）：Agent，或在用户资料打勾「也做 Agent」的 Admin。所有 Agent 名单都用它，不要自己写 `role: "AGENT"`
 - 「也做 Agent」的 Admin 开合同：负责 Agent 自动是自己（可以改成别的 Agent，或选「公司」= 没有佣金）
+- 「也做 Agent」的 Admin 的合同跟 Agent 一样：批准时不会变成公司合同，自己在合同页签 Agent 名，佣金照第 6 条算；自己开的合同自己批准也可以（Chloe 2/12/2026 定）
 
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 

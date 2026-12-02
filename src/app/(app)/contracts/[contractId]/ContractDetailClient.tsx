@@ -62,7 +62,7 @@ interface ContractDetail extends ActionableContract {
   _expired: boolean;
 }
 
-export default function ContractDetailClient({ contractId, role }: { contractId: string; role: string }) {
+export default function ContractDetailClient({ contractId, role, userId }: { contractId: string; role: string; userId?: string }) {
   const { locale, t } = useLanguage();
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [error, setError] = useState("");
@@ -309,7 +309,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">🔧 {t("操作", "Actions")}</h3>
-        <ContractActions contract={c} role={role} onChanged={load} variant="full" />
+        <ContractActions contract={c} role={role} userId={userId} onChanged={load} variant="full" />
       </div>
     </div>
   );
