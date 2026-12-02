@@ -210,8 +210,8 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
                 {c._commission.auto && !c._commission.forfeited && c._commission.months && (
                   <span className="block text-xs text-gray-500">
                     {t(
-                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月房租`,
-                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent`
+                      `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月租金（房租 + 车位）`,
+                      `Automatic: ${c._commission.months}-month contract = ${c._commission.months}/12 of a month's rent (room + carpark)`
                     )}
                   </span>
                 )}
