@@ -10,7 +10,7 @@ import { monthsBetween, myDay } from "@/lib/tenure";
  * - 租客做完入住检查（Move-in 表），押金（押金、水电押金、门卡押金）全部付清以后，
  *   才变成「待发」；在那之前是「等入住/押金」，不能发放。
  * - 填了金额就用填的；没填就照上面自动算。
- * - 租客取消、按「取消 + 没收 Booking」（老板 2026-12-02 定）：Agent 拿半个月房租（月租 ÷ 2），
+ * - 租客取消、按「取消 + 没收 Booking」（老板 2026-12-02 定）：Agent 拿半个月租金（(房租 + 车位) ÷ 2，没有上限），
  *   马上「待发」，不用等入住和押金；不管哪天订的都算（公司开的、续约的、旧合同导入的还是没有）。
  *
  * Only contracts moving in on or after COMMISSION_AUTO_FROM get the automatic amount, so a
@@ -43,6 +43,8 @@ export interface CommissionTerms {
   expiredDate?: DateLike;
   tenureMonths?: number | null;
   roomRental: unknown;
+  /** Only the cancelled-booking commission counts it (half of room + carpark). */
+  carparkRental?: unknown;
   /** 取消 + 没收 Booking (lib/billBreakdown isBookingForfeited). */
   bookingForfeitedAt?: DateLike;
 }
@@ -52,12 +54,13 @@ export interface CommissionTerms {
 export const isLegacyContract = (c: CommissionTerms) =>
   !c.bookingForfeitedAt && !c.agentSignature && !c.tenantSignature && !["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(c.status);
 
-/** 租客取消、Booking 没收：Agent 拿半个月房租。 */
+/** 租客取消、Booking 没收：Agent 拿半个月租金。 */
 export const FORFEIT_COMMISSION_MONTHS = 0.5;
 
-/** The commission on a cancelled booking: half of one month's room rent (carpark not counted). */
-export function forfeitCommission(c: Pick<CommissionTerms, "roomRental">): number {
-  const rent = Number(c.roomRental) || 0;
+/** The commission on a cancelled booking: half of one month's rent, room + carpark (Chloe,
+ * 2 Dec 2026). No cap — it goes by the rent, not by how much booking was kept. */
+export function forfeitCommission(c: Pick<CommissionTerms, "roomRental" | "carparkRental">): number {
+  const rent = (Number(c.roomRental) || 0) + (Number(c.carparkRental) || 0);
   return Math.round(rent * FORFEIT_COMMISSION_MONTHS * 100) / 100;
 }
 

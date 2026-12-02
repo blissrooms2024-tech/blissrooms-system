@@ -490,8 +490,8 @@ export default function ContractActions({
                                 `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (set by hand earlier — change it on the Agent Commission page)`
                               )
                             : t(
-                                `Agent ${forfeitInfo.agentName} 佣金 ${fmtMoney(forfeitInfo.commission.amount)}（半个月房租），马上「待发」`,
-                                `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (half a month's rent), payable now`
+                                `Agent ${forfeitInfo.agentName} 佣金 ${fmtMoney(forfeitInfo.commission.amount)}（半个月租金：房租 + 车位），马上「待发」`,
+                                `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (half a month's rent incl. carpark), payable now`
                               )}
                     </li>
                   </ul>

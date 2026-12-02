@@ -84,7 +84,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
   const comm = plan.commission
     ? plan.commission.paid
       ? `Agent 佣金之前已经发了（RM${plan.commission.amount.toFixed(2)}）`
-      : `Agent ${contract.agentName} 佣金 RM${plan.commission.amount.toFixed(2)}${plan.commission.typed ? "（手动填的金额）" : "（半个月房租）"}，现在是「待发」`
+      : `Agent ${contract.agentName} 佣金 RM${plan.commission.amount.toFixed(2)}${plan.commission.typed ? "（手动填的金额）" : "（半个月租金：房租 + 车位）"}，现在是「待发」`
     : "这张合同没有 Agent 佣金";
   return NextResponse.json({
     success: true,

@@ -179,10 +179,11 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
 });
 
-test("租客取消 + 没收 Booking：Agent 拿半个月房租，马上待发；这张合同还欠 = 0", () => {
-  // 半个月房租（车位不算）
+test("租客取消 + 没收 Booking：Agent 拿半个月租金（房租 + 车位），马上待发；这张合同还欠 = 0", () => {
+  // 半个月租金 = (房租 + 车位) ÷ 2，没有上限
   assert.equal(forfeitCommission({ roomRental: 750 }), 375);
-  assert.equal(forfeitCommission({ roomRental: 801 }), 400.5);
+  assert.equal(forfeitCommission({ roomRental: 750, carparkRental: 150 }), 450);
+  assert.equal(forfeitCommission({ roomRental: 801, carparkRental: 0 }), 400.5);
 
   const base = { agentName: "Barry", status: "TERMINATED", agentSignature: null, tenantSignature: null, roomRental: 750, moveInDate: "2026-11-20", commAmount: null, commStatus: null };
   // 不管哪天订的都算（这张入住日在 1/12/2026 之前）；没取消就没有

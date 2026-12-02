@@ -183,7 +183,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
   };
   const howWorkedOut = (c: CommissionRow) =>
     c.auto && c.forfeited
-      ? t("租客取消，Booking 没收：半个月房租", "Tenant cancelled, booking kept: half a month's rent")
+      ? t("租客取消，Booking 没收：半个月租金（房租 + 车位）", "Tenant cancelled, booking kept: half a month's rent")
       : !c.auto || !c.months
       ? t("手动改的金额", "Amount set by hand")
       : c.months === 12

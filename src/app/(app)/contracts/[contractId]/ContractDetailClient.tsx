@@ -157,7 +157,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
           <div className="mb-3.5 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
             🚫{" "}
             {t(
-              `租客取消，Booking 已没收（${fmtDate(c.bookingForfeitedAt)}）。不用再收钱；Agent 佣金是半个月房租。`,
+              `租客取消，Booking 已没收（${fmtDate(c.bookingForfeitedAt)}）。不用再收钱；Agent 佣金是半个月租金（房租 + 车位）。`,
               `Tenant cancelled — booking kept (${fmtDate(c.bookingForfeitedAt)}). Nothing more to collect; the agent's commission is half a month's rent.`
             )}
           </div>
@@ -204,7 +204,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
                 </span>
                 {c._commission.auto && c._commission.forfeited && (
                   <span className="block text-xs text-gray-500">
-                    {t("租客取消，Booking 没收：半个月房租", "Tenant cancelled, booking kept: half a month's rent")}
+                    {t("租客取消，Booking 没收：半个月租金（房租 + 车位）", "Tenant cancelled, booking kept: half a month's rent")}
                   </span>
                 )}
                 {c._commission.auto && !c._commission.forfeited && c._commission.months && (
