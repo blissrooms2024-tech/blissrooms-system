@@ -13,6 +13,7 @@ import { maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef, { useCodeText } from "@/components/RoomRef";
+import FilePicker from "@/components/FilePicker";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -822,11 +823,10 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
             </div>
             <div>
               <label className="mb-1.5 block text-sm text-gray-600">{t("照片 (可选，最多3张)", "Photos (optional, up to 3)")}</label>
-              <input
-                type="file"
+              <FilePicker
+                onFiles={(f) => f[0] && addCreatePhoto(f[0])}
                 accept="image/*,application/pdf"
-                onChange={(e) => e.target.files?.[0] && addCreatePhoto(e.target.files[0])}
-                className="block w-full text-xs text-gray-500 file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-dark"
+                size="sm"
               />
               {createPhotos.length > 0 && (
                 <div className="mt-2 flex gap-2">

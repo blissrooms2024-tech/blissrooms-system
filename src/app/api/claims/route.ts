@@ -1,30 +1,37 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { newId } from "@/lib/id";
 import { serialize } from "@/lib/serialize";
-import { MANUAL_EXPENSE_CATEGORIES } from "@/lib/config";
 import {
-  canReviewClaims,
+  bossEditNeedsReason,
+  canApproveClaim,
+  canApproveClaims,
+  canClaimForOthers,
+  canPayClaim,
+  canSeeAllClaims,
   canSubmitClaims,
   canUseClaims,
-  isOwnUploadUrl,
+  canWithdraw,
+  CLAIM_CATEGORIES,
+  CLAIM_STATUSES,
+  CLAIM_SUBMIT_ROLES,
+  isOwnClaim,
   MAX_RECEIPTS_PER_CLAIM,
+  submitterCanEdit,
+  type ClaimStatus,
 } from "@/lib/claims";
+import { claimInclude, historyOf, resolveClaimInput, tellApprovers } from "@/lib/claimServer";
+import { COMPANY } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
 import { amountFromToken, findSameReceipt, receiptReaderOn } from "@/lib/receiptReader";
-
-const claimInclude = {
-  property: { select: { propertyCode: true, name: true } },
-  room: { select: { roomCode: true } },
-  expense: { select: { expenseCode: true } },
-} as const;
 
 /**
  * GET /api/claims?scope=mine|all&status=PENDING
  *  - scope=mine (default): the caller's own claims
- *  - scope=all: everyone's claims — Boss/Admin only
+ *  - scope=mine (default): the caller's own claims, and ones they claimed for someone (代报)
+ *  - scope=all: everyone's claims — Boss / Admin only
  * Always returns the unit/room pick-list for the submit form and the reviewer queue counts.
  */
 export async function GET(req: NextRequest) {
@@ -34,19 +41,17 @@ export async function GET(req: NextRequest) {
   }
 
   const scope = req.nextUrl.searchParams.get("scope") === "all" ? "all" : "mine";
-  if (scope === "all" && !canReviewClaims(user)) {
+  if (scope === "all" && !canSeeAllClaims(user)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
   const statusParam = req.nextUrl.searchParams.get("status");
-  const status =
-    statusParam && ["PENDING", "APPROVED", "REJECTED", "PAID"].includes(statusParam)
-      ? (statusParam as "PENDING" | "APPROVED" | "REJECTED" | "PAID")
-      : undefined;
+  const status = statusParam && (CLAIM_STATUSES as readonly string[]).includes(statusParam) ? (statusParam as ClaimStatus) : undefined;
+  const forOthers = canClaimForOthers(user);
 
-  const [claims, properties, counts] = await Promise.all([
+  const [claims, properties, counts, people] = await Promise.all([
     prisma.expenseClaim.findMany({
       where: {
-        ...(scope === "mine" ? { submittedById: user.sub } : {}),
+        ...(scope === "mine" ? { OR: [{ submittedById: user.sub }, { createdById: user.sub }] } : {}),
         ...(status ? { status } : {}),
       },
       include: claimInclude,
@@ -64,8 +69,16 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { propertyCode: "asc" },
     }),
-    canReviewClaims(user)
+    canSeeAllClaims(user)
       ? prisma.expenseClaim.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amount: true } })
+      : Promise.resolve([]),
+    // 代报: who Boss / Admin can claim for.
+    forOthers
+      ? prisma.user.findMany({
+          where: { status: "ACTIVE", role: { in: [...CLAIM_SUBMIT_ROLES] } },
+          select: { userCode: true, name: true },
+          orderBy: { name: "asc" },
+        })
       : Promise.resolve([]),
   ]);
 
@@ -76,38 +89,63 @@ export async function GET(req: NextRequest) {
     success: true,
     me: user.sub,
     canSubmit: canSubmitClaims(user),
-    canReview: canReviewClaims(user),
+    canSeeAll: canSeeAllClaims(user),
+    canApprove: canApproveClaims(user),
+    canPay: canPayClaim(user),
+    canClaimForOthers: forOthers,
+    people: people.map((p) => ({ userCode: p.userCode, name: p.name, isMe: p.userCode === user.userCode })),
+    companyAccount: `${COMPANY.BANK} ${COMPANY.ACC_NO}`,
     // The form reads receipt photos for you (ANTHROPIC_API_KEY set).
     canRead: canSubmitClaims(user) && receiptReaderOn(),
     claims: serialize(
-      claims.map((c) => ({
-        claimCode: c.claimCode,
-        status: c.status,
-        isMine: c.submittedById === user.sub,
-        submittedByName: c.submittedByName,
-        propertyCode: c.property?.propertyCode ?? null,
-        propertyName: c.property?.name ?? null,
-        roomCode: c.room?.roomCode ?? null,
-        category: c.category,
-        customLabel: c.customLabel,
-        amount: c.amount,
-        expenseDate: c.expenseDate,
-        periodMonth: c.periodMonth,
-        notes: c.notes,
-        receipts: c.receipts,
-        merchant: c.merchant,
-        receiptNo: c.receiptNo,
-        receiptAmount: c.receiptAmount,
-        reviewedByName: c.reviewedByName,
-        reviewedAt: c.reviewedAt,
-        rejectReason: c.rejectReason,
-        expenseCode: c.expense?.expenseCode ?? null,
-        paidAt: c.paidAt,
-        paidRef: c.paidRef,
-        paidSlip: c.paidSlip,
-        paidByName: c.paidByName,
-        createdAt: c.createdAt,
-      }))
+      claims.map((c) => {
+        const status = c.status as ClaimStatus;
+        const own = isOwnClaim(user, c);
+        const approver = canApproveClaims(user);
+        return {
+          claimCode: c.claimCode,
+          status,
+          isMine: c.submittedById === user.sub,
+          submittedById: c.submittedById,
+          submittedByName: c.submittedByName,
+          createdByName: c.createdByName,
+          propertyCode: c.property?.propertyCode ?? null,
+          propertyName: c.property?.name ?? null,
+          roomCode: c.room?.roomCode ?? null,
+          category: c.category,
+          customLabel: c.customLabel,
+          amount: c.amount,
+          expenseDate: c.expenseDate,
+          periodMonth: c.periodMonth,
+          notes: c.notes,
+          receipts: c.receipts,
+          merchant: c.merchant,
+          receiptNo: c.receiptNo,
+          receiptAmount: c.receiptAmount,
+          reviewedByName: c.reviewedByName,
+          reviewedAt: c.reviewedAt,
+          rejectReason: c.rejectReason,
+          expenseCode: c.expense?.expenseCode ?? null,
+          paidAt: c.paidAt,
+          paidRef: c.paidRef,
+          paidSlip: c.paidSlip,
+          paidByName: c.paidByName,
+          paidMethod: c.paidMethod,
+          paidFrom: c.paidFrom,
+          payBatch: c.payBatch,
+          history: historyOf(c),
+          createdAt: c.createdAt,
+          // What this person may do with it (the API checks again).
+          can: {
+            approve: status === "PENDING" && canApproveClaim(user, c),
+            pay: status === "APPROVED" && canPayClaim(user),
+            unapprove: status === "APPROVED" && approver,
+            edit: (own && submitterCanEdit(status)) || (approver && status !== "REJECTED"),
+            editNeedsReason: !(own && submitterCanEdit(status)) && bossEditNeedsReason(status),
+            withdraw: canWithdraw(status) && (own || approver),
+          },
+        };
+      })
     ),
     // The form picks a condo first, then the unit number in it.
     properties: properties.map(({ building, info, ...p }) => ({ ...p, building: building?.name ?? null, unitNo: info?.unitNo ?? null })),
@@ -119,7 +157,7 @@ const schema = z.object({
   /** Empty = company overhead (not tied to a unit). */
   propertyCode: z.string().trim().optional().default(""),
   roomCode: z.string().trim().optional().default(""),
-  category: z.enum(MANUAL_EXPENSE_CATEGORIES),
+  category: z.enum(CLAIM_CATEGORIES),
   customLabel: z.string().trim().max(60).optional().default(""),
   amount: z.coerce.number().positive().max(1_000_000),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -132,54 +170,59 @@ const schema = z.object({
   readToken: z.string().max(2000).optional().default(""),
   /** The person saw the "already claimed?" warning and is sure. */
   allowDuplicate: z.boolean().optional().default(false),
+  /** 代报: Boss / Admin claiming for this person (their user code). Empty = for myself. */
+  forUserCode: z.string().trim().max(40).optional().default(""),
+  /** Made by the phone for this one claim: sending it again (weak signal, double tap) returns
+   * the same claim instead of making a second one. */
+  clientKey: z.string().trim().min(8).max(64).optional(),
+  /** Part of 一次提交多笔: the form emails the approvers once for the whole lot (/api/claims/notify). */
+  notifyLater: z.boolean().optional().default(false),
 });
 
 async function handlePOST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !canSubmitClaims(user)) {
-    return NextResponse.json({ success: false, message: "只有 Admin 和 Worker 可以提交报销" }, { status: 403 });
+    return NextResponse.json({ success: false, message: "没有权限提交报销" }, { status: 403 });
   }
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    const missingReceipt = parsed.error.issues.some((i) => i.path[0] === "receipts");
-    return NextResponse.json(
-      { success: false, message: missingReceipt ? "请至少上传一张单据照片" : "资料格式不对" },
-      { status: 400 }
-    );
+    const missing = parsed.error.issues[0]?.path[0];
+    const message =
+      missing === "receipts" ? "请至少上传一张单据照片" : missing === "category" ? "请选类别" : missing === "expenseDate" ? "请选单据日期" : "资料格式不对";
+    return NextResponse.json({ success: false, message }, { status: 400 });
   }
   const d = parsed.data;
-  if (d.category === "OTHER" && !d.customLabel) {
-    return NextResponse.json({ success: false, message: "「其他」类型要填支出名称" }, { status: 400 });
-  }
-  if (!d.receipts.every(isOwnUploadUrl)) {
-    return NextResponse.json({ success: false, message: "单据文件无效，请重新上传" }, { status: 400 });
-  }
-  const expenseDate = new Date(`${d.expenseDate}T00:00:00.000Z`);
-  if (isNaN(expenseDate.getTime()) || expenseDate.getTime() > Date.now() + 24 * 3600 * 1000) {
-    return NextResponse.json({ success: false, message: "消费日期不能是未来" }, { status: 400 });
+
+  // Sent before (double tap / retry on a weak signal): hand back the claim it already made.
+  if (d.clientKey) {
+    const existing = await prisma.expenseClaim.findUnique({ where: { clientKey: d.clientKey }, select: { claimCode: true } });
+    if (existing) return NextResponse.json({ success: true, claimCode: existing.claimCode, repeat: true, message: `✅ 报销已提交: ${existing.claimCode}` });
   }
 
-  let propertyId: string | null = null;
-  let roomId: string | null = null;
-  if (d.propertyCode) {
-    const property = await prisma.property.findUnique({ where: { propertyCode: d.propertyCode } });
-    if (!property) return NextResponse.json({ success: false, message: "找不到这个单位" }, { status: 404 });
-    propertyId = property.id;
-    if (d.roomCode) {
-      const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode } });
-      if (!room || room.propertyId !== property.id) {
-        return NextResponse.json({ success: false, message: "这个房间不属于所选单位" }, { status: 400 });
-      }
-      roomId = room.id;
+  // 代报: whose claim it is.
+  let owner = { id: user.sub, name: user.name };
+  if (d.forUserCode && d.forUserCode !== user.userCode) {
+    if (!canClaimForOthers(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以代别人报销" }, { status: 403 });
+    const target = await prisma.user.findUnique({ where: { userCode: d.forUserCode }, select: { id: true, name: true, role: true, status: true } });
+    if (!target || target.status !== "ACTIVE" || !canSubmitClaims(target)) {
+      return NextResponse.json({ success: false, message: "找不到这位同事（或他不能报销）" }, { status: 400 });
     }
-  } else if (d.roomCode) {
-    return NextResponse.json({ success: false, message: "选房间前要先选单位" }, { status: 400 });
+    owner = { id: target.id, name: target.name };
   }
 
-  // The same receipt claimed twice (same receipt no., or same shop, day and amount): ask first.
+  const checked = await resolveClaimInput(d);
+  if ("error" in checked) return NextResponse.json({ success: false, message: checked.error }, { status: checked.status ?? 400 });
+
+  // The same receipt claimed twice, or the same person + day + amount: ask first.
   if (!d.allowDuplicate) {
-    const sameAs = await findSameReceipt({ merchant: d.merchant || null, receiptNo: d.receiptNo || null, amount: d.amount, date: d.expenseDate });
+    const sameAs = await findSameReceipt({
+      merchant: d.merchant || null,
+      receiptNo: d.receiptNo || null,
+      amount: d.amount,
+      date: d.expenseDate,
+      submittedById: owner.id,
+    });
     if (sameAs.length) {
       return NextResponse.json(
         { success: false, sameAs, message: `这张单据好像已经报过：${sameAs.map((c) => c.claimCode).join("、")}` },
@@ -190,27 +233,41 @@ async function handlePOST(req: NextRequest) {
   const receiptAmount = d.readToken ? await amountFromToken(d.readToken, user.sub, d.receipts) : null;
 
   const claimCode = await newId("CL");
-  await prisma.expenseClaim.create({
-    data: {
-      claimCode,
-      submittedById: user.sub,
-      submittedByName: user.name,
-      propertyId,
-      roomId,
-      category: d.category,
-      customLabel: d.customLabel || null,
-      amount: d.amount,
-      expenseDate,
-      periodMonth: d.expenseDate.slice(0, 7),
-      notes: d.notes || null,
-      receipts: d.receipts,
-      merchant: d.merchant || null,
-      receiptNo: d.receiptNo || null,
-      receiptAmount,
-    },
-  });
+  try {
+    await prisma.expenseClaim.create({
+      data: {
+        claimCode,
+        submittedById: owner.id,
+        submittedByName: owner.name,
+        createdById: owner.id === user.sub ? null : user.sub,
+        createdByName: owner.id === user.sub ? null : user.name,
+        clientKey: d.clientKey ?? null,
+        propertyId: checked.propertyId,
+        roomId: checked.roomId,
+        category: d.category,
+        customLabel: d.category === "OTHER" ? d.customLabel || null : null,
+        amount: d.amount,
+        expenseDate: checked.expenseDate,
+        periodMonth: d.expenseDate.slice(0, 7),
+        notes: d.notes || null,
+        receipts: d.receipts,
+        merchant: d.merchant || null,
+        receiptNo: d.receiptNo || null,
+        receiptAmount,
+      },
+    });
+  } catch (e) {
+    // Two sends of the same claim at the same moment: the other one won — return it.
+    if (d.clientKey && (e as { code?: string }).code === "P2002") {
+      const existing = await prisma.expenseClaim.findUnique({ where: { clientKey: d.clientKey }, select: { claimCode: true } });
+      if (existing) return NextResponse.json({ success: true, claimCode: existing.claimCode, repeat: true, message: `✅ 报销已提交: ${existing.claimCode}` });
+    }
+    throw e;
+  }
 
-  return NextResponse.json({ success: true, claimCode, message: `✅ 报销已提交: ${claimCode}，等待审批` });
+  if (!d.notifyLater) after(() => tellApprovers([claimCode], false, user.name));
+  const forWhom = owner.id === user.sub ? "" : `（代 ${owner.name} 报）`;
+  return NextResponse.json({ success: true, claimCode, message: `✅ 报销已提交: ${claimCode}${forWhom}，等待审批` });
 }
 
 export const POST = withActivity(handlePOST);

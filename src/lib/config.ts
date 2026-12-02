@@ -311,6 +311,8 @@ export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   TRANSPORT: "交通/油费/停车",
   ADVERTISING: "广告",
   OFFICE: "办公开销",
+  ENTERTAINMENT: "招待",
+  STAFF_MEAL: "员工餐",
   OTHER: "其他",
   VOUCHER: "代金券",
   COMMISSION: "Agent 佣金",
@@ -330,6 +332,8 @@ export const MANUAL_EXPENSE_CATEGORIES = [
   "TRANSPORT",
   "ADVERTISING",
   "OFFICE",
+  "ENTERTAINMENT",
+  "STAFF_MEAL",
   "OTHER",
 ] as const;
 export type ManualExpenseCategory = (typeof MANUAL_EXPENSE_CATEGORIES)[number];
@@ -350,6 +354,8 @@ export const EXPENSE_CATEGORY_LABELS_EN: Record<string, string> = {
   TRANSPORT: "Transport / Petrol / Parking",
   ADVERTISING: "Advertising",
   OFFICE: "Office",
+  ENTERTAINMENT: "Entertainment",
+  STAFF_MEAL: "Staff meal",
   OTHER: "Other",
   VOUCHER: "Voucher",
   COMMISSION: "Agent Commission",

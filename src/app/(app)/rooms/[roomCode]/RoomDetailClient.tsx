@@ -13,6 +13,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import RoomFurniture from "./RoomFurniture";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef from "@/components/RoomRef";
+import FilePicker from "@/components/FilePicker";
 
 interface RoomDetail {
   roomCode: string;
@@ -216,12 +217,10 @@ export default function RoomDetailClient({ roomCode, role }: { roomCode: string;
           )}
           {role === "ADMIN" && (
             <div className="mt-2">
-              <input
-                type="file"
+              <FilePicker
+                onFiles={(f) => f[0] && uploadPhoto(f[0])}
                 accept="image/*,application/pdf"
                 disabled={uploading}
-                onChange={(e) => e.target.files?.[0] && uploadPhoto(e.target.files[0])}
-                className="block text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
               />
               {uploading && <span className="ml-2 text-sm text-gray-500">{t("上传中...", "Uploading...")}</span>}
             </div>

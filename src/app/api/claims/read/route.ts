@@ -23,7 +23,7 @@ const schema = z.object({
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !canSubmitClaims(user)) {
-    return NextResponse.json({ success: false, message: "只有 Admin 和 Worker 可以提交报销" }, { status: 403 });
+    return NextResponse.json({ success: false, message: "没有权限提交报销" }, { status: 403 });
   }
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !parsed.data.receipts.every(isOwnUploadUrl)) {

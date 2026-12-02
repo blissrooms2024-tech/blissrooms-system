@@ -11,6 +11,7 @@ import { fmtDate, fmtDateTime, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import BreakdownPayAllModal from "./BreakdownPayAllModal";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import { CARD, CardTitle } from "@/components/PageUI";
+import FilePicker from "@/components/FilePicker";
 
 interface BreakdownRow {
   item: string;
@@ -251,8 +252,8 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                   <td colSpan={4} className="px-2.5 pt-2">
                     <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                       {t(
-                        "👇 剩下还欠的项目已经开了正式账单，请到下面「待处理账单」，在每张账单的 Choose File 上传付款证明。",
-                        "👇 The remaining items already have official bills — please scroll down to \"Pending Bills\" and upload your proof of payment using Choose File under each bill."
+                        "👇 剩下还欠的项目已经开了正式账单，请到下面「待处理账单」，在每张账单按「选择文件」上传付款证明。",
+                        "👇 The remaining items already have official bills — please scroll down to \"Pending Bills\" and upload your proof of payment with \"Choose file\" under each bill."
                       )}
                     </div>
                   </td>
@@ -326,12 +327,10 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                       <div className="mb-1 text-xs font-semibold text-gray-600">
                         {t("📤 上传这张账单的付款证明", "📤 Upload proof of payment for this bill")}
                       </div>
-                      <input
-                        type="file"
+                      <FilePicker
+                        onFiles={(f) => f[0] && uploadSlip(b.id, f[0])}
                         accept="image/*,application/pdf"
                         disabled={uploadingId === b.id}
-                        onChange={(e) => e.target.files?.[0] && uploadSlip(b.id, e.target.files[0])}
-                        className="block w-full text-sm text-gray-500 file:mr-3 file:py-2.5 sm:file:py-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
                       />
                       {uploadingId === b.id && <span className="ml-2 text-sm text-gray-500">{t("上传中...", "Uploading...")}</span>}
                     </div>

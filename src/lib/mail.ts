@@ -862,3 +862,66 @@ export async function sendTodoTeamWeekly(
   return send(boss.email, `Bliss Rooms — 团队逾期待办：${total} 项`, html, "TodoTeamWeekly", key, "system");
 }
 
+
+// --- 报销 (docs/RULES.md 第 17 条) — staff emails, in Chinese ----------------------------------
+
+export interface ClaimMailLine {
+  claimCode: string;
+  amount: number;
+  /** What it was for: category · shop · unit. */
+  what: string;
+}
+
+const claimList = (lines: ClaimMailLine[]) =>
+  `<ul>${lines.map((l) => `<li><b>${esc(l.claimCode)}</b> · RM${l.amount.toFixed(2)} · ${esc(l.what)}</li>`).join("")}</ul>` +
+  (lines.length > 1 ? `<p>合计 <b>RM${lines.reduce((s, l) => s + l.amount, 0).toFixed(2)}</b>（${lines.length} 笔）</p>` : "");
+
+/** Someone submitted (or re-sent after 退回修改) claims: one email per approver for the whole batch. */
+export async function notifyApproversClaimsSubmitted(
+  approvers: { name: string; email: string }[],
+  submitterName: string,
+  lines: ClaimMailLine[],
+  resubmitted: boolean,
+  triggeredBy: string
+) {
+  const subject = resubmitted
+    ? `Bliss Rooms — ${submitterName} 的报销改过了，要重新审批（${lines.length} 笔）`
+    : `Bliss Rooms — ${submitterName} 提交了 ${lines.length} 笔报销，等你审批`;
+  const intro = resubmitted ? `${esc(submitterName)} 的报销改过了（退回后改好，或已批准后改了金额），要重新审批：` : `${esc(submitterName)} 提交了报销：`;
+  for (const a of approvers) {
+    const html = wrap("报销等审批", `<p>${esc(a.name)} 你好，</p><p>${intro}</p>${claimList(lines)}${TODO_BTN("/claims", "去审批")}`, "#7c3aed");
+    await send(a.email, subject, html, "ClaimSubmitted", lines[0]?.claimCode ?? "", triggeredBy);
+  }
+}
+
+export type ClaimOutcome = "approved" | "returned" | "rejected" | "paid";
+
+/** Tell the person the claim is for what happened to it. */
+export async function notifyClaimOwner(
+  person: { name: string; email: string },
+  outcome: ClaimOutcome,
+  lines: ClaimMailLine[],
+  detail: { reason?: string; paidAt?: string; paidMethod?: string },
+  triggeredBy: string
+) {
+  const titles: Record<ClaimOutcome, string> = {
+    approved: "报销已批准",
+    returned: "报销退回修改",
+    rejected: "报销被拒绝",
+    paid: "报销已付款",
+  };
+  const body: Record<ClaimOutcome, string> = {
+    approved: "下面的报销已经批准，等付款：",
+    returned: "下面的报销被退回，请照原因改好后重新提交（编号不变）：",
+    rejected: "下面的报销被拒绝：",
+    paid: `下面的报销已经付给你${detail.paidAt ? `（${esc(detail.paidAt)}${detail.paidMethod ? `，${esc(detail.paidMethod)}` : ""}）` : ""}：`,
+  };
+  const html = wrap(
+    titles[outcome],
+    `<p>${esc(person.name)} 你好，</p><p>${body[outcome]}</p>${claimList(lines)}${
+      detail.reason ? `<p style="border-left:3px solid #c0392b;padding:6px 12px;background:#fdf2f2;">原因：${esc(detail.reason)}</p>` : ""
+    }${TODO_BTN("/claims", "打开我的报销")}`,
+    "#7c3aed"
+  );
+  return send(person.email, `Bliss Rooms — ${titles[outcome]}（${lines.map((l) => l.claimCode).join("、")}）`, html, `Claim_${outcome}`, lines[0]?.claimCode ?? "", triggeredBy);
+}

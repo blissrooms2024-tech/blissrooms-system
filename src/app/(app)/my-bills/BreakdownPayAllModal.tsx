@@ -7,6 +7,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtMoney } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 interface Item {
   item: string;
@@ -159,12 +160,11 @@ export default function BreakdownPayAllModal({
         </div>
         <div>
           <label className="mb-1.5 block text-sm text-gray-600">{t("付款证明", "Proof of Payment")}</label>
-          <input
-            type="file"
+          <FilePicker
+            onFiles={(f) => setFile(f[0] ?? null)}
             accept="image/*,application/pdf"
             disabled={submitting || total <= 0}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
+            showName={false}
           />
           {file && <div className="mt-1.5 text-xs text-gray-500">{t("已选择", "Selected")}: {file.name}</div>}
         </div>

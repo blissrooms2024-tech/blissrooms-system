@@ -4,23 +4,36 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Lightbox from "@/components/Lightbox";
+import FilePicker from "@/components/FilePicker";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
-import { fmtDate, fmtMoney } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { expenseCategoryLabelLocale } from "@/lib/config";
+import { claimsTotal } from "@/lib/claims";
 import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
-import NewClaimSheet, { type ClaimUnit } from "./NewClaimSheet";
+import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
+import EditClaimSheet from "./EditClaimSheet";
 import { sameReceipt } from "@/lib/receiptMatch";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
-type ClaimStatus = "PENDING" | "APPROVED" | "REJECTED" | "PAID";
+type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PAID";
+
+interface HistoryEntry {
+  at: string;
+  by: string;
+  action: string;
+  reason?: string;
+  before?: Record<string, unknown>;
+}
 
 interface Claim {
   claimCode: string;
   status: ClaimStatus;
   isMine: boolean;
+  submittedById: string;
   submittedByName: string;
+  createdByName: string | null;
   propertyCode: string | null;
   propertyName: string | null;
   roomCode: string | null;
@@ -42,7 +55,12 @@ interface Claim {
   paidRef: string | null;
   paidSlip: string | null;
   paidByName: string | null;
+  paidMethod: string | null;
+  paidFrom: string | null;
+  payBatch: string | null;
+  history: HistoryEntry[];
   createdAt: string;
+  can: { approve: boolean; pay: boolean; unapprove: boolean; edit: boolean; editNeedsReason: boolean; withdraw: boolean };
 }
 
 type Tab = "review" | "topay" | "all" | "mine";
@@ -50,14 +68,41 @@ type Tab = "review" | "topay" | "all" | "mine";
 function StatusBadge({ status }: { status: ClaimStatus }) {
   const { t } = useLanguage();
   const map: Record<ClaimStatus, { label: string; cls: string }> = {
-    PENDING: { label: t("待审批", "Pending"), cls: "bg-yellow-100 text-yellow-800" },
+    PENDING: { label: t("待审批", "Pending"), cls: "bg-amber-100 text-amber-800" },
+    RETURNED: { label: t("退回修改", "Returned"), cls: "bg-red-100 text-red-700" },
     APPROVED: { label: t("已批准·待付款", "Approved · to pay"), cls: "bg-blue-100 text-blue-800" },
-    REJECTED: { label: t("已拒绝", "Rejected"), cls: "bg-red-100 text-red-700" },
-    PAID: { label: t("已付款", "Paid"), cls: "bg-green-100 text-green-800" },
+    REJECTED: { label: t("已拒绝", "Rejected"), cls: "bg-gray-100 text-gray-600" },
+    PAID: { label: t("已付款", "Paid"), cls: "bg-teal-100 text-teal-800" },
   };
   const m = map[status];
   return <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${m.cls}`}>{m.label}</span>;
 }
+
+const HISTORY_ZH: Record<string, string> = {
+  edit: "修改",
+  return: "退回修改",
+  resubmit: "改好重新提交",
+  reject: "拒绝",
+  approve: "批准",
+  pay: "记录付款",
+  unapprove: "撤销批准",
+};
+const HISTORY_EN: Record<string, string> = {
+  edit: "Edited",
+  return: "Returned",
+  resubmit: "Fixed & resent",
+  reject: "Rejected",
+  approve: "Approved",
+  pay: "Paid",
+  unapprove: "Approval undone",
+};
+
+const PAY_METHODS = [
+  { value: "转账", en: "Bank transfer" },
+  { value: "现金", en: "Cash" },
+];
+
+type ReasonKind = "return" | "reject";
 
 export default function ClaimsClient({ role, openNew = false }: { role: string; openNew?: boolean }) {
   const codeText = useCodeText();
@@ -66,45 +111,57 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [me, setMe] = useState("");
   const [canSubmit, setCanSubmit] = useState(false);
-  const [canReview, setCanReview] = useState(false);
+  const [canSeeAll, setCanSeeAll] = useState(false);
+  const [canApprove, setCanApprove] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [companyAccount, setCompanyAccount] = useState("");
   const [claims, setClaims] = useState<Claim[]>([]);
   const [mine, setMine] = useState<Claim[]>([]);
   const [properties, setProperties] = useState<ClaimUnit[]>([]);
   const [canRead, setCanRead] = useState(false);
   const [summary, setSummary] = useState<Record<string, { count: number; amount: number }>>({});
-  const [tab, setTab] = useState<Tab>(role === "WORKER" ? "mine" : "review");
+  const [tab, setTab] = useState<Tab>(role === "BOSS" || role === "ADMIN" ? "review" : "mine");
   const [search, setSearch] = useState("");
   const [viewing, setViewing] = useState<string | null>(null);
+  const [draftCount, setDraftCount] = useState(0);
 
   // /claims?new=1 (the home page's "+" → 提交报销) opens the form straight away.
-  const [showForm, setShowForm] = useState(openNew && (role === "ADMIN" || role === "WORKER"));
+  const [showForm, setShowForm] = useState(openNew);
   useEffect(() => {
     // Drop ?new=1 so a refresh or Back doesn't pop the form open again.
     if (openNew) window.history.replaceState(null, "", "/claims");
   }, [openNew]);
 
-  // review actions
-  const [busy, setBusy] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<Claim | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-  const [paying, setPaying] = useState<Claim | null>(null);
-  const [payForm, setPayForm] = useState({ paidAt: todayStr(), paidRef: "", paidSlip: "" });
+  // actions
+  const [busy, setBusy] = useState(false);
+  const [reasonFor, setReasonFor] = useState<{ claim: Claim; kind: ReasonKind } | null>(null);
+  const [reason, setReason] = useState("");
+  const [paying, setPaying] = useState<Claim[] | null>(null);
+  const [payForm, setPayForm] = useState({ paidAt: todayStr(), paidMethod: "转账", paidFrom: "", paidRef: "", paidSlip: "" });
   const [slipUploading, setSlipUploading] = useState(false);
-  const [confirm, setConfirm] = useState<{ claim: Claim; kind: "approve" | "unapprove" | "delete" } | null>(null);
+  const [confirm, setConfirm] = useState<{ claims: Claim[]; kind: "approve" | "unapprove" | "delete" } | null>(null);
+  const [editing, setEditing] = useState<Claim | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [openHistory, setOpenHistory] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError("");
     try {
-      const reviewer = role === "BOSS" || role === "ADMIN";
+      const seeAll = role === "BOSS" || role === "ADMIN";
       const [allRes, mineRes] = await Promise.all([
-        reviewer ? fetch("/api/claims?scope=all").then((r) => r.json()) : Promise.resolve(null),
+        seeAll ? fetch("/api/claims?scope=all").then((r) => r.json()) : Promise.resolve(null),
         fetch("/api/claims?scope=mine").then((r) => r.json()),
       ]);
       if (!mineRes.success) throw new Error(mineRes.message);
       if (allRes && !allRes.success) throw new Error(allRes.message);
+      setMe(mineRes.me);
       setCanSubmit(mineRes.canSubmit);
-      setCanReview(mineRes.canReview);
+      setCanSeeAll(mineRes.canSeeAll);
+      setCanApprove(mineRes.canApprove);
+      setPeople(mineRes.canClaimForOthers ? mineRes.people : []);
+      setCompanyAccount(mineRes.companyAccount ?? "");
       setMine(mineRes.claims);
       setProperties(mineRes.properties);
       setCanRead(!!mineRes.canRead);
@@ -112,6 +169,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         setClaims(allRes.claims);
         setSummary(allRes.summary);
       }
+      setDraftCount(loadDraft(mineRes.me)?.items.length ?? 0);
     } catch (e) {
       setError((e as Error).message || t("加载失败", "Failed to load"));
     } finally {
@@ -124,6 +182,12 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  // A tab change drops the selection.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelected(new Set());
+  }, [tab]);
 
   const tabClaims = useMemo(() => {
     let list: Claim[];
@@ -152,8 +216,45 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
     );
   }, [tab, mine, claims, search, codeText]);
 
-  // Claims that look like the same receipt as another one on screen (someone pressed 还是提交,
-  // or two people claimed one receipt) — the reviewer should see that before approving.
+  // 待审批 / 待付款 are grouped by person: approve or pay one person's claims together.
+  const grouped = tab === "review" || tab === "topay";
+  const groups = useMemo(() => {
+    if (!grouped) return [{ id: "", name: "", list: tabClaims }];
+    const m = new Map<string, { id: string; name: string; list: Claim[] }>();
+    for (const c of tabClaims) {
+      const g = m.get(c.submittedById) ?? { id: c.submittedById, name: c.submittedByName, list: [] };
+      g.list.push(c);
+      m.set(c.submittedById, g);
+    }
+    return [...m.values()];
+  }, [grouped, tabClaims]);
+
+  const selectable = (c: Claim) => (tab === "review" ? c.can.approve : tab === "topay" ? c.can.pay : false);
+  const selectedClaims = tabClaims.filter((c) => selected.has(c.claimCode));
+
+  function toggle(c: Claim) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      // One person at a time.
+      const other = tabClaims.find((x) => next.has(x.claimCode) && x.submittedById !== c.submittedById);
+      if (other) {
+        next.clear();
+        toast.info(t("一次只能选同一个人的报销", "Pick one person's claims at a time"));
+      }
+      if (next.has(c.claimCode)) next.delete(c.claimCode);
+      else next.add(c.claimCode);
+      return next;
+    });
+  }
+
+  function toggleGroup(list: Claim[]) {
+    const pickable = list.filter(selectable);
+    const all = pickable.length > 0 && pickable.every((c) => selected.has(c.claimCode));
+    setSelected(all ? new Set() : new Set(pickable.map((c) => c.claimCode)));
+  }
+
+  // Claims that look like the same receipt as another one on screen — the approver should see
+  // that before approving.
   const sameAs = useMemo(() => {
     const seen = new Map<string, Claim>();
     for (const c of [...claims, ...mine]) if (c.status !== "REJECTED" && (c.merchant || c.receiptNo)) seen.set(c.claimCode, c);
@@ -165,48 +266,40 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
     return out;
   }, [claims, mine]);
 
-  function categoryLabel(c: { category: string; customLabel: string | null }) {
-    return expenseCategoryLabelLocale(c.category, c.customLabel, locale);
-  }
+  const categoryLabel = (c: { category: string; customLabel: string | null }) => expenseCategoryLabelLocale(c.category, c.customLabel, locale);
 
-  async function act(claim: Claim, body: Record<string, string>) {
-    setBusy(claim.claimCode);
+  async function call(url: string, init: RequestInit) {
+    setBusy(true);
     try {
-      const res = await fetch(`/api/claims/${claim.claimCode}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
+      const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
+      const data = await res.json().catch(() => ({ success: false, message: t("网络不稳，请再试一次", "Connection dropped — try again") }));
       if (data.success) {
         toast.success(data.message);
+        setSelected(new Set());
         load();
         return true;
       }
       toast.danger(data.message);
       return false;
+    } catch {
+      toast.danger(t("网络不稳，请再试一次", "Connection dropped — try again"));
+      return false;
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
-  async function removeClaim(claim: Claim) {
-    setBusy(claim.claimCode);
-    try {
-      const res = await fetch(`/api/claims/${claim.claimCode}`, { method: "DELETE" });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message);
-        load();
-      } else toast.danger(data.message);
-    } finally {
-      setBusy(null);
-    }
+  const act = (claim: Claim, body: Record<string, string>) => call(`/api/claims/${claim.claimCode}`, { method: "PATCH", body: JSON.stringify(body) });
+
+  /** One claim → its own route; several (one person's) → /api/claims/batch. */
+  function approveOrPay(list: Claim[], body: Record<string, string>) {
+    if (list.length === 1) return act(list[0], body);
+    return call("/api/claims/batch", { method: "POST", body: JSON.stringify({ ...body, claimCodes: list.map((c) => c.claimCode) }) });
   }
 
   async function uploadSlip(file: File | undefined) {
     if (!file) return;
-    if (isOversized(file)) return toast.warning(t("文件超过 3MB", "File is over 3MB"));
+    if (isOversized(file)) return toast.warning(t("文件太大", "File is too big"));
     setSlipUploading(true);
     try {
       const url = await uploadClaimFile(file);
@@ -218,37 +311,255 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
     }
   }
 
-  const reviewerTabs: { key: Tab; label: string; count?: number }[] = canReview
+  function startPay(list: Claim[]) {
+    setPaying(list);
+    setPayForm({ paidAt: todayStr(), paidMethod: "转账", paidFrom: companyAccount, paidRef: "", paidSlip: "" });
+  }
+
+  const reviewerTabs: { key: Tab; label: string; count?: number }[] = canSeeAll
     ? [
         { key: "review", label: t("待审批", "To review"), count: claims.filter((c) => c.status === "PENDING").length },
         { key: "topay", label: t("待付款", "To pay"), count: claims.filter((c) => c.status === "APPROVED").length },
         { key: "all", label: t("全部", "All") },
       ]
     : [];
-  const tabs = [...reviewerTabs, ...(canSubmit ? [{ key: "mine" as Tab, label: t("我的报销", "My claims"), count: undefined }] : [])];
+  const returnedMine = mine.filter((c) => c.status === "RETURNED").length;
+  const tabs = [...reviewerTabs, ...(canSubmit ? [{ key: "mine" as Tab, label: t("我的报销", "My claims"), count: returnedMine || undefined }] : [])];
 
   if (loading) return <div className="rounded-xl bg-white p-5 text-sm text-gray-400 shadow-sm">{t("加载中…", "Loading…")}</div>;
 
+  const card = (c: Claim) => {
+    const pick = selectable(c);
+    const dupesOf = c.status !== "REJECTED" ? sameAs.get(c.claimCode) : undefined;
+    return (
+      <div key={c.claimCode} className={`rounded-xl bg-white p-4 shadow-sm ${selected.has(c.claimCode) ? "ring-2 ring-brand" : ""}`}>
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-2.5">
+            {pick && (
+              <input
+                type="checkbox"
+                className="mt-1 h-5 w-5 shrink-0 accent-brand"
+                checked={selected.has(c.claimCode)}
+                onChange={() => toggle(c)}
+                aria-label={t(`选 ${c.claimCode}`, `Select ${c.claimCode}`)}
+              />
+            )}
+            <div className="min-w-0">
+              <div className="text-xs text-gray-400">
+                {c.claimCode} · {t("提交", "Sent")} {fmtDate(c.createdAt)}
+              </div>
+              <div className="text-lg font-bold">{fmtMoney(c.amount)}</div>
+              {c.receiptAmount != null &&
+                (Math.abs(c.amount - c.receiptAmount) >= 0.01 ? (
+                  <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    {t(`⚠ 单据上是 ${fmtMoney(c.receiptAmount)}，报了 ${fmtMoney(c.amount)}`, `⚠ Receipt says ${fmtMoney(c.receiptAmount)}, claimed ${fmtMoney(c.amount)}`)}
+                  </div>
+                ) : (
+                  <div className="text-xs text-teal-700">{t("✓ 跟单据上的金额一样", "✓ Matches the receipt")}</div>
+                ))}
+              {dupesOf && (
+                <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                  {t(`⚠ 可能跟 ${dupesOf.join("、")} 是同一张单据`, `⚠ May be the same receipt as ${dupesOf.join(", ")}`)}
+                </div>
+              )}
+            </div>
+          </div>
+          <StatusBadge status={c.status} />
+        </div>
+
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
+          {(!c.isMine || c.createdByName) && (
+            <>
+              <dt className="text-gray-500">{t("报销人", "Claimant")}</dt>
+              <dd>
+                <b>{c.submittedByName}</b>
+                {c.createdByName && <span className="text-xs text-gray-500"> · {t(`${c.createdByName} 代报`, `entered by ${c.createdByName}`)}</span>}
+              </dd>
+            </>
+          )}
+          <dt className="text-gray-500">{t("单位", "Unit")}</dt>
+          <dd>
+            {c.propertyCode ? (
+              <>
+                {c.roomCode ? <RoomRef roomCode={c.roomCode} /> : <UnitRef propertyCode={c.propertyCode} />}
+                {c.propertyName && <span className="text-gray-500"> · {c.propertyName}</span>}
+              </>
+            ) : (
+              <b>{t("公司开销", "Company overhead")}</b>
+            )}
+          </dd>
+          <dt className="text-gray-500">{t("类别", "Category")}</dt>
+          <dd>{categoryLabel(c)}</dd>
+          {c.merchant && (
+            <>
+              <dt className="text-gray-500">{t("店名", "Shop")}</dt>
+              <dd>
+                {c.merchant}
+                {c.receiptNo && <span className="text-gray-400"> · {t(`单号 ${c.receiptNo}`, `No. ${c.receiptNo}`)}</span>}
+              </dd>
+            </>
+          )}
+          <dt className="text-gray-500">{t("单据日期", "Receipt date")}</dt>
+          <dd>
+            {fmtDate(c.expenseDate)} <span className="text-xs text-gray-400">· P&L {c.periodMonth}</span>
+          </dd>
+          {c.notes && (
+            <>
+              <dt className="text-gray-500">{t("用途", "For")}</dt>
+              <dd className="whitespace-pre-wrap text-gray-700">{c.notes}</dd>
+            </>
+          )}
+        </dl>
+
+        {c.receipts.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {c.receipts.map((u) => (
+              <FileThumb key={u} url={u} onView={setViewing} />
+            ))}
+          </div>
+        )}
+
+        {c.status === "RETURNED" && c.rejectReason && (
+          <div className="mt-2.5 rounded-lg bg-red-50 p-2.5 text-xs text-red-700">
+            ↩️ {t("退回修改", "Returned")} · {c.reviewedByName}：<b>{c.rejectReason}</b>
+          </div>
+        )}
+        {(c.reviewedByName || c.paidAt) && c.status !== "RETURNED" && (
+          <div className="mt-2.5 space-y-0.5 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-600">
+            {c.reviewedByName && (c.status === "APPROVED" || c.status === "PAID") && (
+              <div>
+                ✅ {t("批准", "Approved by")}: {c.reviewedByName} · {fmtDate(c.reviewedAt)}
+                {c.expenseCode && ` · ${t("支出", "Expense")} ${c.expenseCode}`}
+              </div>
+            )}
+            {c.status === "REJECTED" && (
+              <div className="text-red-600">
+                ❌ {t("拒绝", "Rejected by")}: {c.reviewedByName} · {fmtDate(c.reviewedAt)} — {c.rejectReason}
+              </div>
+            )}
+            {c.paidAt && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                💰 {t("已付款", "Paid")} {fmtDate(c.paidAt)} · {c.paidByName}
+                {c.paidMethod && ` · ${c.paidMethod}`}
+                {c.paidFrom && ` · ${c.paidFrom}`}
+                {c.paidRef && ` · Ref ${c.paidRef}`}
+                {c.payBatch && ` · ${t(`一起付 ${c.payBatch}`, `paid together ${c.payBatch}`)}`}
+                {c.paidSlip && (
+                  <button onClick={() => (isPdfUrl(c.paidSlip!) ? window.open(c.paidSlip!, "_blank") : setViewing(c.paidSlip!))} className="text-brand underline">
+                    {t("转账单", "Slip")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {c.history.length > 0 && (
+          <div className="mt-2">
+            <button type="button" onClick={() => setOpenHistory(openHistory === c.claimCode ? null : c.claimCode)} className="text-xs text-gray-500 underline">
+              {openHistory === c.claimCode ? t("收起记录", "Hide history") : t(`记录（${c.history.length}）`, `History (${c.history.length})`)}
+            </button>
+            {openHistory === c.claimCode && (
+              <ul className="mt-1.5 space-y-1 border-l-2 border-gray-200 pl-2.5 text-xs text-gray-600">
+                {c.history.map((h, i) => (
+                  <li key={i}>
+                    <span className="text-gray-400">{fmtDateTime(h.at)}</span> · {h.by} · <b>{(locale === "en" ? HISTORY_EN : HISTORY_ZH)[h.action] ?? h.action}</b>
+                    {h.reason && <span> — {h.reason}</span>}
+                    {h.before && Object.keys(h.before).length > 0 && (
+                      <span className="block text-gray-400">
+                        {t("改之前：", "Before: ")}
+                        {Object.entries(h.before)
+                          .filter(([k]) => !["propertyId", "roomId", "receipts", "periodMonth"].includes(k))
+                          .map(([k, v]) => `${k}=${String(v ?? "—")}`)
+                          .join(" · ") || t("单位 / 照片", "unit / photos")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {c.can.approve && (
+            <>
+              <button disabled={busy} onClick={() => setConfirm({ claims: [c], kind: "approve" })} className="btn-primary flex-1 py-2.5">
+                ✅ {t("批准", "Approve")}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setReasonFor({ claim: c, kind: "return" });
+                  setReason("");
+                }}
+                className="flex-1 rounded-lg bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700 hover:bg-amber-100"
+              >
+                ↩️ {t("退回修改", "Return")}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setReasonFor({ claim: c, kind: "reject" });
+                  setReason("");
+                }}
+                className="rounded-lg bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-100"
+              >
+                ❌ {t("拒绝", "Reject")}
+              </button>
+            </>
+          )}
+          {c.can.pay && (
+            <button disabled={busy} onClick={() => startPay([c])} className="btn-primary flex-1 py-2.5">
+              💰 {t("记录已付款", "Record payment")}
+            </button>
+          )}
+          {c.can.edit && (
+            <button disabled={busy} onClick={() => setEditing(c)} className={c.status === "RETURNED" && c.isMine ? "btn-primary flex-1 py-2.5" : "btn-soft py-2.5"}>
+              ✏️ {c.status === "RETURNED" && c.isMine ? t("修改后重新提交", "Fix and resend") : t("修改", "Edit")}
+            </button>
+          )}
+          {c.can.unapprove && (
+            <button disabled={busy} onClick={() => setConfirm({ claims: [c], kind: "unapprove" })} className="btn-soft py-2.5">
+              ↩️ {t("撤销批准", "Undo approval")}
+            </button>
+          )}
+          {c.can.withdraw && (
+            <button disabled={busy} onClick={() => setConfirm({ claims: [c], kind: "delete" })} className="rounded-lg px-3 py-2.5 text-sm text-gray-500 hover:bg-gray-100">
+              🗑️ {c.isMine ? t("撤回", "Withdraw") : t("删除", "Delete")}
+            </button>
+          )}
+          {canApprove && c.isMine && c.status === "PENDING" && (
+            <div className="w-full text-xs text-gray-400">{t("自己的报销由另一位股东批准", "Another shareholder approves your own claim")}</div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const selTotal = claimsTotal(selectedClaims);
+
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${selectedClaims.length ? "pb-24" : ""}`}>
       <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-          <h3 className="text-base font-semibold text-brand">💸 {t("报销", "Expense Claims")}</h3>
+          <h3 className="text-base font-semibold text-brand">{t("报销", "Expense Claims")}</h3>
           {canSubmit && (
             <button onClick={() => setShowForm(true)} className="btn-primary w-full py-2.5 sm:w-auto">
-              ➕ {t("提交报销", "New claim")}
+              {draftCount ? t(`继续填（草稿 ${draftCount} 笔）`, `Continue (${draftCount} in draft)`) : `➕ ${t("提交报销", "New claim")}`}
             </button>
           )}
         </div>
 
-        {canReview && (
-          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {canSeeAll && (
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {(
               [
-                ["PENDING", t("待审批", "Pending"), "text-yellow-700"],
+                ["PENDING", t("待审批", "Pending"), "text-amber-700"],
+                ["RETURNED", t("退回修改", "Returned"), "text-red-600"],
                 ["APPROVED", t("待付款", "To pay"), "text-blue-700"],
-                ["PAID", t("已付款", "Paid"), "text-green-700"],
-                ["REJECTED", t("已拒绝", "Rejected"), "text-red-600"],
+                ["PAID", t("已付款", "Paid"), "text-teal-700"],
+                ["REJECTED", t("已拒绝", "Rejected"), "text-gray-500"],
               ] as const
             ).map(([k, label, cls]) => (
               <div key={k} className="rounded-lg bg-gray-50 p-2.5">
@@ -267,9 +578,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
               <button
                 key={tb.key}
                 onClick={() => setTab(tb.key)}
-                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${
-                  tab === tb.key ? "bg-brand text-white" : "bg-brand-light text-brand"
-                }`}
+                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${tab === tb.key ? "bg-brand text-white" : "bg-brand-light text-brand"}`}
               >
                 {tb.label}
                 {tb.count ? ` (${tb.count})` : ""}
@@ -278,242 +587,164 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
           </div>
         )}
 
-        <input
-          className="input mb-1"
-          placeholder={t("搜索：编号 / 名字 / 单位 / 房间", "Search: code / name / unit / room")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <input className="input mb-1" placeholder={t("搜索：编号 / 名字 / 单位 / 房间", "Search: code / name / unit / room")} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {grouped && canApprove && tabClaims.length > 0 && (
+          <p className="mt-1.5 text-xs text-gray-500">
+            {tab === "review"
+              ? t("打勾同一个人的几笔，可以一起批准；每笔也可以分开批 / 退回", "Tick one person's claims to approve them together, or handle each on its own")
+              : t("打勾同一个人的几笔，一次记录付款（一笔转账）", "Tick one person's claims to record one transfer for them all")}
+          </p>
+        )}
         {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
       </div>
 
       {tabClaims.length === 0 ? (
-        <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-400 shadow-sm">
-          {t("没有报销记录", "No claims here")}
-        </div>
+        <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-400 shadow-sm">{t("没有报销记录", "No claims here")}</div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {tabClaims.map((c) => {
-            const reviewerCanAct = canReview && !c.isMine;
-            return (
-              <div key={c.claimCode} className="rounded-xl bg-white p-4 shadow-sm">
-                <div className="mb-2 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs text-gray-400">
-                      {c.claimCode} · {fmtDate(c.createdAt)}
-                    </div>
-                    <div className="text-lg font-bold">{fmtMoney(c.amount)}</div>
-                    {c.receiptAmount != null &&
-                      (Math.abs(c.amount - c.receiptAmount) >= 0.01 ? (
-                        <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                          {t(`⚠ 单据上是 ${fmtMoney(c.receiptAmount)}，报了 ${fmtMoney(c.amount)}`, `⚠ Receipt says ${fmtMoney(c.receiptAmount)}, claimed ${fmtMoney(c.amount)}`)}
-                        </div>
-                      ) : (
-                        <div className="text-xs text-teal-700">{t("✓ 跟单据上的金额一样", "✓ Matches the receipt")}</div>
-                      ))}
-                    {c.status !== "REJECTED" && sameAs.get(c.claimCode) && (
-                      <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                        {t(`⚠ 可能跟 ${sameAs.get(c.claimCode)!.join("、")} 是同一张单据`, `⚠ May be the same receipt as ${sameAs.get(c.claimCode)!.join(", ")}`)}
-                      </div>
-                    )}
+        groups.map((g) => {
+          const pickable = g.list.filter(selectable);
+          return (
+            <div key={g.id || "all"} className="space-y-3">
+              {grouped && (
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="text-sm font-semibold text-gray-700">
+                    {g.name} · {g.list.length} {t("笔", "")} · {fmtMoney(claimsTotal(g.list))}
                   </div>
-                  <StatusBadge status={c.status} />
-                </div>
-
-                <div className="space-y-1 text-sm">
-                  <div>
-                    <span className="text-gray-500">{t("单位", "Unit")}: </span>
-                    <b>
-                      {c.propertyCode
-                        ? `${c.propertyCode}${c.roomCode ? ` / ${c.roomCode}` : ""}`
-                        : t("🏢 公司开销", "🏢 Company overhead")}
-                    </b>
-                    {c.roomCode ? <RoomRef roomCode={c.roomCode} className="ml-1" /> : <UnitRef propertyCode={c.propertyCode} className="ml-1" />}
-                    {c.propertyName && <span className="text-gray-500"> · {c.propertyName}</span>}
-                  </div>
-                  <div>
-                    <span className="text-gray-500">{t("类别", "Category")}: </span>
-                    {c.merchant && <b>{c.merchant} · </b>}
-                    {categoryLabel(c)} · <span className="text-gray-500">{t("消费日期", "Spent on")}</span> {fmtDate(c.expenseDate)}
-                    {c.receiptNo && <span className="text-gray-400"> · {t(`单号 ${c.receiptNo}`, `No. ${c.receiptNo}`)}</span>}
-                  </div>
-                  {!c.isMine && (
-                    <div>
-                      <span className="text-gray-500">{t("提交人", "Submitted by")}: </span>
-                      {c.submittedByName}
-                    </div>
-                  )}
-                  {c.notes && <div className="whitespace-pre-wrap text-gray-700">📝 {c.notes}</div>}
-                </div>
-
-                {c.receipts.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {c.receipts.map((u) => (
-                      <FileThumb key={u} url={u} onView={setViewing} />
-                    ))}
-                  </div>
-                )}
-
-                {(c.reviewedByName || c.paidAt) && (
-                  <div className="mt-2.5 space-y-0.5 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-600">
-                    {c.reviewedByName && c.status !== "REJECTED" && (
-                      <div>
-                        ✅ {t("批准", "Approved by")}: {c.reviewedByName} · {fmtDate(c.reviewedAt)}
-                        {c.expenseCode && ` · ${t("支出", "Expense")} ${c.expenseCode}`}
-                      </div>
-                    )}
-                    {c.status === "REJECTED" && (
-                      <div className="text-red-600">
-                        ❌ {t("拒绝", "Rejected by")}: {c.reviewedByName} · {fmtDate(c.reviewedAt)} — {c.rejectReason}
-                      </div>
-                    )}
-                    {c.paidAt && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        💰 {t("已转账", "Paid")} {fmtDate(c.paidAt)} · {c.paidByName}
-                        {c.paidRef && ` · Ref ${c.paidRef}`}
-                        {c.paidSlip && (
-                          <button
-                            onClick={() => (isPdfUrl(c.paidSlip!) ? window.open(c.paidSlip!, "_blank") : setViewing(c.paidSlip!))}
-                            className="text-brand underline"
-                          >
-                            {t("转账单", "Slip")}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {reviewerCanAct && c.status === "PENDING" && (
-                    <>
-                      <button
-                        disabled={busy === c.claimCode}
-                        onClick={() => setConfirm({ claim: c, kind: "approve" })}
-                        className="btn-primary flex-1 py-2.5"
-                      >
-                        ✅ {t("批准", "Approve")}
-                      </button>
-                      <button
-                        disabled={busy === c.claimCode}
-                        onClick={() => {
-                          setRejecting(c);
-                          setRejectReason("");
-                        }}
-                        className="flex-1 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-100"
-                      >
-                        ❌ {t("拒绝", "Reject")}
-                      </button>
-                    </>
-                  )}
-                  {reviewerCanAct && c.status === "APPROVED" && (
-                    <button
-                      disabled={busy === c.claimCode}
-                      onClick={() => {
-                        setPaying(c);
-                        setPayForm({ paidAt: todayStr(), paidRef: "", paidSlip: "" });
-                      }}
-                      className="btn-primary flex-1 py-2.5"
-                    >
-                      💰 {t("记录已转账", "Record payment")}
+                  {pickable.length > 1 && (
+                    <button type="button" onClick={() => toggleGroup(g.list)} className="text-xs font-semibold text-brand underline">
+                      {pickable.every((c) => selected.has(c.claimCode)) ? t("取消全选", "Clear") : t("全选这个人", "Select all")}
                     </button>
                   )}
-                  {role === "BOSS" && !c.isMine && c.status === "APPROVED" && (
-                    <button
-                      disabled={busy === c.claimCode}
-                      onClick={() => setConfirm({ claim: c, kind: "unapprove" })}
-                      className="btn-soft py-2.5"
-                    >
-                      ↩️ {t("撤销批准", "Undo approval")}
-                    </button>
-                  )}
-                  {(c.isMine || role === "BOSS") && (c.status === "PENDING" || c.status === "REJECTED") && (
-                    <button
-                      disabled={busy === c.claimCode}
-                      onClick={() => setConfirm({ claim: c, kind: "delete" })}
-                      className="rounded-lg px-3 py-2.5 text-sm text-gray-500 hover:bg-gray-100"
-                    >
-                      🗑️ {t("删除", "Delete")}
-                    </button>
-                  )}
-                  {canReview && c.isMine && (c.status === "PENDING" || c.status === "APPROVED") && (
-                    <div className="w-full text-xs text-gray-400">
-                      {t("自己的报销要由 Boss 或另一位 Admin 处理", "Your own claim must be handled by Boss or another Admin")}
-                    </div>
-                  )}
                 </div>
+              )}
+              <div className="grid gap-3 lg:grid-cols-2">{g.list.map(card)}</div>
+            </div>
+          );
+        })
+      )}
+
+      {selectedClaims.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-3xl items-center gap-3">
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="font-semibold">
+                {selectedClaims[0].submittedByName} · {t(`${selectedClaims.length} 笔`, `${selectedClaims.length} claims`)}
               </div>
-            );
-          })}
+              <div className="text-gray-500">
+                {t("合计", "Total")} <b className="text-gray-900">{fmtMoney(selTotal)}</b>
+              </div>
+            </div>
+            <button type="button" onClick={() => setSelected(new Set())} className="text-sm text-gray-500">
+              {t("取消", "Cancel")}
+            </button>
+            {tab === "review" ? (
+              <button disabled={busy} onClick={() => setConfirm({ claims: selectedClaims, kind: "approve" })} className="btn-primary px-4 py-2.5">
+                ✅ {t("一起批准", "Approve all")}
+              </button>
+            ) : (
+              <button disabled={busy} onClick={() => startPay(selectedClaims)} className="btn-primary px-4 py-2.5">
+                💰 {t("一起付款", "Pay together")}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {showForm && (
         <NewClaimSheet
+          me={me}
           units={properties}
           canRead={canRead}
-          showReason={role === "ADMIN"}
-          onClose={() => setShowForm(false)}
-          onSubmitted={() => {
+          people={people}
+          showReason={role === "ADMIN" || role === "BOSS"}
+          onClose={() => {
             setShowForm(false);
-            setTab("mine");
+            setDraftCount(loadDraft(me)?.items.length ?? 0);
+          }}
+          onSubmitted={(allDone) => {
+            if (allDone) {
+              setShowForm(false);
+              setTab("mine");
+            }
             load();
           }}
         />
       )}
 
-      {rejecting && (
-        <Modal onClose={() => setRejecting(null)}>
-          <h3 className="mb-2 text-base font-semibold text-red-600">
-            ❌ {t("拒绝报销", "Reject claim")} {rejecting.claimCode}
+      {editing && (
+        <EditClaimSheet
+          claim={editing}
+          units={properties}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
+
+      {reasonFor && (
+        <Modal onClose={() => setReasonFor(null)}>
+          <h3 className={`mb-2 text-base font-semibold ${reasonFor.kind === "reject" ? "text-red-600" : "text-amber-700"}`}>
+            {reasonFor.kind === "reject" ? `❌ ${t("拒绝报销", "Reject claim")}` : `↩️ ${t("退回修改", "Return for changes")}`} {reasonFor.claim.claimCode}
           </h3>
           <p className="mb-2 text-sm text-gray-600">
-            {rejecting.submittedByName} · {fmtMoney(rejecting.amount)}
+            {reasonFor.claim.submittedByName} · {fmtMoney(reasonFor.claim.amount)}
+          </p>
+          <p className="mb-2 text-xs text-gray-500">
+            {reasonFor.kind === "return"
+              ? t("提交人改好后会用同一个编号重新提交。", "They fix it and resend it under the same code.")
+              : t("拒绝了就不会付，提交人看得到原因。", "It won't be paid; they see the reason.")}
           </p>
           <label className="mb-1 block text-sm text-gray-600">{t("原因（提交人会看到）", "Reason (shown to submitter)")} *</label>
-          <textarea className="input" rows={3} maxLength={300} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+          <textarea className="input" rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
           <button
-            className="mt-3 w-full rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-red-300"
-            disabled={!rejectReason.trim() || busy === rejecting.claimCode}
+            className={`mt-3 w-full rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${reasonFor.kind === "reject" ? "bg-red-600 hover:bg-red-700" : "bg-amber-600 hover:bg-amber-700"}`}
+            disabled={!reason.trim() || busy}
             onClick={async () => {
-              if (await act(rejecting, { action: "reject", reason: rejectReason.trim() })) setRejecting(null);
+              if (await act(reasonFor.claim, { action: reasonFor.kind, reason: reason.trim() })) setReasonFor(null);
             }}
           >
-            {t("确认拒绝", "Confirm reject")}
+            {reasonFor.kind === "reject" ? t("确认拒绝", "Confirm reject") : t("确认退回", "Confirm return")}
           </button>
         </Modal>
       )}
 
       {paying && (
         <Modal onClose={() => !slipUploading && setPaying(null)}>
-          <h3 className="mb-2 text-base font-semibold text-brand">
-            💰 {t("记录已转账", "Record payment")} {paying.claimCode}
-          </h3>
-          <p className="mb-3 text-sm text-gray-600">
-            {t("转给", "To")} <b>{paying.submittedByName}</b> · <b>{fmtMoney(paying.amount)}</b>
+          <h3 className="mb-2 text-base font-semibold text-brand">💰 {t("记录已付款", "Record payment")}</h3>
+          <p className="mb-1 text-sm text-gray-600">
+            {t("付给", "To")} <b>{paying[0].submittedByName}</b> · <b>{fmtMoney(claimsTotal(paying))}</b>
+            {paying.length > 1 && <span className="text-gray-500"> · {t(`${paying.length} 笔一起（一笔转账）`, `${paying.length} claims, one transfer`)}</span>}
           </p>
+          <p className="mb-3 text-xs text-gray-400">{paying.map((c) => c.claimCode).join("、")}</p>
           <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-sm text-gray-600">{t("转账日期", "Transfer date")} *</label>
-              <input
-                className="input"
-                type="date"
-                max={todayStr()}
-                value={payForm.paidAt}
-                onChange={(e) => setPayForm({ ...payForm, paidAt: e.target.value })}
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-sm text-gray-600">{t("付款日期", "Date paid")} *</span>
+                <input className="input" type="date" max={todayStr()} value={payForm.paidAt} onChange={(e) => setPayForm({ ...payForm, paidAt: e.target.value })} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm text-gray-600">{t("方式", "Method")}</span>
+                <select className="input" value={payForm.paidMethod} onChange={(e) => setPayForm({ ...payForm, paidMethod: e.target.value })}>
+                  {PAY_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {locale === "en" ? m.en : m.value}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
+            <label className="block">
+              <span className="mb-1 block text-sm text-gray-600">{t("从哪个户口付", "Paid from (account)")}</span>
+              <input className="input" maxLength={80} value={payForm.paidFrom} onChange={(e) => setPayForm({ ...payForm, paidFrom: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm text-gray-600">{t("银行参考号码（可不填）", "Bank reference no. (optional)")}</span>
+              <input className="input" maxLength={80} value={payForm.paidRef} onChange={(e) => setPayForm({ ...payForm, paidRef: e.target.value })} />
+            </label>
             <div>
-              <label className="mb-1 block text-sm text-gray-600">{t("银行参考号码（可不填）", "Bank reference no. (optional)")}</label>
-              <input
-                className="input"
-                maxLength={80}
-                value={payForm.paidRef}
-                onChange={(e) => setPayForm({ ...payForm, paidRef: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm text-gray-600">{t("转账截图（可不传）", "Transfer slip (optional)")}</label>
+              <span className="mb-1 block text-sm text-gray-600">{t("转账截图（可不传）", "Transfer slip (optional)")}</span>
               {payForm.paidSlip ? (
                 <div className="flex items-center gap-3">
                   <FileThumb url={payForm.paidSlip} onView={setViewing} />
@@ -522,27 +753,18 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
                   </button>
                 </div>
               ) : (
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  className="text-sm"
-                  disabled={slipUploading}
-                  onChange={(e) => {
-                    uploadSlip(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
+                <FilePicker onFiles={(f) => uploadSlip(f[0])} disabled={slipUploading} size="sm" />
               )}
               {slipUploading && <div className="mt-1 text-xs text-gray-400">{t("上传中…", "Uploading…")}</div>}
             </div>
             <button
               className="btn-primary w-full py-2.5"
-              disabled={!payForm.paidAt || slipUploading || busy === paying.claimCode}
+              disabled={!payForm.paidAt || slipUploading || busy}
               onClick={async () => {
-                if (await act(paying, { action: "pay", ...payForm })) setPaying(null);
+                if (await approveOrPay(paying, { action: "pay", ...payForm })) setPaying(null);
               }}
             >
-              {t("确认已转账", "Confirm paid")}
+              {paying.length > 1 ? t(`确认已付 ${paying.length} 笔`, `Confirm ${paying.length} paid`) : t("确认已付款", "Confirm paid")}
             </button>
           </div>
         </Modal>
@@ -553,23 +775,25 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         danger={confirm?.kind !== "approve"}
         title={
           confirm?.kind === "approve"
-            ? t("批准报销？", "Approve claim?")
+            ? confirm.claims.length > 1
+              ? t(`一起批准 ${confirm.claims.length} 笔？`, `Approve ${confirm.claims.length} claims?`)
+              : t("批准报销？", "Approve claim?")
             : confirm?.kind === "unapprove"
               ? t("撤销批准？", "Undo approval?")
-              : t("删除报销？", "Delete claim?")
+              : t("撤回 / 删除报销？", "Withdraw claim?")
         }
         message={
           confirm ? (
             <div className="text-sm">
               <div>
-                {confirm.claim.claimCode} · {confirm.claim.submittedByName} · <b>{fmtMoney(confirm.claim.amount)}</b>
+                {confirm.claims[0].submittedByName} · {confirm.claims.map((c) => c.claimCode).join("、")} · <b>{fmtMoney(claimsTotal(confirm.claims))}</b>
               </div>
               <div className="mt-1 text-gray-500">
                 {confirm.kind === "approve"
-                  ? t("批准后会自动记入这个单位的支出。", "Approving books it as an expense for this unit.")
+                  ? t("批准后每笔会按单据日期记入那个单位（或公司）的支出和 P&L。", "Each is booked as an expense (and in the P&L) by its receipt date.")
                   : confirm.kind === "unapprove"
                     ? t("会回到待审批，并删除已记入的支出。", "It goes back to pending and the booked expense is removed.")
-                    : t("删除后不能恢复。", "This can't be undone.")}
+                    : t("删除后 10 秒内可以撤回。", "You can undo for 10 seconds.")}
               </div>
             </div>
           ) : (
@@ -581,9 +805,9 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
           const c = confirm;
           setConfirm(null);
           if (!c) return;
-          if (c.kind === "approve") await act(c.claim, { action: "approve" });
-          else if (c.kind === "unapprove") await act(c.claim, { action: "unapprove" });
-          else await removeClaim(c.claim);
+          if (c.kind === "approve") await approveOrPay(c.claims, { action: "approve" });
+          else if (c.kind === "unapprove") await act(c.claims[0], { action: "unapprove" });
+          else await call(`/api/claims/${c.claims[0].claimCode}`, { method: "DELETE" });
         }}
       />
 

@@ -6,6 +6,7 @@ import { getCollection } from "@/lib/collection";
 import { RULES } from "@/lib/config";
 import { signStepOf, type SignStep } from "@/lib/signStep";
 import { billingOverview, defaultBillingPeriod } from "@/lib/utilityBilling";
+import { isBossUser } from "@/lib/roles";
 
 /** Everything the Boss/Admin home page shows, in one call. */
 
@@ -20,7 +21,11 @@ const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - 
 /** Date-only columns hold UTC midnight of the Malaysian day. */
 const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
-export async function getDashboardData(viewer: { id: string; role: string }) {
+export async function getDashboardData(viewer: { id: string; role: string; alsoBoss?: boolean }) {
+  // 报销 (docs/RULES.md 第 17 条): the shareholders approve (never their own) and pay (their own too).
+  const approver = isBossUser(viewer);
+  const toReviewWhere = approver ? { status: "PENDING" as const, submittedById: { not: viewer.id } } : { id: "-" };
+  const toPayWhere = approver ? { status: "APPROVED" as const } : { id: "-" };
   const today = myDay();
   const curP = periodOf(today);
   const year = curP.slice(0, 4);
@@ -54,6 +59,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     claimsToReview,
     claimsToPay,
     pendingUserRows,
+    claimMonthRows,
   ] = await Promise.all([
     getReports(curP, Number(year)),
     prisma.room.groupBy({ by: ["status", "isCarpark"], _count: true }),
@@ -123,7 +129,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     }),
     prisma.expenseClaim.groupBy({
       by: ["status"],
-      where: { status: { in: ["PENDING", "APPROVED"] }, submittedById: { not: viewer.id } },
+      where: { OR: [toReviewWhere, toPayWhere] },
       _count: { _all: true },
       _sum: { amount: true },
     }),
@@ -189,13 +195,13 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       },
     }),
     prisma.expenseClaim.findMany({
-      where: { status: "PENDING", submittedById: { not: viewer.id } },
+      where: toReviewWhere,
       orderBy: { createdAt: "asc" },
       take: TODO_PEEK,
       select: { claimCode: true, submittedByName: true, category: true, customLabel: true, amount: true, merchant: true, expenseDate: true },
     }),
     prisma.expenseClaim.findMany({
-      where: { status: "APPROVED", submittedById: { not: viewer.id } },
+      where: toPayWhere,
       orderBy: { reviewedAt: { sort: "asc", nulls: "last" } },
       take: TODO_PEEK,
       select: { claimCode: true, submittedByName: true, category: true, customLabel: true, amount: true, merchant: true, expenseDate: true },
@@ -206,6 +212,14 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       take: TODO_PEEK,
       select: { userCode: true, name: true, role: true, phone: true, createdAt: true },
     }),
+    // Boss 首页「本月报销」: this month's claims by receipt date (= the P&L month), shareholders only.
+    approver
+      ? prisma.expenseClaim.findMany({
+          where: { periodMonth: curP, status: { in: ["PENDING", "RETURNED", "APPROVED", "PAID"] } },
+          select: { status: true, amount: true, submittedByName: true, property: { select: { name: true, building: { select: { name: true } } } } },
+          take: 2000,
+        })
+      : Promise.resolve([]),
   ]);
 
   // --- Rooms -------------------------------------------------------------------------------
@@ -396,6 +410,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       toPay: claimSum("APPROVED"),
       pendingList: claimsToReview.map(claimRow),
       toPayList: claimsToPay.map(claimRow),
+      month: approver ? claimMonthSummary(curP, claimMonthRows) : null,
     },
     activity: activity.map((a) => ({
       id: a.id,
@@ -411,3 +426,30 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
 }
 
 export type DashboardData = Awaited<ReturnType<typeof getDashboardData>>;
+
+/** 本月报销 on the Boss home page: approved + paid (what's in this month's P&L), what's still
+ * waiting, and who / which building it went to. */
+function claimMonthSummary(
+  month: string,
+  rows: { status: string; amount: unknown; submittedByName: string; property: { name: string; building: { name: string } | null } | null }[]
+) {
+  const cents = (v: unknown) => Math.round(Number(v) * 100);
+  let booked = 0;
+  let waiting = 0;
+  let count = 0;
+  const byPerson = new Map<string, number>();
+  const byBuilding = new Map<string, number>();
+  for (const r of rows) {
+    const c = cents(r.amount);
+    if (r.status === "APPROVED" || r.status === "PAID") {
+      booked += c;
+      count++;
+      byPerson.set(r.submittedByName, (byPerson.get(r.submittedByName) ?? 0) + c);
+      const b = r.property ? (r.property.building?.name ?? r.property.name) : "公司开销";
+      byBuilding.set(b, (byBuilding.get(b) ?? 0) + c);
+    } else waiting += c;
+  }
+  const list = (m: Map<string, number>) =>
+    [...m].map(([name, c]) => ({ name, amount: c / 100 })).sort((a, b) => b.amount - a.amount);
+  return { month, total: booked / 100, count, waiting: waiting / 100, byPerson: list(byPerson), byBuilding: list(byBuilding) };
+}
