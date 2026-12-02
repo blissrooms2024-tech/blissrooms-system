@@ -10,14 +10,15 @@ import { bookedLegacyRefs } from "@/lib/pnl";
  * payment type, running expenses (water/electric/wifi/cleaning/maintenance/other) booked to
  * this month, and — for units managed on behalf of a landlord, or master-leased from an
  * owner — the net amount payable/profit after Bliss Rooms' management fee (or fixed owner
- * rent) and those expenses.
+ * rent) and those expenses. Boss / Admin only — landlord, owner rent, fees and profit aren't for
+ * Agents (docs/RULES.md 第 13 条).
  */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ propertyCode: string }> }
 ) {
   const user = await getCurrentUser();
-  if (!user || !["BOSS", "ADMIN", "AGENT"].includes(user.role)) {
+  if (!user || !["BOSS", "ADMIN"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
   const { propertyCode } = await params;
