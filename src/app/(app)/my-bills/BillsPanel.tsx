@@ -9,6 +9,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtDate, fmtDateTime, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import BreakdownPayAllModal from "./BreakdownPayAllModal";
+import PayTogether from "./PayTogether";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import { CARD, CardTitle } from "@/components/PageUI";
 
@@ -150,7 +151,8 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   const payableItems = breakdown.filter((b) => payableOf(b) > 0 && !blockedTypes.has(b.item)).map((b) => ({ ...b, outstanding: payableOf(b) }));
   const payableTotal = Math.round(payableItems.reduce((s, b) => s + b.outstanding, 0) * 100) / 100;
   // Bills still waiting for the tenant's slip (not yet uploaded, or rejected and needing a redo).
-  const billedOutstanding = actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").length;
+  const waitingBills = actionable.filter((p) => (p.status === "PENDING" || p.status === "REJECTED") && p.amountDue > 0);
+  const billedOutstanding = waitingBills.length;
 
   return (
     <div className={CARD}>
@@ -251,8 +253,8 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                   <td colSpan={4} className="px-2.5 pt-2">
                     <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                       {t(
-                        "👇 剩下还欠的项目已经开了正式账单，请到下面「待处理账单」，在每张账单的 Choose File 上传付款证明。",
-                        "👇 The remaining items already have official bills — please scroll down to \"Pending Bills\" and upload your proof of payment using Choose File under each bill."
+                        "👇 剩下还欠的项目已经开了正式账单：一次转账付几张，用下面的「一起付」上传一张收据；只付一张，就在那张账单上传。",
+                        "👇 The remaining items already have official bills — paying several in one transfer? Use \"Pay together\" below with one slip; paying just one? Upload on that bill."
                       )}
                     </div>
                   </td>
@@ -261,6 +263,11 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
             </tbody>
           </table>
         </>
+      )}
+
+      {waitingBills.length >= 2 && (
+        // Remount when the set of waiting bills changes so every bill starts ticked again.
+        <PayTogether key={waitingBills.map((b) => b.id).join(",")} contractCode={contractCode} bills={waitingBills} onDone={load} />
       )}
 
       {actionable.length > 0 && (
