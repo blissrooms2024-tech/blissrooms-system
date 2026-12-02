@@ -21,6 +21,8 @@ interface CommissionRow {
   /** Worked out by the rule (no amount typed in), from a contract this many months long. */
   auto: boolean;
   months: number | null;
+  /** The tenant cancelled and the booking was kept: half a month, payable straight away. */
+  forfeited: boolean;
   /** What the rule gives (new contracts only) — offered when changing the amount by hand. */
   autoAmount: number | null;
   /** What a Waiting one still needs. */
@@ -180,7 +182,9 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
     return <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
   };
   const howWorkedOut = (c: CommissionRow) =>
-    !c.auto || !c.months
+    c.auto && c.forfeited
+      ? t("租客取消，Booking 没收：半个月房租", "Tenant cancelled, booking kept: half a month's rent")
+      : !c.auto || !c.months
       ? t("手动改的金额", "Amount set by hand")
       : c.months === 12
         ? t("自动：一年合约，1 个月房租", "Automatic: 1-year contract, one month's rent")

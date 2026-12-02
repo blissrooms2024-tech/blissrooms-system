@@ -24,6 +24,8 @@ interface ContractDetail extends ActionableContract {
   commencementDate: string | null;
   expiredDate: string | null;
   moveOutNoticeDate: string | null;
+  /** 取消 + 没收 Booking. */
+  bookingForfeitedAt: string | null;
   tenureMonths: number | null;
   roomRental: number;
   carparkRental: number;
@@ -110,6 +112,7 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
       outstanding: c._outstanding,
       isLegacy: c._isLegacy,
       isRenewal: !!c.renewedFromContractId,
+      forfeited: !!c.bookingForfeitedAt,
     },
     t
   );
@@ -148,6 +151,15 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
         {c._rentEscalated && (
           <div className="mb-3.5 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">
             ⚠️ {t("租金逾期超10天", "Rent overdue 10+ days")}
+          </div>
+        )}
+        {c.bookingForfeitedAt && (
+          <div className="mb-3.5 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            🚫{" "}
+            {t(
+              `租客取消，Booking 已没收（${fmtDate(c.bookingForfeitedAt)}）。不用再收钱；Agent 佣金是半个月房租。`,
+              `Tenant cancelled — booking kept (${fmtDate(c.bookingForfeitedAt)}). Nothing more to collect; the agent's commission is half a month's rent.`
+            )}
           </div>
         )}
 
@@ -190,7 +202,12 @@ export default function ContractDetailClient({ contractId, role }: { contractId:
                 <span className={c._commission.state === "PAID" ? "text-green-700" : c._commission.state === "READY" ? "text-amber-600" : "text-gray-500"}>
                   ({c._commission.state === "PAID" ? t("已发", "Paid") : c._commission.state === "READY" ? t("待发", "To pay") : t("等入住/押金", "Waiting")})
                 </span>
-                {c._commission.auto && c._commission.months && (
+                {c._commission.auto && c._commission.forfeited && (
+                  <span className="block text-xs text-gray-500">
+                    {t("租客取消，Booking 没收：半个月房租", "Tenant cancelled, booking kept: half a month's rent")}
+                  </span>
+                )}
+                {c._commission.auto && !c._commission.forfeited && c._commission.months && (
                   <span className="block text-xs text-gray-500">
                     {t(
                       `自动：${c._commission.months} 个月合约 = ${c._commission.months}/12 个月房租`,

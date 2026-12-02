@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay } from "@/lib/tenure";
 import { computeContractDefaults, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
 import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
-import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES } from "@/lib/commission";
+import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES, commissionView, forfeitCommission } from "@/lib/commission";
+import { forfeitPlan } from "@/lib/forfeit";
 import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
@@ -159,7 +160,7 @@ test("Agent 佣金：合约月数 ÷ 12 × 月租", () => {
 test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都一样）", () => {
   assert.deepEqual([...DEPOSIT_ITEMS], ["DEPOSIT", "UTILITIES", "ACCESS_CARD"]);
   assert.deepEqual([...COMMISSION_DEPOSIT_TYPES], [...DEPOSIT_ITEMS]);
-  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750 };
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [{ type: "DEPOSIT", amountDue: 1500, amountPaid: 1500, status: "Paid", dueDate: null, paymentCode: "PY-0001" }], false);
   assert.equal(depositsOwed(b), 475);
 });
@@ -176,4 +177,46 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef(unit), "PXC2503");
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
+});
+
+test("租客取消 + 没收 Booking：Agent 拿半个月房租，马上待发；这张合同还欠 = 0", () => {
+  // 半个月房租（车位不算）
+  assert.equal(forfeitCommission({ roomRental: 750 }), 375);
+  assert.equal(forfeitCommission({ roomRental: 801 }), 400.5);
+
+  const base = { agentName: "Barry", status: "TERMINATED", agentSignature: null, tenantSignature: null, roomRental: 750, moveInDate: "2026-11-20", commAmount: null, commStatus: null };
+  // 不管哪天订的都算（这张入住日在 1/12/2026 之前）；没取消就没有
+  assert.equal(autoCommissionApplies({ ...base, bookingForfeitedAt: "2026-12-02" }), true);
+  assert.equal(autoCommissionApplies(base), false);
+  // 公司开的、续约的没有
+  assert.equal(autoCommissionApplies({ ...base, agentName: "BLISS ROOMS ENTERPRISE", bookingForfeitedAt: "2026-12-02" }), false);
+  assert.equal(autoCommissionApplies({ ...base, renewedFromContractId: "CT0001", bookingForfeitedAt: "2026-12-02" }), false);
+  // 马上「待发」：不用等入住、押金
+  const v = commissionView({ ...base, bookingForfeitedAt: "2026-12-02" }, true, { movedIn: false, depositsOwed: 1500 });
+  assert.equal(v?.amount, 375);
+  assert.equal(v?.state, "READY");
+  assert.equal(v?.forfeited, true);
+  // 「改金额」还是可以改
+  assert.equal(commissionView({ ...base, bookingForfeitedAt: "2026-12-02", commAmount: 300 }, true, { movedIn: false, depositsOwed: 0 })?.amount, 300);
+
+  // 还欠 = 0：收到的 Booking 没收（总款 = 已收），剩下的不用再付
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: "2026-12-02" };
+  const booking = [{ type: "DEPOSIT", amountDue: 750, amountPaid: 750, status: "Paid", dueDate: null, paymentCode: "PY-0001" }];
+  const b = computeBillBreakdown(contract, booking, false);
+  assert.deepEqual([b.totalDue, b.totalPaid, b.totalOutstanding], [750, 750, 0]);
+  assert.equal(computeBillBreakdown({ ...contract, bookingForfeitedAt: null }, booking, false).totalOutstanding, 2175);
+
+  // 按之前先看：收了多少、取消几张账单、佣金多少；不能取消的说原因
+  const ok = forfeitPlan(
+    { ...base, status: "PENDING_SIGN" },
+    [{ status: "Paid", amountDue: 750, amountPaid: 750 }, { status: "PENDING", amountDue: 750, amountPaid: 0 }],
+    false
+  );
+  assert.deepEqual([ok.ok, ok.received, ok.cancel.count, ok.cancel.amount, ok.commission?.amount], [true, 750, 1, 750, 375]);
+  const got = [{ status: "Paid", amountDue: 750, amountPaid: 750 }];
+  assert.match(forfeitPlan({ ...base, status: "ACTIVE", agentSignature: "x" }, got, true).why ?? "", /入住/);
+  assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [], false).why ?? "", /还没有收到 Booking/);
+  assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [...got, { status: "PENDING_REVIEW", amountDue: 0, amountPaid: 500 }], false).why ?? "", /等审核/);
+  assert.match(forfeitPlan({ ...base, status: "MOVED_OUT", agentSignature: "x" }, got, false).why ?? "", /结束/);
+  assert.match(forfeitPlan({ ...base, status: "ACTIVE" }, got, false).why ?? "", /旧合同/);
 });

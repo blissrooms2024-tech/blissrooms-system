@@ -13,6 +13,8 @@ export interface ContractStepInput {
    * happening and the IC already on file carries over, so unlike a brand-new contract, neither
    * the Move-in form nor a (re-)upload of IC is ever required before the tenant can sign. */
   isRenewal?: boolean;
+  /** The tenant cancelled before moving in and the booking was kept (「取消 + 没收 Booking」). */
+  forfeited?: boolean;
 }
 
 export interface NextAction {
@@ -103,6 +105,13 @@ export function buildContractSteps(c: ContractStepInput, t: T): { steps: Timelin
     ];
   }
 
+  // A cancelled booking stops where it was — nobody has anything left to do on it.
+  if (c.forfeited) {
+    defs = [
+      ...defs.filter((d) => d.state === "done"),
+      { label: t("已取消（Booking 没收）", "Cancelled (booking kept)"), state: "done" },
+    ];
+  }
   const active = defs.find((d) => d.state === "active");
   const nextAction: NextAction | null = active?.who ? { who: active.who, text: active.action ?? active.label } : null;
   const steps: TimelineStep[] = defs.map((d) => ({ label: d.label, state: d.state, sublabel: d.sublabel }));

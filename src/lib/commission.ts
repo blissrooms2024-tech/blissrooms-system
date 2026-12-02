@@ -10,6 +10,8 @@ import { monthsBetween, myDay } from "@/lib/tenure";
  * - 租客做完入住检查（Move-in 表），押金（押金、水电押金、门卡押金）全部付清以后，
  *   才变成「待发」；在那之前是「等入住/押金」，不能发放。
  * - 填了金额就用填的；没填就照上面自动算。
+ * - 租客取消、按「取消 + 没收 Booking」（老板 2026-12-02 定）：Agent 拿半个月房租（月租 ÷ 2），
+ *   马上「待发」，不用等入住和押金；不管哪天订的都算（公司开的、续约的、旧合同导入的还是没有）。
  *
  * Only contracts moving in on or after COMMISSION_AUTO_FROM get the automatic amount, so a
  * commission already paid outside the system never shows up again as owed. An older contract
@@ -41,15 +43,29 @@ export interface CommissionTerms {
   expiredDate?: DateLike;
   tenureMonths?: number | null;
   roomRental: unknown;
+  /** 取消 + 没收 Booking (lib/billBreakdown isBookingForfeited). */
+  bookingForfeitedAt?: DateLike;
 }
 
-/** Legacy imports went straight to ACTIVE without either digital signature. */
+/** Legacy imports went straight to ACTIVE without either digital signature. (A booking cancelled
+ * before anyone signed has no signature either — that one isn't legacy.) */
 export const isLegacyContract = (c: CommissionTerms) =>
-  !c.agentSignature && !c.tenantSignature && !["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(c.status);
+  !c.bookingForfeitedAt && !c.agentSignature && !c.tenantSignature && !["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(c.status);
+
+/** 租客取消、Booking 没收：Agent 拿半个月房租。 */
+export const FORFEIT_COMMISSION_MONTHS = 0.5;
+
+/** The commission on a cancelled booking: half of one month's room rent (carpark not counted). */
+export function forfeitCommission(c: Pick<CommissionTerms, "roomRental">): number {
+  const rent = Number(c.roomRental) || 0;
+  return Math.round(rent * FORFEIT_COMMISSION_MONTHS * 100) / 100;
+}
 
 /** Does this contract get the automatic commission? */
 export function autoCommissionApplies(c: CommissionTerms): boolean {
   if (c.agentName === COMPANY.NAME || c.renewedFromContractId || isLegacyContract(c)) return false;
+  // A cancelled booking earns its half month whenever it was booked.
+  if (c.bookingForfeitedAt) return true;
   const start = myDate(c.moveInDate ?? c.commencementDate);
   return !!start && start >= COMMISSION_AUTO_FROM;
 }
@@ -84,6 +100,8 @@ export interface CommissionView {
    * (null for an older contract, which has no automatic amount). */
   autoAmount: number | null;
   state: CommissionState;
+  /** The tenant cancelled and the booking was kept: half a month, payable straight away. */
+  forfeited: boolean;
   /** What a WAITING one is still waiting for. */
   signed: boolean;
   movedIn: boolean;
@@ -104,7 +122,8 @@ export function commissionView(
   const typed = c.commAmount !== null && c.commAmount !== undefined;
   if (!typed && !gated) return null;
   if (typed && Number(c.commAmount) === 0 && c.commStatus !== "Paid") return null;
-  const rule = autoCommission(c);
+  const forfeited = !!c.bookingForfeitedAt;
+  const rule = forfeited ? { amount: forfeitCommission(c), months: FORFEIT_COMMISSION_MONTHS } : autoCommission(c);
   const amount = typed ? Number(c.commAmount) : rule.amount;
   const signed = !["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(c.status);
   const base = {
@@ -112,10 +131,12 @@ export function commissionView(
     auto: !typed,
     months: typed ? null : rule.months,
     autoAmount: gated ? rule.amount : null,
+    forfeited,
     signed,
     ...progress,
   };
   if (c.commStatus === "Paid") return { ...base, state: "PAID" };
-  const ready = !gated || (signed && progress.movedIn && progress.depositsOwed <= 0);
+  // A cancelled booking: the booking money is already kept, so its half month can go out now.
+  const ready = !gated || forfeited || (signed && progress.movedIn && progress.depositsOwed <= 0);
   return { ...base, state: ready ? "READY" : "WAITING" };
 }
