@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -12,11 +12,12 @@ import { groupOf } from "@/lib/receiptMatch";
 import PropertyEditModal from "./PropertyEditModal";
 import UnitQuickFind from "./UnitQuickFind";
 import PlacementSheet from "./PlacementSheet";
-import BuildingCodesSheet from "./BuildingCodesSheet";
+import CodeCheckSheet from "./CodeCheckSheet";
 import DepositPlansSheet from "./DepositPlansSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
 import { isTestUnit } from "@/lib/unitStatus";
 import { BuildingCode, UnitRef } from "@/components/RoomRef";
+import type { CodeCheck } from "@/lib/codeCheck";
 
 interface PropertyRow {
   propertyCode: string;
@@ -58,6 +59,15 @@ export default function UnitsClient({ role }: { role: string }) {
   // Units the 楼盘 / 单位号码 sheet would fill in or tidy (an official condo name, a missing number…).
   const unplaced = (tree ?? []).filter((u) => !isTestUnit(u) && needsPlacement(u)).length;
   const canEdit = role === "ADMIN";
+  // 代号检查 (docs/RULES.md §10): how many rooms still have no Room code, for the line at the top.
+  const [codeCheck, setCodeCheck] = useState<CodeCheck | null>(null);
+  const loadCodeCheck = useCallback(async () => {
+    if (!canPlace) return;
+    const d = await fetch("/api/properties/codes")
+      .then((r) => r.json())
+      .catch(() => null);
+    if (d?.success) setCodeCheck(d.check);
+  }, [canPlace]);
   const [depositCandidates, setDepositCandidates] = useState<
     { propertyCode: string; name: string; notes: string | null; parsedAmount: number }[] | null
   >(null);
@@ -83,6 +93,11 @@ export default function UnitsClient({ role }: { role: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCodeCheck();
+  }, [loadCodeCheck]);
 
   async function confirmDeleteProperty() {
     if (!deletingProperty) return;
@@ -180,13 +195,34 @@ export default function UnitsClient({ role }: { role: string }) {
             </button>
             <Link href="/units/new" className="flex h-9 items-center gap-1 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-dark">
               <IconPlus size={16} />
-              {t("新楼盘", "New")}
+              {t("新单位", "New unit")}
             </Link>
           </div>
         )}
       </div>
 
       {tree && tree.length > 0 && <UnitQuickFind units={tree} value={pick} onChange={setPick} />}
+      {canPlace && (
+        <button
+          type="button"
+          onClick={() => setCoding(true)}
+          className={`block w-full rounded-xl px-3 py-2 text-left text-[13px] md:max-w-2xl ${
+            codeCheck && !codeCheck.ok ? "bg-amber-50 font-medium text-amber-900 hover:bg-amber-100" : "text-brand hover:bg-brand-light/50"
+          }`}
+        >
+          🏷{" "}
+          {!codeCheck
+            ? t("代号检查 (Room code，例 PXC250305)", "Code check (Room code, e.g. PXC250305)")
+            : codeCheck.ok
+              ? t(`代号检查：全部 ${codeCheck.counts.rooms} 间房都有 Room code ✅`, `Code check: all ${codeCheck.counts.rooms} rooms have a Room code ✅`)
+              : codeCheck.counts.rooms > codeCheck.counts.roomsWithCode
+                ? t(
+                    `代号检查：还有 ${codeCheck.counts.rooms - codeCheck.counts.roomsWithCode} 间房没有 Room code。点这里一次设好 →`,
+                    `Code check: ${codeCheck.counts.rooms - codeCheck.counts.roomsWithCode} room(s) have no Room code. Tap to fix →`
+                  )
+                : t("代号检查：还有几个单位的代号要整理 →", "Code check: a few units' codes need tidying →")}
+        </button>
+      )}
       {canPlace && tree && tree.length > 0 && (
         <button
           type="button"
@@ -206,22 +242,22 @@ export default function UnitsClient({ role }: { role: string }) {
       {canPlace && (
         <button
           type="button"
-          onClick={() => setCoding(true)}
-          className="block w-full rounded-xl px-3 py-2 text-left text-[13px] text-brand hover:bg-brand-light/50 md:max-w-2xl"
-        >
-          🏷 {t("楼盘代号 (Room code，例 PXC250305)", "Building codes (Room code, e.g. PXC250305)")}
-        </button>
-      )}
-      {canPlace && (
-        <button
-          type="button"
           onClick={() => setPlanning(true)}
           className="block w-full rounded-xl px-3 py-2 text-left text-[13px] text-brand hover:bg-brand-light/50 md:max-w-2xl"
         >
           💰 {t("押金规则（每个楼盘默认的押金和 Admin Fee）", "Deposit rules (each building's default deposits and admin fee)")}
         </button>
       )}
-      {coding && <BuildingCodesSheet onClose={() => setCoding(false)} />}
+      {coding && (
+        <CodeCheckSheet
+          onClose={() => setCoding(false)}
+          onChanged={loadCodeCheck}
+          onPlace={() => {
+            setCoding(false);
+            setPlacing(true);
+          }}
+        />
+      )}
       {planning && <DepositPlansSheet onClose={() => setPlanning(false)} />}
       {placing && tree && (
         <PlacementSheet
@@ -230,6 +266,7 @@ export default function UnitsClient({ role }: { role: string }) {
             setPlacing(false);
             invalidateUnitTree();
             load();
+            loadCodeCheck();
           }}
         />
       )}

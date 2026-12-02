@@ -93,11 +93,27 @@
 
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
 
-## 10. Room code 和单位代号 — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）
+## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）、`src/lib/codeCheck.ts`（`checkCodes`）
 
-- Room code = 楼盘代号 + 单位号码 + 房间号，例 PXC250305；车位例 PXC2503CP1
-- 单位代号 = 楼盘代号 + 单位号码，例 PXC2503（报销、水电、屋主账单这些整个单位的东西用它）
-- 楼盘代号在「楼盘 → 🏷 楼盘代号」设定；楼盘没代号或单位没单位号码，就不显示
+**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、水电、屋主账单都用这个代号，设了就固定。**
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| Room code = 楼盘代号 + 单位号码 + 房间号 | `roomRef` | PXC + 25-03 + 05 = PXC250305；车位 PXC2503CP1；Cemara A-09-07 房 2 = PCA090702 |
+| 单位代号 = 楼盘代号 + 单位号码（报销、水电、屋主账单这些整个单位的东西用它） | `unitRef` | PXC2503 |
+| 楼盘代号 = 2 到 6 个英文字母或数字，每栋楼不一样 | `buildingCodeError`、`cleanBuildingCode` | PXC、NCS、1W |
+| 单位号码统一写法 | `normUnitNo` | 9-6 → 09-06；a-9-7 → A-09-07 |
+| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复 | `checkCodes`、`newClashes` | PC + A-09-07 跟 PCA + 09-07 都是 PCA0907 → 不可以 |
+| 代号固定：楼盘代号、单位号码设了就不能清空；改楼盘代号，或改已经固定的单位（楼盘有代号 + 单位号码已存）的楼盘 / 单位号码，系统先说影响几间房、几张合同，确认了才改 | `unitCodeFixed` | |
+| 房间已经有合同，房号就固定，不能改 | — | |
+| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC2503，房间 PXC2503-01 → Room code PXC250301 |
+| 单位还没有代号，不能加房间 | — | |
+| 没有 Room code 的房间不能开新合同（测试单位除外） | — | |
+
+- 在哪里看、在哪里设：「楼盘」页最上面的「🏷 代号检查」会列出没代号的楼盘、没单位号码的单位、没 Room code 的房间、重复的代号；楼盘代号可以直接在那里设，单位的楼盘和单位号码在「改楼盘 / 单位号码」设（Boss / Admin）
+- 「单位资料」里的单位号码填了就锁住，要改去「改楼盘 / 单位号码」（系统会先提醒）
+- 测试单位、停用的单位不用代号
+- 已经定好的楼盘代号（Chloe 11/30 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他楼盘（例如 Laman Midah）要自己给代号
 - 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）

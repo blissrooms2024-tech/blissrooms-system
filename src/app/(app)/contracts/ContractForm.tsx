@@ -10,6 +10,7 @@ import { useT } from "@/components/LanguageProvider";
 import TenantPicker, { TenantOption } from "./TenantPicker";
 import { useRoomRefs } from "@/components/RoomRef";
 import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
+import { isTestUnit } from "@/lib/unitStatus";
 
 interface VacantRoom {
   roomCode: string;
@@ -246,8 +247,16 @@ export default function ContractForm({
     }
   }
 
+  // No Room code, no contract (docs/RULES.md §10) — test units excepted.
+  const pickedUnit = form.roomCode ? tree?.find((u) => (u.rooms ?? []).some((r) => r.roomCode === form.roomCode)) : undefined;
+  const noRoomCode = !!form.roomCode && !!refs && !refs[form.roomCode] && !isTestUnit(pickedUnit);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (noRoomCode) {
+      toast.warning(t("这间房还没有 Room code，不能开合同。请通知 Admin 先设好楼盘代号或单位号码。", "This room has no Room code yet — a contract can't be opened. Ask Admin to set the building code or unit number first."));
+      return;
+    }
     const rentOk = Number(values.roomRental) > 0;
     const prorataBad = hasProrata && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
     const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate, booking: !(Number(form.bookingAmount) > 0) };
@@ -383,11 +392,11 @@ export default function ContractForm({
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm" aria-hidden>🔒</span>
             </div>
-            {form.roomCode && refs && !refs[form.roomCode] && (
-              <div className="mt-0.5 text-[11px] text-amber-700">
+            {noRoomCode && (
+              <div className="mt-0.5 text-[11px] font-medium text-red-600">
                 {t(
-                  "这间房还没有 Room code（楼盘代号或单位号码还没设），请通知 Admin。",
-                  "This room has no Room code yet (building code or unit number not set) — please tell Admin."
+                  "这间房还没有 Room code（楼盘代号或单位号码还没设），不能开合同。请通知 Admin 先设好。",
+                  "This room has no Room code yet (building code or unit number not set) — a contract can't be opened. Please tell Admin."
                 )}
               </div>
             )}

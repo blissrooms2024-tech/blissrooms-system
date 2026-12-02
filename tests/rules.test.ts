@@ -13,6 +13,7 @@ import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBre
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
+import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -176,4 +177,83 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef(unit), "PXC2503");
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
+});
+
+test("代号检查：每个楼盘都要有代号、每个单位都要有单位号码，每间房才有 Room code", () => {
+  const pixel = { id: "b1", name: "Pixel City Sentral", code: "PXC" };
+  const cemara = { id: "b2", name: "Pangsapuri Cemara", code: null };
+  const units: CodeUnit[] = [
+    { propertyCode: "U1", name: "09-06, Residensi Piksel Permaisuri", building: pixel, unitNo: "09-06", rooms: [{ roomCode: "U1-05" }] },
+    { propertyCode: "U2", name: "Cemara A-09-07", building: cemara, unitNo: "A-09-07", rooms: [{ roomCode: "U2-01" }] },
+    // 单位号码没存：Room code 暂时从名字认出来，但还是要存好才固定
+    { propertyCode: "U3", name: "27-01 Pixel", building: pixel, unitNo: null, rooms: [{ roomCode: "U3-01" }] },
+    // 还没放进楼盘（楼盘名字 = 单位自己的名字）
+    { propertyCode: "U4", name: "New unit", building: { id: "b3", name: "New unit", code: null }, unitNo: null, rooms: [{ roomCode: "U4-01" }] },
+    // 测试单位、停用的单位不用代号
+    { propertyCode: "T1", name: "Testing01", status: "Testing", building: null, unitNo: null, rooms: [{ roomCode: "T1-01" }] },
+    { propertyCode: "X1", name: "Old unit", status: "Inactive", building: null, unitNo: null, rooms: [{ roomCode: "X1-01" }] },
+  ];
+  const c = checkCodes(units);
+  assert.equal(c.ok, false);
+  assert.deepEqual(c.buildingsWithoutCode.map((b) => [b.name, b.suggested]), [["Pangsapuri Cemara", "PC"]]);
+  assert.deepEqual(c.unitsNotPlaced.map((u) => u.propertyCode), ["U4"]);
+  assert.deepEqual(c.unitsWithoutUnitNo.map((u) => [u.propertyCode, u.guess]), [["U3", "27-01"], ["U4", null]]);
+  assert.deepEqual(c.roomsWithoutCode.map((r) => [r.propertyCode, r.reason]), [["U2", "NO_BUILDING_CODE"], ["U4", "NO_BUILDING"]]);
+  assert.deepEqual(c.testUnits, ["T1"]);
+  assert.deepEqual(c.counts, { buildings: 2, units: 4, rooms: 4, roomsWithCode: 2 });
+
+  const done = checkCodes([
+    { propertyCode: "U1", name: "09-06", building: pixel, unitNo: "09-06", rooms: [{ roomCode: "U1-05" }, { roomCode: "U1-CP1", isCarpark: true }] },
+  ]);
+  assert.equal(done.ok, true);
+  assert.deepEqual(done.counts, { buildings: 1, units: 1, rooms: 2, roomsWithCode: 2 });
+});
+
+test("代号不能重复：同一个楼盘的单位号码、全部房间的 Room code", () => {
+  const pixel = { id: "b1", name: "Pixel City Sentral", code: "PXC" };
+  const cemara = { id: "b2", name: "Pangsapuri Cemara", code: "PC" };
+  const other = { id: "b3", name: "Other Condo", code: "PCA" };
+  const c = checkCodes([
+    { propertyCode: "U1", name: "09-06", building: pixel, unitNo: "09-06", rooms: [{ roomCode: "U1-01" }] },
+    { propertyCode: "U2", name: "9-6", building: pixel, unitNo: "9-6", rooms: [{ roomCode: "U2-02" }] },
+    // PC + A-09-07 跟 PCA + 09-07 都会变成 PCA0907
+    { propertyCode: "U3", name: "A-09-07", building: cemara, unitNo: "A-09-07", rooms: [{ roomCode: "U3-01" }] },
+    { propertyCode: "U4", name: "09-07", building: other, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
+    // 同一个单位，房号 6 和 06 是同一个 Room code
+    { propertyCode: "U5", name: "10-01", building: pixel, unitNo: "10-01", rooms: [{ roomCode: "U5-6" }, { roomCode: "U5-06" }] },
+  ]);
+  // 9-6 跟 09-06 是同一个单位号码（写法不同）：算重复，也要改成统一写法
+  assert.deepEqual(c.sameUnitNo, [{ building: "Pixel City Sentral", unitNo: "09-06", units: ["U1", "U2"] }]);
+  assert.deepEqual(c.untidyUnitNo, [{ propertyCode: "U2", name: "9-6", unitNo: "9-6", tidy: "09-06" }]);
+  assert.deepEqual(c.sameRoomCode.map((g) => g.ref).sort(), ["PCA090701", "PXC100106"]);
+  assert.equal(c.ok, false);
+});
+
+test("代号固定：改代号前先检查会不会重复；设好楼盘代号 + 单位号码的单位，改要先确认", () => {
+  const cemara = { id: "b2", name: "Pangsapuri Cemara", code: "PC" };
+  const before: CodeUnit[] = [
+    { propertyCode: "U3", name: "A-09-07", building: cemara, unitNo: "A-09-07", rooms: [{ roomCode: "U3-01" }] },
+    { propertyCode: "U4", name: "09-07", building: { id: "b3", name: "Other Condo", code: null }, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
+  ];
+  const after = before.map((u) => (u.propertyCode === "U4" ? { ...u, building: { ...u.building!, code: "PCA" } } : u));
+  assert.deepEqual(newClashes(before, after), ["Room code PCA090701 会重复（U3-01、U4-01）"]);
+  assert.deepEqual(newClashes(before, before), []);
+  assert.equal(unitCodeFixed(before[0]), true);
+  assert.equal(unitCodeFixed(before[1]), false); // 楼盘还没代号 → 还没固定，可以直接改
+  assert.equal(unitCodeFixed({ building: cemara, unitNo: null }), false);
+});
+
+test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 11/30 给的代号", () => {
+  assert.equal(buildingCodeError("P"), "楼盘代号要 2 到 6 个英文字母或数字");
+  assert.equal(buildingCodeError("pxc"), null);
+  assert.equal(buildingCodeError("1W"), null);
+  assert.equal(suggestBuildingCode("Residensi Piksel Permaisuri"), "PXC");
+  assert.equal(suggestBuildingCode("Pixel City Sentral"), "PXC");
+  assert.equal(suggestBuildingCode("Nikka City Sentral"), "NCS");
+  assert.equal(suggestBuildingCode("Majestic Maxim"), "MM");
+  assert.equal(suggestBuildingCode("Pangsapuri Cemara"), "PC");
+  assert.equal(suggestBuildingCode("Midah Ria Condominium"), "MR");
+  assert.equal(suggestBuildingCode("Laman Midah"), ""); // 不是 Midah Ria，要自己给代号
+  assert.equal(suggestBuildingCode("1 World"), "1W");
+  assert.equal(suggestBuildingCode("Golden Triangle 1"), "GT1");
 });

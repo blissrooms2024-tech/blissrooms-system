@@ -4,6 +4,8 @@ import { serialize } from "@/lib/serialize";
 import { nextDueDate } from "@/lib/unitInfo";
 import { maskInfo, parseInfoUpdate, requireUnitInfoAccess } from "@/lib/unitInfoServer";
 import { withActivity } from "@/lib/activity";
+import { normUnitNo } from "@/lib/buildingNames";
+import { clashesAfter } from "@/lib/codeCheckServer";
 
 type Ctx = { params: Promise<{ propertyCode: string }> };
 
@@ -90,6 +92,29 @@ async function handlePUT(req: NextRequest, { params }: Ctx) {
   const body = await req.json().catch(() => null);
   const parsed = parseInfoUpdate(body?.fields);
   if ("error" in parsed) return NextResponse.json({ success: false, message: parsed.error }, { status: 400 });
+
+  // 单位号码 is part of every Room code of this unit: set once, then fixed (docs/RULES.md §10).
+  if ("unitNo" in parsed.data) {
+    const raw = parsed.data.unitNo;
+    const next = typeof raw === "string" && raw.trim() ? normUnitNo(raw) : null;
+    const cur = (await prisma.propertyInfo.findUnique({ where: { propertyId: property.id }, select: { unitNo: true } }))?.unitNo?.trim() || null;
+    if (cur) {
+      if (!next || normUnitNo(cur) !== next) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `单位号码已经固定（${cur}，Room code 用它）。要改请到「楼盘」页 →「改楼盘 / 单位号码」，系统会先提醒哪些 Room code 会变。`,
+          },
+          { status: 409 }
+        );
+      }
+      delete parsed.data.unitNo; // the same number — leave it as saved
+    } else if (next) {
+      const clashes = await clashesAfter((units) => units.map((u) => (u.id === property.id ? { ...u, unitNo: next } : u)));
+      if (clashes.length) return NextResponse.json({ success: false, message: `不能这样设：${clashes.join("；")}` }, { status: 409 });
+      parsed.data.unitNo = next;
+    }
+  }
 
   await prisma.propertyInfo.upsert({
     where: { propertyId: property.id },
