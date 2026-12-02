@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
       customLabel: p.customLabel,
       amountPaid: amt,
       paidDate: p.paidDate,
+      receiptLink: p.receiptLink,
     };
   });
 
