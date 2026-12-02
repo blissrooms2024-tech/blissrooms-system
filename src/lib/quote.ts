@@ -9,7 +9,7 @@
  *  - 预付租金付的是第一个完整的月：开始日是 1 号就是那个月，不是 1 号就是下个月
  *  - 交钥匙前要付清：预付租金 + 押金 + 门卡 + Admin Fee + Pro-rata
  */
-import { CONTRACT_DEFAULT_RULES, depositPlanOf, prorataFor } from "./contractDefaults";
+import { CONTRACT_DEFAULT_RULES, depositPlanOf, prorataAllowed, prorataFor } from "./contractDefaults";
 import { addDays, addMonthsDay, contractExpiry, firstFullMonth, parseDay } from "./tenure";
 
 /** The quote's starting figures for a room in a building with this 押金规则 (none = 标准) —
@@ -75,6 +75,9 @@ export interface QuoteResult {
   total: number;
   refundable: number;
   prorataDays: number;
+  /** Pro-rata was ticked, but the move-in is inside the first full month — that month is the
+   * advance already, so there is none (docs/RULES.md 第 3 条). */
+  prorataNotNeeded: boolean;
   prorataFrom: string | null;
   prorataTo: string | null;
   advanceFrom: string;
@@ -92,6 +95,7 @@ export function computeQuote(q: QuoteInput): QuoteResult {
     total: 0,
     refundable: 0,
     prorataDays: 0,
+    prorataNotNeeded: false,
     prorataFrom: null,
     prorataTo: null,
     advanceFrom: q.commencementDate,
@@ -110,7 +114,8 @@ export function computeQuote(q: QuoteInput): QuoteResult {
   const pick = (override: number | null | undefined, calc: number) =>
     override !== null && override !== undefined && Number.isFinite(override) && override >= 0 ? round2(override) : round2(calc);
 
-  const p = q.chargeProrata ? prorataFor(q.moveInDate, monthlyRent) : null;
+  const prorataOk = prorataAllowed(q.commencementDate, q.moveInDate);
+  const p = q.chargeProrata && prorataOk ? prorataFor(q.moveInDate, monthlyRent) : null;
   const days = p?.days ?? 0;
 
   const security = pick(q.overrides?.security, q.securityMonths * depositBase);
@@ -140,6 +145,7 @@ export function computeQuote(q: QuoteInput): QuoteResult {
     total,
     refundable,
     prorataDays: days,
+    prorataNotNeeded: q.chargeProrata && !prorataOk,
     prorataFrom: days > 0 ? q.moveInDate : null,
     prorataTo: p && days > 0 ? p.end : null,
     advanceFrom,

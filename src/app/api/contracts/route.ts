@@ -13,6 +13,8 @@ import { uploadDataUrl } from "@/lib/storage";
 import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
 import { loadContractMoney } from "@/lib/contractMoney";
 import { isAgentUser } from "@/lib/agents";
+import { prorataAllowed } from "@/lib/contractDefaults";
+import { myDay } from "@/lib/tenure";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -52,6 +54,10 @@ async function handlePOST(req: NextRequest) {
   const d = parsed.data;
   if (d.prorataAmount > 0 && !d.prorataDueDate) {
     return NextResponse.json({ success: false, message: "填了 Pro-rata 租金就一定要选到期日" }, { status: 400 });
+  }
+  // docs/RULES.md 第 3 条: Pro-rata only for days before the first full month.
+  if (d.prorataAmount > 0 && !prorataAllowed(myDay(d.commencementDate), myDay(d.moveInDate))) {
+    return NextResponse.json({ success: false, message: "入住日在第一个完整的月里面（例如 1 号开始、2 号入住），那个月已经是预付租金，不用 Pro-rata" }, { status: 400 });
   }
 
   // No booking receipt, no contract: the Agent must show the tenant has actually paid the

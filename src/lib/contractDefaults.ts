@@ -10,7 +10,7 @@
  * The new-contract form fills these in; the Agent only types a figure when the deal is
  * different (and can switch back to the automatic one any time).
  */
-import { contractExpiry, isoDay, parseDay } from "./tenure";
+import { contractExpiry, firstFullMonth, isoDay, parseDay } from "./tenure";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -128,6 +128,17 @@ export interface Prorata {
   amount: number;
 }
 
+/**
+ * Pro-rata is only for days before the first full month (docs/RULES.md 第 3 条). Moving in inside
+ * the first full month — e.g. the tenancy starts on the 1st and the tenant moves in on the 2nd —
+ * has none: that month is already the advance (预付租金), so a Pro-rata on top would charge it
+ * twice. Without both dates there is nothing to check yet.
+ */
+export function prorataAllowed(commencementDate: string | null | undefined, moveInDate: string | null | undefined): boolean {
+  if (!commencementDate || !moveInDate || parseDay(commencementDate) === null || parseDay(moveInDate) === null) return true;
+  return moveInDate < firstFullMonth(commencementDate);
+}
+
 /** Pro-rata rent for moving in on `moveInDate`: that day to the end of the month, each day at
  * monthly rent ÷ days in that month. Move in 15 Oct → 15–31 Oct = 17 days × rent/31. */
 export function prorataFor(moveInDate: string, monthlyRent: number): Prorata | null {
@@ -152,8 +163,9 @@ export function computeContractDefaults(i: ContractDefaultsInput): ContractDefau
   // Expiry always lands on a month end (lib/tenure.ts).
   const expiredDate = commencementDate ? contractExpiry(commencementDate, tenure) : "";
 
-  // Pro-rata only when the Agent ticks it — the Agent only gives the move-in date.
-  const p = i.prorata ? prorataFor(i.moveInDate, room + carpark) : null;
+  // Pro-rata only when the Agent ticks it — the Agent only gives the move-in date — and only when
+  // the move-in is before the first full month (prorataAllowed).
+  const p = i.prorata && prorataAllowed(commencementDate, i.moveInDate) ? prorataFor(i.moveInDate, room + carpark) : null;
 
   const plan = depositPlanOf(i.depositPlan);
   return {
