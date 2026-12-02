@@ -4,8 +4,9 @@
  *  - the contract ends (TERMINATED, bookingForfeitedAt set) and nothing more is owed on it — its
  *    unpaid bills go away, 总款 = 已收;
  *  - the room is free again;
- *  - the agent gets half a month's room rent as commission, payable straight away
- *    (lib/commission.ts forfeitCommission) — not for a company contract or a renewal.
+ *  - the agent gets half a month's rent (room + carpark) as commission, payable straight away
+ *    (lib/commission.ts forfeitCommission) — not for a company contract or a renewal;
+ *  - the tenant and the agent get a formal notice by email (the route sends it).
  *
  * One check, used by the preview Admin sees before pressing and by the action itself.
  */

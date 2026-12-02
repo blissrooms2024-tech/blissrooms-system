@@ -5,20 +5,44 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
 import { fmtDate } from "@/lib/format";
 import { forfeitPlan } from "@/lib/forfeit";
+import { roomRef } from "@/lib/roomRef";
+import { COMPANY } from "@/lib/config";
+import { notifyAgentBookingForfeited, notifyTenantBookingForfeited } from "@/lib/mail";
 
 const canDo = (role: string) => role === "ADMIN" || role === "BOSS";
 
 async function load(contractCode: string) {
   const contract = await prisma.contract.findUnique({
     where: { contractCode },
-    include: { room: true, carparkRoom: true },
+    include: {
+      room: { include: { property: { select: { propertyCode: true, name: true, building: { select: { code: true } }, info: { select: { unitNo: true } } } } } },
+      carparkRoom: true,
+      tenant: { select: { name: true, email: true } },
+      agent: { select: { name: true, email: true, status: true } },
+    },
   });
   if (!contract) return null;
   const [payments, moveIn] = await Promise.all([
     prisma.payment.findMany({ where: { contractId: contract.id }, select: { id: true, status: true, amountDue: true, amountPaid: true } }),
     prisma.moveInOutForm.findFirst({ where: { contractId: contract.id, type: "MOVE_IN" }, select: { id: true } }),
   ]);
-  return { contract, payments, plan: forfeitPlan(contract, payments, !!moveIn) };
+  return { contract, payments, plan: forfeitPlan(contract, payments, !!moveIn), notify: notifyTo(contract) };
+}
+
+/** Who gets the formal cancellation notice (Chloe, 22C): the tenant, who paid the booking, and
+ * the contract's Agent — not when the "Agent" is the company itself. */
+function notifyTo(c: {
+  tenantName: string;
+  email: string | null;
+  agentName: string;
+  tenant: { name: string; email: string } | null;
+  agent: { name: string; email: string; status: string } | null;
+}) {
+  const tenantEmail = c.tenant?.email || c.email || null;
+  return {
+    tenant: tenantEmail ? { name: c.tenant?.name || c.tenantName, email: tenantEmail } : null,
+    agent: c.agent && c.agentName !== COMPANY.NAME && c.agent.status === "ACTIVE" && c.agent.email ? { name: c.agent.name, email: c.agent.email } : null,
+  };
 }
 
 /**
@@ -39,6 +63,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ con
     agentName: x.contract.agentName,
     roomRental: Number(x.contract.roomRental) || 0,
     ...x.plan,
+    notify: { tenant: x.notify.tenant?.email ?? null, agent: x.notify.agent?.email ?? null },
   });
 }
 
@@ -81,6 +106,34 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
     }
   });
 
+  // The formal notices (22C) — after the change is saved; an email can't be taken back by 恢复.
+  const notice = {
+    contractCode: contract.contractCode,
+    // The Room code the team and tenant know (PXC250305), or the system's own when it has none.
+    roomCode:
+      (contract.room.property &&
+        roomRef({
+          roomCode: contract.room.roomCode,
+          propertyCode: contract.room.property.propertyCode,
+          buildingCode: contract.room.property.building?.code,
+          unitNo: contract.room.property.info?.unitNo,
+          unitName: contract.room.property.name,
+          isCarpark: contract.room.isCarpark,
+        })) ||
+      contract.room.roomCode,
+    propertyAddress: contract.propertyAddress,
+    tenantName: contract.tenantName,
+    commencementDate: contract.commencementDate?.toISOString() ?? null,
+    cancelledOn: now.toISOString(),
+    received: plan.received,
+    cancelledBills: plan.cancel.count,
+  };
+  const sent: string[] = [];
+  const { tenant, agent } = x.notify;
+  if (tenant && (await notifyTenantBookingForfeited(tenant, notice, user.name)) === "sent") sent.push("租客");
+  if (agent && (await notifyAgentBookingForfeited(agent, notice, plan.commission, user.name)) === "sent") sent.push("Agent");
+  const mailMsg = sent.length ? `已寄正式通知给${sent.join("和")}。` : "";
+
   const comm = plan.commission
     ? plan.commission.paid
       ? `Agent 佣金之前已经发了（RM${plan.commission.amount.toFixed(2)}）`
@@ -90,7 +143,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
     success: true,
     message: `${contract.contractCode} 已取消：Booking RM${plan.received.toFixed(2)} 没收${
       plan.cancel.count ? `，${plan.cancel.count} 张没付的账单（RM${plan.cancel.amount.toFixed(2)}）已取消` : ""
-    }，房间放回空房。${comm}。`,
+    }，房间放回空房。${comm}。${mailMsg}`,
   });
 }
 

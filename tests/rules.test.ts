@@ -143,8 +143,11 @@ test("报价跟开新合同算出来一样（每一套押金规则）", () => {
   assert.equal(computeQuote(q0).error, "NO_START");
 });
 
-test("Agent 佣金：合约月数 ÷ 12 × 月租", () => {
+test("Agent 佣金：合约月数 ÷ 12 × 月租（房租 + 车位）", () => {
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 12 }).amount, 750);
+  // 车位也算（Chloe 2/12/2026）：RM750 + RM150，12 个月 → RM900；6 个月 → RM450
+  assert.equal(autoCommission({ roomRental: 750, carparkRental: 150, tenureMonths: 12 }).amount, 900);
+  assert.equal(autoCommission({ roomRental: 750, carparkRental: 150, tenureMonths: 6 }).amount, 450);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 6 }).amount, 375);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 8 }).amount, 500);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 3 }).amount, 187.5);

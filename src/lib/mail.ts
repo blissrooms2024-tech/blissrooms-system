@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { fmtDate } from "@/lib/format";
 import { longDateZh, type Digest } from "@/lib/todoText";
+import { TERMS } from "@/lib/contractContent";
+import { COMPANY } from "@/lib/config";
 
 // English labels for email content — the in-app UI stays Chinese (see lib/config.ts), but
 // all outbound email is English-only.
@@ -519,6 +521,91 @@ export async function notifyTenantContractTerminated(
      <p>Please contact Admin as soon as possible to arrange your move-out.</p>`
   );
   return send(tenant.email, `Bliss Rooms — Contract Terminated (${contractCode})`, html, "ContractTerminated", contractCode, triggeredBy);
+}
+
+// --- 取消 + 没收 Booking (docs/RULES.md 第 5 条) ---------------------------------------------
+
+/** The agreement's earnest-deposit clause number ("If the Tenant cancels the tenancy before moving
+ * in, the Earnest Deposit shall be forfeited"), as printed on the tenancy agreement. */
+const EARNEST_CLAUSE = TERMS.findIndex((t) => /cancels the tenancy before moving in/i.test(t)) + 1 || null;
+
+const LETTER_SIGN_OFF = `<p>Yours faithfully,<br><b>${COMPANY.NAME}</b><br>Reg. No. ${COMPANY.REG_NO}<br>${COMPANY.ADDRESS}</p>`;
+
+export interface ForfeitNotice {
+  contractCode: string;
+  roomCode: string;
+  propertyAddress: string | null;
+  tenantName: string;
+  commencementDate: string | null;
+  /** The day it was cancelled, YYYY-MM-DD or ISO. */
+  cancelledOn: string;
+  received: number;
+  cancelledBills: number;
+}
+
+/** 取消 + 没收 Booking — formal notice to the tenant, who paid the booking: it's cancelled, the
+ * money received is kept under the agreement's earnest-deposit clause, nothing more is owed
+ * (Chloe 2 Dec 2026, 22C). Draft wording — Chloe to confirm before it goes live. */
+export function bookingForfeitedTenantLetter(tenant: { name: string }, n: ForfeitNotice) {
+  const day = fmtDate(n.cancelledOn);
+  const bills = n.cancelledBills;
+  return {
+    subject: `Bliss Rooms — Notice of Booking Cancellation (${n.contractCode})`,
+    html: wrap(
+      "Notice of Booking Cancellation",
+      `<p>Date: ${day}</p>
+     <p>Dear ${esc(tenant.name)},</p>
+     <p><b>RE: CANCELLATION OF TENANCY BOOKING — ROOM ${esc(n.roomCode)}${n.propertyAddress ? `, ${esc(n.propertyAddress)}` : ""}</b></p>
+     <p>We refer to your booking of the above room under Contract No. <b>${esc(n.contractCode)}</b>${n.commencementDate ? `, with the tenancy due to commence on ${fmtDate(n.commencementDate)}` : ""}.</p>
+     <p>As you have informed us that you will not proceed with the tenancy, we confirm that the booking was cancelled on <b>${day}</b>.</p>
+     <p>Pursuant to ${EARNEST_CLAUSE ? `Clause ${EARNEST_CLAUSE} of the Terms of ` : ""}the Tenancy Agreement, where the Tenant cancels the tenancy before moving in, the Earnest Deposit shall be forfeited. Accordingly, the sum of <b>RM${n.received.toFixed(2)}</b> paid by you is forfeited and will not be refunded.</p>
+     <p>The contract is now closed and no further payment is required from you${bills ? `; the ${bills} unpaid bill${bills === 1 ? "" : "s"} under this contract ${bills === 1 ? "has" : "have"} been cancelled` : ""}.</p>
+     <p>Should you have any enquiries regarding this notice, please contact us at ${COMPANY.TEL} or ${COMPANY.EMAIL}.</p>
+     ${LETTER_SIGN_OFF}`
+    ),
+  };
+}
+
+/** …and to the contract's Agent: the booking is cancelled, and where their commission stands. */
+export function bookingForfeitedAgentLetter(
+  agent: { name: string },
+  n: ForfeitNotice,
+  commission: { amount: number; typed: boolean; paid: boolean } | null
+) {
+  const day = fmtDate(n.cancelledOn);
+  const comm = !commission
+    ? "There is no agent commission for this contract."
+    : commission.paid
+      ? `Your commission of <b>RM${commission.amount.toFixed(2)}</b> for this contract has already been paid.`
+      : `Your commission for this booking is <b>RM${commission.amount.toFixed(2)}</b>${commission.typed ? "" : " (half a month's rent: room + carpark)"}. It is now ready to be paid out.`;
+  return {
+    subject: `Bliss Rooms — Booking Cancelled (${n.contractCode})`,
+    html: wrap(
+      "Booking Cancelled",
+      `<p>Date: ${day}</p>
+     <p>Dear ${esc(agent.name)},</p>
+     <p><b>RE: CANCELLATION OF BOOKING — CONTRACT ${esc(n.contractCode)}, ROOM ${esc(n.roomCode)}</b></p>
+     <p>Please be informed that the tenant, ${esc(n.tenantName)}, has cancelled the above booking before moving in. The booking was cancelled on <b>${day}</b>, and the sum of RM${n.received.toFixed(2)} received has been forfeited under the Tenancy Agreement.</p>
+     <p>${comm}</p>
+     <p>Should you have any enquiries, please contact us at ${COMPANY.TEL} or ${COMPANY.EMAIL}.</p>
+     ${LETTER_SIGN_OFF}`
+    ),
+  };
+}
+
+export async function notifyTenantBookingForfeited(tenant: { name: string; email: string }, n: ForfeitNotice, triggeredBy: string) {
+  const { subject, html } = bookingForfeitedTenantLetter(tenant, n);
+  return send(tenant.email, subject, html, "BookingForfeitedTenant", n.contractCode, triggeredBy);
+}
+
+export async function notifyAgentBookingForfeited(
+  agent: { name: string; email: string },
+  n: ForfeitNotice,
+  commission: { amount: number; typed: boolean; paid: boolean } | null,
+  triggeredBy: string
+) {
+  const { subject, html } = bookingForfeitedAgentLetter(agent, n, commission);
+  return send(agent.email, subject, html, "BookingForfeitedAgent", n.contractCode, triggeredBy);
 }
 
 /** An Agent self-registers — every ACTIVE Admin gets pinged to review and approve the account

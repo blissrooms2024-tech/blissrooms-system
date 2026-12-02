@@ -39,7 +39,7 @@ import RenewContractModal from "./RenewContractModal";
 /** What 「取消 + 没收 Booking」 would do (GET /api/contracts/[id]/forfeit-booking). */
 type ForfeitPreview =
   | { success: false; message: string }
-  | ({ success: true; agentName: string } & Omit<ForfeitPlan, never>);
+  | ({ success: true; agentName: string; notify: { tenant: string | null; agent: string | null } } & Omit<ForfeitPlan, never>);
 
 export interface ActionableContract {
   contractCode: string;
@@ -494,6 +494,14 @@ export default function ContractActions({
                                 `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (half a month's rent incl. carpark), payable now`
                               )}
                     </li>
+                    <li>
+                      {forfeitInfo.notify.tenant || forfeitInfo.notify.agent
+                        ? t(
+                            `寄正式通知（email）给${[forfeitInfo.notify.tenant && `租客 ${forfeitInfo.notify.tenant}`, forfeitInfo.notify.agent && `Agent ${forfeitInfo.notify.agent}`].filter(Boolean).join("、")}`,
+                            `Formal notice emailed to ${[forfeitInfo.notify.tenant && `the tenant (${forfeitInfo.notify.tenant})`, forfeitInfo.notify.agent && `the agent (${forfeitInfo.notify.agent})`].filter(Boolean).join(" and ")}`
+                          )
+                        : t("没有 email 可以寄通知", "No email address to send the notice to")}
+                    </li>
                   </ul>
                   <div>
                     <label className="mb-1 block text-xs text-gray-500">{t("原因 (选填)", "Reason (optional)")}</label>
@@ -504,7 +512,7 @@ export default function ContractActions({
                       className="input w-full text-sm"
                     />
                   </div>
-                  <p className="text-xs text-gray-500">{t("按错了可以在活动记录「恢复」。", "Pressed by mistake? Put it back from the activity log (Restore).")}</p>
+                  <p className="text-xs text-gray-500">{t("按错了可以在活动记录「恢复」，但已经寄出的 email 收不回来。", "Pressed by mistake? Put it back from the activity log (Restore) — emails already sent can't be taken back.")}</p>
                 </>
               ) : (
                 <p className="font-medium text-red-600">{forfeitInfo.why}</p>

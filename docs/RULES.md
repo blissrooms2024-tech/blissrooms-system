@@ -71,7 +71,9 @@
 
 ## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`
 
-- 佣金 = 合约月数 ÷ 12 × 月租（12 个月 = 1 个月房租；6 个月 = 一半；3 个月 = 3/12）
+- 佣金 = 合约月数 ÷ 12 × 月租，**月租 = 房租 + 车位**（`autoCommission`、`commissionRent`；12 个月 = 1 个月租金；6 个月 = 一半；3 个月 = 3/12）
+  - 例：房租 RM750 + 车位 RM150，租 12 个月 → 佣金 RM900；6 个月 → RM450
+  - 已经发了的佣金金额不变（发的时候就锁住了）
 - 月数 = 合约上的「租期」；没填才用第 1 条从日期算
 - 只有新租客的新合同（入住日 1/12/2026 或以后）自动算；公司开的、续约、旧合同导入的没有
 - 租客做完入住检查 + 押金（第 4 条）全部付清，才变「待发」
@@ -85,6 +87,7 @@
 | 一定要先收到 Booking；有交易单等审核要先审核 | `forfeitPlan` | 还没收到 → 先「收款」记下，或直接删除合同 |
 | 按之前先看：收了多少（没收）、几张没付的账单会取消、Agent 佣金多少 | `forfeitPlan` | 房租 RM750 + 车位 RM150，收了 RM750 → 没收 RM750，Agent 佣金 RM450 待发 |
 | 合同变「已终止」，房间放回空房；按错可以在活动记录「恢复」 | — | |
+| 寄正式通知（email）给租客和 Agent：取消日期、没收多少（引用合约的 Earnest Deposit 条款）、不用再付；Agent 那封写佣金多少。公司开的合同不寄 Agent；已经寄出的 email「恢复」也收不回来 | `notifyTenantBookingForfeited`、`notifyAgentBookingForfeited`（`src/lib/mail.ts`） | |
 
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 

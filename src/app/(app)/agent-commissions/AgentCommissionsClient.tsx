@@ -187,8 +187,8 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
       : !c.auto || !c.months
       ? t("手动改的金额", "Amount set by hand")
       : c.months === 12
-        ? t("自动：一年合约，1 个月房租", "Automatic: 1-year contract, one month's rent")
-        : t(`自动：${c.months} 个月合约，${c.months}/12 个月房租`, `Automatic: ${c.months}-month contract, ${c.months}/12 of a month's rent`);
+        ? t("自动：一年合约，1 个月租金（房租 + 车位）", "Automatic: 1-year contract, one month's rent (room + carpark)")
+        : t(`自动：${c.months} 个月合约，${c.months}/12 个月租金（房租 + 车位）`, `Automatic: ${c.months}-month contract, ${c.months}/12 of a month's rent (room + carpark)`);
   const editBtn = "shrink-0 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-brand ring-1 ring-gray-200 hover:bg-brand-light";
   const stillNeeds = (c: CommissionRow) =>
     [
@@ -204,8 +204,8 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
       <h3 className="mb-2 text-base font-semibold text-brand">💰 {t("Agent 佣金", "Agent Commissions")}</h3>
       <p className="mb-3.5 text-xs leading-relaxed text-gray-500">
         {t(
-          "新合同自动算：合约月数 ÷ 12 × 月租（一年合约 = 1 个月房租）。公司开的、续约、旧合同没有佣金。租客做完入住检查、押金全部付清，才会变成「待发」。特别情况按「改金额」。发放时会自动记一笔支出，发了金额就锁住。",
-          "New contracts are worked out for you: months ÷ 12 × monthly rent (a 1-year contract = one month's rent); none for company, renewal or imported contracts. It becomes payable once the tenant has done the move-in check and paid every deposit. For special cases, use Change. Paying books a matching expense and locks the amount."
+          "新合同自动算：合约月数 ÷ 12 × 月租（房租 + 车位；一年合约 = 1 个月租金）。公司开的、续约、旧合同没有佣金。租客做完入住检查、押金全部付清，才会变成「待发」。特别情况按「改金额」。发放时会自动记一笔支出，发了金额就锁住。",
+          "New contracts are worked out for you: months ÷ 12 × monthly rent, room + carpark (a 1-year contract = one month's rent); none for company, renewal or imported contracts. It becomes payable once the tenant has done the move-in check and paid every deposit. For special cases, use Change. Paying books a matching expense and locks the amount."
         )}
       </p>
 

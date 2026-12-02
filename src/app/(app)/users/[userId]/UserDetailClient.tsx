@@ -108,7 +108,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
           <Info label={t("电话", "Phone")}>{user.phone || "-"}</Info>
           <Info label="IC">{user.ic || "-"}</Info>
           <Info label={t("验证", "Verified")}>{user.verified ? t("已验证", "Verified") : t("未验证", "Not Verified")}</Info>
-          {user.role === "AGENT" && <Info label={t("佣金", "Commission")}>{t("合约月数 ÷ 12 × 月租", "Contract months ÷ 12 × rent")}</Info>}
+          {user.role === "AGENT" && <Info label={t("佣金", "Commission")}>{t("合约月数 ÷ 12 × 月租（房租 + 车位）", "Contract months ÷ 12 × monthly rent (room + carpark)")}</Info>}
           <Info label={t("注册日期", "Registered")}>{fmtDate(user.createdAt)}</Info>
         </div>
       </div>
