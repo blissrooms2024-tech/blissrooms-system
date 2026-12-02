@@ -20,6 +20,8 @@ interface VacantRoom {
   /** The building's 押金规则 (none = 标准). */
   depositPlan?: string | null;
   buildingName?: string | null;
+  /** 水电勾选默认值 — 跟单位走 (docs/RULES.md 第 17 条). */
+  utilDefaults?: { electric: boolean; aircond: boolean; dryer: boolean };
 }
 interface Agent {
   userCode: string;
@@ -111,7 +113,8 @@ export default function ContractForm({
   const vacantSet = useMemo(() => new Set(vacantRooms.map((r) => r.roomCode)), [vacantRooms]);
   const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
   const [tenant, setTenant] = useState<TenantOption | null>(null);
-  const [utils, setUtils] = useState({ electric: false, aircond: false, dryer: false });
+  // The Agent's own ticks; an item not touched follows the unit (docs/RULES.md 第 17 条).
+  const [utilPicks, setUtilPicks] = useState<Partial<Record<"electric" | "aircond" | "dryer", boolean>>>({});
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -120,6 +123,14 @@ export default function ContractForm({
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
+  const utils = useMemo(() => {
+    const d = listing?.utilDefaults ?? { electric: false, aircond: false, dryer: false };
+    return {
+      electric: utilPicks.electric ?? d.electric,
+      aircond: utilPicks.aircond ?? d.aircond,
+      dryer: utilPicks.dryer ?? d.dryer,
+    };
+  }, [listing, utilPicks]);
   const carparkListing = useMemo(
     () => vacantCarparks.find((r) => r.roomCode === form.carparkRoomCode),
     [vacantCarparks, form.carparkRoomCode]
@@ -324,7 +335,7 @@ export default function ContractForm({
         setRoomPick(EMPTY_PICK);
         setTenant(null);
         setReceipt(null);
-        setUtils({ electric: false, aircond: false, dryer: false });
+        setUtilPicks({});
         onCreated();
       } else {
         toast.danger(data.message);
@@ -652,9 +663,12 @@ export default function ContractForm({
                 type="checkbox"
                 className="h-5 w-5"
                 checked={utils[k]}
-                onChange={(e) => setUtils({ ...utils, [k]: e.target.checked })}
+                onChange={(e) => setUtilPicks({ ...utilPicks, [k]: e.target.checked })}
               />
               {label}
+              {k === "dryer" && listing?.utilDefaults?.dryer && utilPicks.dryer === undefined && (
+                <span className="text-xs text-gray-400">{t("（这个单位有烘干机，默认要付）", "(this unit has a dryer — ticked by default)")}</span>
+              )}
             </label>
           ))}
         </div>

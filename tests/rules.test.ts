@@ -17,6 +17,7 @@ import { roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
+import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
@@ -440,3 +441,10 @@ test("Pro-rata：入住日在第一个完整的月里面就没有 Pro-rata（那
   assert.equal(computeQuote({ ...q, commencementDate: "2026-12-02" }).prorataNotNeeded, false);
 });
 
+
+test("水电勾选默认值跟单位走：单位有洗衣烘干电表 → 烘干机默认要付", () => {
+  assert.deepEqual(contractUtilDefaults(["ELECTRIC", "LAUNDRY"]), { electric: false, aircond: false, dryer: true });
+  assert.deepEqual(contractUtilDefaults(["ELECTRIC", "AC"]), { electric: false, aircond: false, dryer: false });
+  assert.deepEqual(contractUtilDefaults([]), { electric: false, aircond: false, dryer: false }); // 还没设电表
+  assert.equal(CONTRACT_UTIL_FLAG.LAUNDRY, "utilDryer");
+});

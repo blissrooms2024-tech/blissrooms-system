@@ -194,6 +194,33 @@ export default function UnitBillingClient({
     setData({ ...data, tenancies: data.tenancies.map((x) => (x.contractId === tn.contractId ? { ...x, occupants: n } : x)) });
   }
 
+  // 「改成要付」: tick the item on these contracts so the tenant pays from this bill on
+  // (docs/RULES.md 第 17 条). One by one so each change is its own undoable activity.
+  const [makingPays, setMakingPays] = useState(false);
+  async function makePays(rows: TenancyRow[], k: UtilityKind) {
+    if (!data || !rows.length) return;
+    setMakingPays(true);
+    try {
+      let ok = true;
+      for (const tn of rows) {
+        const d = await fetch(`/api/contracts/${tn.contractCode}/utilities`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: k, pays: true }),
+        }).then((r) => r.json());
+        if (!d.success) {
+          toast.danger(d.message);
+          ok = false;
+          break;
+        }
+      }
+      if (ok) toast.success(t(`已改成要付${KIND_LABELS[k].zh}`, `${KIND_LABELS[k].en} now billed`));
+      await load(data.period, false);
+    } finally {
+      setMakingPays(false);
+    }
+  }
+
   async function issue() {
     if (!data || !calc?.ready) return;
     setIssuing(true);
@@ -484,6 +511,19 @@ export default function UnitBillingClient({
               )}
             </div>
             <p className="mb-2 text-xs text-gray-500">{splitHint}</p>
+            {isAdmin &&
+              kinds.map((k) => {
+                const notIn = data.tenancies.filter((tn) => !skip.includes(tn.contractId) && !tn.exempt[k] && !tn.pays[k] && roomOf(tn)?.lines.some((l) => l.kind === k));
+                if (notIn.length < 2) return null;
+                return (
+                  <div key={`bulk-${k}`} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <span>{t(`${notIn.length} 间房的合同没勾${KIND_LABELS[k].zh}，现在由公司承担`, `${notIn.length} rooms' contracts don't include ${KIND_LABELS[k].en} — the company pays`)}</span>
+                    <button type="button" disabled={makingPays} onClick={() => makePays(notIn, k)} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-amber-800 shadow-sm disabled:opacity-50">
+                      {t("全部改成要付", "Bill them all")}
+                    </button>
+                  </div>
+                );
+              })}
 
             {data.tenancies.length === 0 ? (
               <p className="py-4 text-center text-sm text-gray-400">{t("这个月这个单位没有租客，全部由公司承担。", "Nobody lived here this month — the company pays it all.")}</p>
@@ -559,9 +599,14 @@ export default function UnitBillingClient({
                                 {tn.exempt[k]!.until ? t(` 到 ${fmtDate(tn.exempt[k]!.until)}`, ` until ${fmtDate(tn.exempt[k]!.until)}`) : ""} · {tn.exempt[k]!.reason}
                               </Pill>
                             ) : !tn.pays[k] && bill?.lines.some((l) => l.kind === k) ? (
-                              <Pill key={`nc-${k}`} tone="amber">
-                                {t(`合同没包含${KIND_LABELS[k].zh}，公司承担`, `${KIND_LABELS[k].en} not in contract — company pays`)}
-                              </Pill>
+                              <span key={`nc-${k}`} className="flex items-center gap-1.5">
+                                <Pill tone="amber">{t(`合同没包含${KIND_LABELS[k].zh}，公司承担`, `${KIND_LABELS[k].en} not in contract — company pays`)}</Pill>
+                                {isAdmin && (
+                                  <button type="button" disabled={makingPays} onClick={() => makePays([tn], k)} className="rounded-lg bg-gray-50 px-2.5 py-1 text-xs font-medium text-brand hover:bg-gray-100 disabled:opacity-50">
+                                    {t("改成要付", "Bill this")}
+                                  </button>
+                                )}
+                              </span>
                             ) : null
                           )}
                           {BILLED_KINDS.filter((k) => (tn.credit[k] ?? 0) > 0).map((k) => (
@@ -596,8 +641,7 @@ export default function UnitBillingClient({
                             </span>
                           )}
                           <button type="button" onClick={() => setExemptFor(tn.contractId)} className="rounded-xl bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100">
-                            {t("豁免", "Exemptions")}
-                            {tn.exemptions.length > 0 ? ` (${tn.exemptions.length})` : ""}
+                            {tn.exemptions.length > 0 ? t(`豁免记录 (${tn.exemptions.length})`, `Exemptions (${tn.exemptions.length})`) : t("设豁免…", "Exempt…")}
                           </button>
                           {AIRCON_MONTHLY_BILLING && (bill?.lines.some((l) => l.kind === "AC") || (tn.credit.AC ?? 0) > 0) && (
                             <button
