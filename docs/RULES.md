@@ -113,7 +113,8 @@
 - 在哪里看、在哪里设：「楼盘」页最上面的「🏷 代号检查」会列出没代号的楼盘、没单位号码的单位、没 Room code 的房间、重复的代号；楼盘代号可以直接在那里设，单位的楼盘和单位号码在「改楼盘 / 单位号码」设（Boss / Admin）
 - 「单位资料」里的单位号码填了就锁住，要改去「改楼盘 / 单位号码」（系统会先提醒）
 - 测试单位、停用的单位不用代号
-- 已经定好的楼盘代号（Chloe 11/30 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他楼盘（例如 Laman Midah）要自己给代号
+- 已经定好的楼盘代号（Chloe 11/30、12/2 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Laman Midah = LMA、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他新楼盘要自己给代号
+- 谁可以改代号：有 Admin 权限的（Boss、Admin），改之前系统先提醒影响几间房、几张合同（Chloe 2/12/2026 定）
 - 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）

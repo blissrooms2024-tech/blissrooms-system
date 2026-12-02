@@ -243,7 +243,7 @@ test("代号固定：改代号前先检查会不会重复；设好楼盘代号 +
   assert.equal(unitCodeFixed({ building: cemara, unitNo: null }), false);
 });
 
-test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 11/30 给的代号", () => {
+test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 给的代号", () => {
   assert.equal(buildingCodeError("P"), "楼盘代号要 2 到 6 个英文字母或数字");
   assert.equal(buildingCodeError("pxc"), null);
   assert.equal(buildingCodeError("1W"), null);
@@ -253,7 +253,7 @@ test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 11/30 �
   assert.equal(suggestBuildingCode("Majestic Maxim"), "MM");
   assert.equal(suggestBuildingCode("Pangsapuri Cemara"), "PC");
   assert.equal(suggestBuildingCode("Midah Ria Condominium"), "MR");
-  assert.equal(suggestBuildingCode("Laman Midah"), ""); // 不是 Midah Ria，要自己给代号
+  assert.equal(suggestBuildingCode("Laman Midah"), "LMA"); // 不是 Midah Ria（Chloe 2/12 给 LMA）
   assert.equal(suggestBuildingCode("1 World"), "1W");
   assert.equal(suggestBuildingCode("Golden Triangle 1"), "GT1");
 });

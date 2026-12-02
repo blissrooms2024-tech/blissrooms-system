@@ -14,13 +14,14 @@ import { isTestUnit } from "./unitStatus";
 /** A 楼盘代号 is 2–6 letters / digits (cleanBuildingCode keeps at most 6). */
 export const BUILDING_CODE_MIN = 2;
 
-/** Building codes Chloe gave (30 Nov 2026), offered when a 楼盘 has none yet. */
+/** Building codes Chloe gave (30 Nov 2026; Laman Midah = LMA on 2 Dec), offered when a 楼盘 has none yet. */
 export const BUILDING_CODE_SUGGESTIONS: readonly { words: RegExp; code: string }[] = [
   { words: /pixel|piksel/i, code: "PXC" },
   { words: /nikka/i, code: "NCS" },
   { words: /majestic|maxim/i, code: "MM" },
   { words: /cemara/i, code: "PC" },
   { words: /midah\s*ria/i, code: "MR" },
+  { words: /laman\s*midah/i, code: "LMA" },
   { words: /golden\s*triangle\s*(1|one)?\s*$|\bgt\s*1\b/i, code: "GT1" },
   { words: /^\s*(1|one)\s*world/i, code: "1W" },
   { words: /lumayan/i, code: "TLA" },
