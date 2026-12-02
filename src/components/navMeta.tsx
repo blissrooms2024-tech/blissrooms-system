@@ -74,7 +74,8 @@ export const TENANT_NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [
  * pages that sit in management groups. */
 export const AGENT_MORE_GROUPS: { key: NavGroup; zh: string; en: string; hrefs: string[] }[] = [
   { key: "sales", zh: "租房", en: "Sales", hrefs: ["/rooms", "/contracts", "/agent-tenants"] },
-  { key: "earn", zh: "佣金", en: "Commission", hrefs: ["/agent-commission", "/agent-payslip", "/agent-report"] },
+  // 报销 (expense claims) sits with the Agent's money pages once Agents can claim (报销 decisions, 2/12/2026).
+  { key: "earn", zh: "佣金 · 报销", en: "Commission · Claims", hrefs: ["/agent-commission", "/agent-payslip", "/agent-report", "/claims"] },
   { key: "team", zh: "团队", en: "Team", hrefs: ["/todos", "/meetings"] },
 ];
 
