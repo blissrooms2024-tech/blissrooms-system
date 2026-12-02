@@ -422,12 +422,41 @@ export default function DashboardClient({
                 <span className="block text-[11px] tabular-nums text-gray-400">{fmtMoney(claims.toPay.amount)}</span>
               </Link>
             </div>
-            {isAdmin && (
-              <Link href="/claims?new=1" className="btn-primary mt-3 block w-full py-2.5 text-center">
-                {t("提交报销", "New claim")}
-              </Link>
+            {claims.month && (
+              <div className="mt-3 rounded-2xl border border-gray-100 px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-gray-600">{t(`本月报销（${claims.month.month}，按单据日期）`, `Claims this month (${claims.month.month}, by receipt date)`)}</span>
+                  <span className="text-[17px] font-semibold tabular-nums text-gray-900">{fmtMoney(claims.month.total)}</span>
+                </div>
+                <div className="text-[11px] text-gray-400">
+                  {t(`已批准 + 已付款 ${claims.month.count} 笔`, `${claims.month.count} approved + paid`)}
+                  {claims.month.waiting > 0 && ` · ${t("还在等审批", "still waiting")} ${fmtMoney(claims.month.waiting)}`}
+                </div>
+                {claims.month.total > 0 && (
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-xs">
+                    {(
+                      [
+                        [t("按人", "By person"), claims.month.byPerson],
+                        [t("按楼盘", "By building"), claims.month.byBuilding],
+                      ] as const
+                    ).map(([title, rows]) => (
+                      <div key={title} className="min-w-0">
+                        <div className="mb-1 text-[11px] font-semibold text-gray-500">{title}</div>
+                        {rows.slice(0, 5).map((r) => (
+                          <div key={r.name} className="flex justify-between gap-2">
+                            <span className="truncate text-gray-700">{r.name}</span>
+                            <span className="shrink-0 tabular-nums text-gray-900">{fmtMoney(r.amount)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
-            <p className="mt-2 text-xs text-gray-400">{t("不包括你自己提交的报销（要由别人审批）。", "Your own claims aren't counted — someone else reviews them.")}</p>
+            <Link href="/claims?new=1" className="btn-primary mt-3 block w-full py-2.5 text-center">
+              {t("提交报销", "New claim")}
+            </Link>
           </Section>
 
           {/* ---------------- Activity ---------------- */}

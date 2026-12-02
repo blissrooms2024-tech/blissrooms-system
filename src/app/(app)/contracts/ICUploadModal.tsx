@@ -6,6 +6,7 @@ import Lightbox from "@/components/Lightbox";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 
 export default function ICUploadModal({
@@ -134,12 +135,10 @@ function Slot({
       </div>
       {!readOnly && (
         <>
-          <input
-            type="file"
+          <FilePicker
+            onFiles={(f) => f[0] && onPick(f[0])}
             accept="image/*"
             disabled={loading}
-            onChange={(e) => e.target.files?.[0] && onPick(e.target.files[0])}
-            className="block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
           />
           {loading && <span className="ml-2 text-sm text-gray-500">{t("上传中...", "Uploading...")}</span>}
         </>

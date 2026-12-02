@@ -211,6 +211,31 @@
 | 「股东」= `isBossUser` 说是的人（Boss 首页的汇总、报销付款这些） | `isBossUser` | |
 | 改了身份或打勾，下一个动作就生效，不用重新登入 | `getRealUser`、`proxy.ts` | |
 
+## 17. 报销 — `src/lib/claims.ts`（权限、状态、类别、重复），`src/lib/claimServer.ts`（批准记支出、付款、email）
+
+谁都用**自己的账号**报销；钱进 P&L 按**单据日期**。Chloe 2/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 可以报销：Boss、Admin、Agent、Worker（租客不行）；报销人 = 登入的人 | `canSubmitClaims` | |
+| **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
+| **批准 / 退回修改 / 拒绝**：股东（`isBossUser`），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
+| **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
+| 状态：待审批 → （退回修改 / 已拒绝）→ 已批准·待付款 → 已付款 | `ClaimStatus` | |
+| 退回修改、拒绝一定要写原因；退回的改好重新提交，**编号不变**，回到待审批 | `statusAfterEdit` | CL-0005 退回 → 改好 → 还是 CL-0005，待审批 |
+| 提交人自己改：只在待审批、退回修改的时候 | `submitterCanEdit` | |
+| 股东改：什么状态都可以（已拒绝除外）；已批准、已付款的要写原因，改之前的资料留在那笔报销的记录里 | `bossEditNeedsReason`、`changedFields` | |
+| 已批准的改了**金额** → 回到待审批，已记的支出删掉，要重新批；改别的 → 支出跟着改 | `statusAfterEdit` | |
+| 撤回：待审批、退回修改、已拒绝的可以删（10 秒内可撤回）；已批准、已付款的不能删 | `canWithdraw` | |
+| **批准 = 记一笔支出**（有单位 → 那个单位；没有 → 公司开销），P&L 月份 = 单据日期的月份 | `approveClaim`、`claimPeriodMonth` | 30/11 吃的饭，2/12 才报 → 算 11 月 |
+| **一次提交多笔**：每笔有自己的单据、日期、单位、类别，各自一个编号；成功的照常提交，失败的留在表格显示原因可以重试；同一笔送两次不会变两笔（`clientKey`）；填的东西存在手机（草稿） | `MAX_CLAIMS_PER_BATCH` = 20 | |
+| **一起批准 / 按人一起付款**：只能选同一个人的；每笔还是各自处理（各自的支出、P&L 月份）；一起付的有同一个付款编号（PB-xxxx） | `oneSubmitter`、`claimsTotal` | |
+| 可能重复：同一张单据（单号，或 店名 + 日期 + 金额），或**同一个人 + 同一天 + 同金额** → 先提醒，确定才提交 | `findSameReceipt`、`sameDaySameAmount` | |
+| 类别：维修、清洁、水费、电费、WiFi、招待、员工餐、交通、办公用品、其他（五金店的灯泡、工具算维修） | `CLAIM_CATEGORIES` | |
+| 单据照片一定要有；日期、类别不预设（「— 请选择 —」），一定要自己选或从单据读出来 | — | |
+| Email：提交后 → 其他股东（多笔一起提交只寄一封）；批准 / 退回 / 拒绝 / 付款 → 报销人 | `tellApprovers`、`tellOwner` | |
+| 管理层首页：今日待办「报销等审批」「等付款」；股东看到「本月报销」（按单据日期，按人、按楼盘） | `getDashboardData` | |
+
 ## 18. 续约跟进 — `src/lib/renewalFollowUp.ts`（`renewalState`、`followUpDue`、`showOnRenewalList`、`agentSeesExpiring`、`followUpError`）
 
 问租客要不要续约，每联系一次就记一条（在「续约管理」按「跟进」，或者合同页的「续约跟进」）；**最新的那一条就是现在的状况**。（第 17 条留给报销。）

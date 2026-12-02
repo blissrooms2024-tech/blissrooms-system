@@ -9,6 +9,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { COMPANY } from "@/lib/config";
 import { fmtDate, fmtDateTime, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 interface AcPayment {
   id: string;
@@ -339,12 +340,11 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
             onChange={(e) => setTopupAmount(e.target.value)}
             className="input w-[130px]"
           />
-          <input
-            type="file"
+          <FilePicker
+            onFiles={(f) => setTopupFile(f[0] ?? null)}
             accept="image/*,application/pdf"
             disabled={topupSubmitting}
-            onChange={(e) => setTopupFile(e.target.files?.[0] ?? null)}
-            className="block text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
+            showName={false}
           />
           <button onClick={submitTopup} disabled={topupSubmitting} className="btn-primary">
             {topupSubmitting ? t("提交中...", "Submitting...") : t("提交充值", "Submit Top-up")}

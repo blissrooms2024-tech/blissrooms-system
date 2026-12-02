@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import FilePicker from "@/components/FilePicker";
 
 interface RowResult {
   row: number;
@@ -109,12 +110,11 @@ export default function ImportLegacyClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            ref={fileInputRef}
-            type="file"
+          <FilePicker
+            onFiles={(f) => setFile(f[0] ?? null)}
             accept=".xlsx,.csv"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="input flex-1"
+            inputRef={fileInputRef}
+            showName={false}
           />
           <button onClick={submit} disabled={uploading || !file} className="btn-primary">
             {uploading ? t("导入中...", "Importing...") : `⬆️ ${t("上传并导入", "Upload & Import")}`}

@@ -10,6 +10,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtDate, fmtDateTime, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 interface Breakdown {
   item: string;
@@ -584,13 +585,13 @@ export default function PaymentModal({
           </div>
           <div className="min-w-[160px] flex-1">
             <label className="mb-1.5 block text-sm text-gray-600">{lumpForm.method === "Cash" ? t("收据 (现金可不传)", "Receipt (optional for cash)") : t("交易单 (一定要)", "Transaction Slip (required)")}</label>
-            <input
-              ref={lumpFileInputRef}
-              type="file"
+            <FilePicker
+              onFiles={(f) => setLumpFile(f[0] ?? null)}
               accept="image/*,application/pdf"
               disabled={lumpLoading}
-              onChange={(e) => setLumpFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-xs text-gray-500 file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-2.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
+              inputRef={lumpFileInputRef}
+              showName={false}
+              size="sm"
             />
             {lumpFile && <div className="mt-1 text-xs text-gray-500">{t("已选择", "Selected")}: {lumpFile.name}</div>}
           </div>

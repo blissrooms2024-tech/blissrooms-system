@@ -522,3 +522,56 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
   assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
   assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
 });
+
+test("报销：谁报、谁批、谁付（第 17 条）", async () => {
+  const c = await import("@/lib/claims");
+  const boss = { sub: "u1", role: "BOSS" };
+  const yx = { sub: "u2", role: "ADMIN", alsoBoss: true };
+  const admin = { sub: "u3", role: "ADMIN" };
+  const agent = { sub: "u4", role: "AGENT" };
+  assert.equal(c.canSubmitClaims(agent), true);
+  assert.equal(c.canSubmitClaims({ role: "WORKER" }), true);
+  assert.equal(c.canSubmitClaims({ role: "TENANT" }), false);
+  assert.equal(c.canClaimForOthers(admin), true);
+  assert.equal(c.canClaimForOthers(agent), false);
+  // 股东批，自己的也可以（Chloe 2/12/2026）
+  assert.equal(c.canApproveClaim(yx, { submittedById: "u4" }), true);
+  assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), true);
+  assert.equal(c.canApproveClaim(boss, { submittedById: "u2" }), true);
+  assert.equal(c.canApproveClaim(admin, { submittedById: "u4" }), false);
+  // 付款：股东都可以，包括自己的
+  assert.equal(c.canPayClaim(yx), true);
+  assert.equal(c.canPayClaim(admin), false);
+});
+
+test("报销：状态和修改（第 17 条）", async () => {
+  const c = await import("@/lib/claims");
+  assert.equal(c.submitterCanEdit("PENDING"), true);
+  assert.equal(c.submitterCanEdit("RETURNED"), true);
+  assert.equal(c.submitterCanEdit("APPROVED"), false);
+  assert.equal(c.bossEditNeedsReason("APPROVED"), true);
+  assert.equal(c.bossEditNeedsReason("PAID"), true);
+  assert.equal(c.bossEditNeedsReason("PENDING"), false);
+  assert.equal(c.statusAfterEdit("RETURNED", false), "PENDING");
+  assert.equal(c.statusAfterEdit("APPROVED", true), "PENDING");
+  assert.equal(c.statusAfterEdit("APPROVED", false), "APPROVED");
+  assert.equal(c.statusAfterEdit("PAID", true), "PAID");
+  assert.equal(c.canWithdraw("REJECTED"), true);
+  assert.equal(c.canWithdraw("APPROVED"), false);
+  assert.equal(c.canWithdraw("PAID"), false);
+  assert.deepEqual(c.changedFields({ amount: "20.00", notes: "a" }, { amount: "25.00", notes: "a" }), { amount: "20.00" });
+});
+
+test("报销：P&L 月份、一起处理、重复（第 17 条）", async () => {
+  const c = await import("@/lib/claims");
+  assert.equal(c.claimPeriodMonth("2026-11-30"), "2026-11");
+  assert.equal(c.oneSubmitter([{ submittedById: "a" }, { submittedById: "a" }]), true);
+  assert.equal(c.oneSubmitter([{ submittedById: "a" }, { submittedById: "b" }]), false);
+  assert.equal(c.oneSubmitter([]), false);
+  assert.equal(c.claimsTotal([{ amount: 0.1 }, { amount: 0.2 }, { amount: "252" }]), 252.3);
+  const a = { submittedById: "u2", amount: 252, date: "2026-11-30" };
+  assert.equal(c.sameDaySameAmount(a, { ...a }), true);
+  assert.equal(c.sameDaySameAmount(a, { ...a, submittedById: "u3" }), false);
+  assert.equal(c.sameDaySameAmount(a, { ...a, date: "2026-12-01" }), false);
+  assert.deepEqual([...c.CLAIM_CATEGORIES], ["MAINTENANCE", "CLEANING", "WATER", "ELECTRIC", "WIFI", "ENTERTAINMENT", "STAFF_MEAL", "TRANSPORT", "OFFICE", "OTHER"]);
+});
