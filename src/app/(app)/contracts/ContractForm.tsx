@@ -20,7 +20,7 @@ interface VacantRoom {
   /** The building's 押金规则 (none = 标准). */
   depositPlan?: string | null;
   buildingName?: string | null;
-  /** 水电勾选默认值 — 跟单位走 (docs/RULES.md 第 17 条). */
+  /** 水电勾选默认值 — 跟单位走 (docs/RULES.md 第 19 条). */
   utilDefaults?: { electric: boolean; aircond: boolean; dryer: boolean };
 }
 interface Agent {
@@ -113,7 +113,7 @@ export default function ContractForm({
   const vacantSet = useMemo(() => new Set(vacantRooms.map((r) => r.roomCode)), [vacantRooms]);
   const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
   const [tenant, setTenant] = useState<TenantOption | null>(null);
-  // The Agent's own ticks; an item not touched follows the unit (docs/RULES.md 第 17 条).
+  // The Agent's own ticks; an item not touched follows the unit (docs/RULES.md 第 19 条).
   const [utilPicks, setUtilPicks] = useState<Partial<Record<"electric" | "aircond" | "dryer", boolean>>>({});
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [readingReceipt, setReadingReceipt] = useState(false);
