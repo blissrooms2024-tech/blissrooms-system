@@ -110,8 +110,8 @@ export default function NewUserClient() {
               {form.role === "AGENT" && (
                 <p className="w-full text-xs text-gray-500">
                   {t(
-                    "Agent 佣金不用设：新合同自动算（合约月数 ÷ 12 × 月租），特别情况在「Agent 佣金」改金额。",
-                    "No commission rate to set: new contracts work it out (contract months ÷ 12 × monthly rent); change it on Agent Commissions for a special case."
+                    "Agent 佣金不用设：新合同自动算（合约月数 ÷ 12 × 月租，房租 + 车位），特别情况在「Agent 佣金」改金额。",
+                    "No commission rate to set: new contracts work it out (contract months ÷ 12 × monthly rent, room + carpark); change it on Agent Commissions for a special case."
                   )}
                 </p>
               )}

@@ -8,11 +8,15 @@ import assert from "node:assert/strict";
 import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay } from "@/lib/tenure";
 import { computeContractDefaults, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
 import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
-import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES } from "@/lib/commission";
+import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES, commissionView, forfeitCommission } from "@/lib/commission";
+import { forfeitPlan } from "@/lib/forfeit";
 import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
+import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { staleDraftAction } from "@/lib/draftRules";
+import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -142,8 +146,11 @@ test("报价跟开新合同算出来一样（每一套押金规则）", () => {
   assert.equal(computeQuote(q0).error, "NO_START");
 });
 
-test("Agent 佣金：合约月数 ÷ 12 × 月租", () => {
+test("Agent 佣金：合约月数 ÷ 12 × 月租（房租 + 车位）", () => {
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 12 }).amount, 750);
+  // 车位也算（Chloe 2/12/2026）：RM750 + RM150，12 个月 → RM900；6 个月 → RM450
+  assert.equal(autoCommission({ roomRental: 750, carparkRental: 150, tenureMonths: 12 }).amount, 900);
+  assert.equal(autoCommission({ roomRental: 750, carparkRental: 150, tenureMonths: 6 }).amount, 450);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 6 }).amount, 375);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 8 }).amount, 500);
   assert.equal(autoCommission({ roomRental: 750, tenureMonths: 3 }).amount, 187.5);
@@ -159,7 +166,7 @@ test("Agent 佣金：合约月数 ÷ 12 × 月租", () => {
 test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都一样）", () => {
   assert.deepEqual([...DEPOSIT_ITEMS], ["DEPOSIT", "UTILITIES", "ACCESS_CARD"]);
   assert.deepEqual([...COMMISSION_DEPOSIT_TYPES], [...DEPOSIT_ITEMS]);
-  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750 };
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [{ type: "DEPOSIT", amountDue: 1500, amountPaid: 1500, status: "Paid", dueDate: null, paymentCode: "PY-0001" }], false);
   assert.equal(depositsOwed(b), 475);
 });
@@ -177,3 +184,159 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
 });
+
+test("罚款只罚房租、车位：每份合同每天 RM30，不管几张单逾期", () => {
+  assert.equal(FINE_PER_DAY, 30);
+  assert.equal(overdueActionFor("RENTAL"), "FINE");
+  assert.equal(overdueActionFor("CARPARK"), "FINE");
+  for (const t of ["DEPOSIT", "UTILITIES", "ACCESS_CARD", "ADMIN_FEE", "ELECTRIC", "DRYER", "AC", "OTHER"]) assert.equal(overdueActionFor(t), "REMIND", t);
+  assert.equal(overdueActionFor("LATE_FEE"), "NONE"); // 罚款不会再被罚
+  const bill = (paymentCode: string, contractId: string, type: string, dueDate: string) => ({ paymentCode, contractId, type, dueDate });
+  const fines = billsToFine([
+    bill("PY0099", "A", "CARPARK", "2026-11-05T00:00:00Z"),
+    bill("PY0101", "A", "RENTAL", "2026-12-05T00:00:00Z"),
+    bill("PY0100", "A", "RENTAL", "2026-11-05T00:00:00Z"),
+    bill("PY0200", "A", "DEPOSIT", "2026-10-01T00:00:00Z"),
+    bill("PY0300", "B", "CARPARK", "2026-12-05T00:00:00Z"),
+    bill("PY0301", "B", "CARPARK", "2026-11-04T16:00:00Z"),
+  ]);
+  // 合同 A：房租 + 车位都逾期 → 一天只罚一次，挂在最旧那张（同一天先房租）；押金单不罚
+  // 合同 B：只有车位逾期 → 也是一天 RM30，挂在最旧那张
+  assert.deepEqual(fines.map((b) => b.paymentCode).sort(), ["PY0100", "PY0301"]);
+});
+
+test("其他逾期的单：第 1 天提醒，之后每 3 天一次；天数按马来西亚日期", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 10].map(remindToday), [false, true, false, false, true, false, false, true, true]);
+  assert.equal(daysOverdue("2026-12-05T00:00:00Z", "2026-12-05"), 0); // 到期那天不算迟
+  assert.equal(daysOverdue("2026-12-04T16:00:00Z", "2026-12-06"), 1); // 马来西亚 5/12 到期 → 6/12 迟 1 天
+  assert.equal(daysOverdue("2026-12-05T00:00:00Z", "2026-12-07"), 2); // 7 号：警告信那天
+  assert.equal(daysOverdue(null, "2026-12-07"), null);
+});
+
+test("合约结束了、租客账号停用了：不罚、不发信", () => {
+  const on = { status: "ACTIVE" };
+  for (const s of ["PENDING_SIGN", "ACTIVE", "EXPIRING"]) assert.equal(overdueJobApplies({ status: s }, on), true, s);
+  for (const s of ["DRAFT", "PENDING_APPROVE", "EXPIRED", "MOVED_OUT", "TERMINATED", "RENEWED"]) assert.equal(overdueJobApplies({ status: s }, on), false, s);
+  assert.equal(overdueJobApplies({ status: "ACTIVE" }, { status: "DISABLED" }), false);
+  assert.equal(overdueJobApplies({ status: "ACTIVE" }, null), false);
+});
+
+test("草稿 3 天：没收钱的删掉放房；收了 Booking 的留着、房间不放", () => {
+  assert.equal(RULES.DRAFT_AUTO_DELETE_DAYS, 3);
+  assert.equal(staleDraftAction({ paymentCount: 0 }), "DELETE");
+  assert.equal(staleDraftAction({ paymentCount: 2 }), "KEEP_AND_REMIND");
+});
+
+test("到期、搬走、退押金的天数", () => {
+  assert.equal(RULES.LEASE_EXPIRY_GRACE_DAYS, 5); // 第 6 天停用租客账号
+  assert.equal(RULES.MOVE_OUT_WINDOW_DAYS, 14);
+  assert.equal(RULES.RENEWAL_LIST_HIDE_AFTER_DAYS, 10);
+  assert.equal(RULES.DEPOSIT_REFUND_DAYS, 30);
+});
+
+test("谁可以当负责 Agent：Agent，或打勾「也做 Agent」的 Admin", async () => {
+  const { isAgentUser, AGENT_USERS_WHERE } = await import("@/lib/agents");
+  assert.equal(isAgentUser({ role: "AGENT" }), true);
+  assert.equal(isAgentUser({ role: "ADMIN", alsoAgent: true }), true);
+  assert.equal(isAgentUser({ role: "ADMIN", alsoAgent: false }), false);
+  assert.equal(isAgentUser({ role: "BOSS", alsoAgent: true }), false);
+  assert.equal(isAgentUser({ role: "TENANT", alsoAgent: true }), false);
+  assert.deepEqual(AGENT_USERS_WHERE.OR, [{ role: "AGENT" }, { role: "ADMIN", alsoAgent: true }]);
+});
+
+test("身份：Admin 可以再「也是 Boss」「也做 Agent」；只有 Boss 的事用 isBossUser", async () => {
+  const { isBossUser, BOSS_USERS_WHERE, roleNames } = await import("@/lib/roles");
+  assert.equal(isBossUser({ role: "BOSS" }), true);
+  assert.equal(isBossUser({ role: "ADMIN", alsoBoss: true }), true);
+  assert.equal(isBossUser({ role: "ADMIN" }), false);
+  assert.equal(isBossUser({ role: "AGENT", alsoBoss: true }), false);
+  assert.deepEqual(BOSS_USERS_WHERE.OR, [{ role: "BOSS" }, { role: "ADMIN", alsoBoss: true }]);
+  // Lai Yi Xuan / Tan Phui Yian
+  assert.deepEqual(roleNames({ role: "ADMIN", alsoBoss: true, alsoAgent: true }, { ADMIN: "Admin", BOSS: "Boss", AGENT: "Agent" }), ["Admin", "Boss", "Agent"]);
+});
+
+test("租客取消 + 没收 Booking：Agent 拿半个月租金（房租 + 车位），马上待发；这张合同还欠 = 0", () => {
+  // 半个月租金 = (房租 + 车位) ÷ 2，没有上限
+  assert.equal(forfeitCommission({ roomRental: 750 }), 375);
+  assert.equal(forfeitCommission({ roomRental: 750, carparkRental: 150 }), 450);
+  assert.equal(forfeitCommission({ roomRental: 801, carparkRental: 0 }), 400.5);
+
+  const base = { agentName: "Barry", status: "TERMINATED", agentSignature: null, tenantSignature: null, roomRental: 750, moveInDate: "2026-11-20", commAmount: null, commStatus: null };
+  // 不管哪天订的都算（这张入住日在 1/12/2026 之前）；没取消就没有
+  assert.equal(autoCommissionApplies({ ...base, bookingForfeitedAt: "2026-12-02" }), true);
+  assert.equal(autoCommissionApplies(base), false);
+  // 公司开的、续约的没有
+  assert.equal(autoCommissionApplies({ ...base, agentName: "BLISS ROOMS ENTERPRISE", bookingForfeitedAt: "2026-12-02" }), false);
+  assert.equal(autoCommissionApplies({ ...base, renewedFromContractId: "CT0001", bookingForfeitedAt: "2026-12-02" }), false);
+  // 马上「待发」：不用等入住、押金
+  const v = commissionView({ ...base, bookingForfeitedAt: "2026-12-02" }, true, { movedIn: false, depositsOwed: 1500 });
+  assert.equal(v?.amount, 375);
+  assert.equal(v?.state, "READY");
+  assert.equal(v?.forfeited, true);
+  // 「改金额」还是可以改
+  assert.equal(commissionView({ ...base, bookingForfeitedAt: "2026-12-02", commAmount: 300 }, true, { movedIn: false, depositsOwed: 0 })?.amount, 300);
+
+  // 还欠 = 0：收到的 Booking 没收（总款 = 已收），剩下的不用再付
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: "2026-12-02" };
+  const booking = [{ type: "DEPOSIT", amountDue: 750, amountPaid: 750, status: "Paid", dueDate: null, paymentCode: "PY-0001" }];
+  const b = computeBillBreakdown(contract, booking, false);
+  assert.deepEqual([b.totalDue, b.totalPaid, b.totalOutstanding], [750, 750, 0]);
+  assert.equal(computeBillBreakdown({ ...contract, bookingForfeitedAt: null }, booking, false).totalOutstanding, 2175);
+
+  // 按之前先看：收了多少、取消几张账单、佣金多少；不能取消的说原因
+  const ok = forfeitPlan(
+    { ...base, status: "PENDING_SIGN" },
+    [{ status: "Paid", amountDue: 750, amountPaid: 750 }, { status: "PENDING", amountDue: 750, amountPaid: 0 }],
+    false
+  );
+  assert.deepEqual([ok.ok, ok.received, ok.cancel.count, ok.cancel.amount, ok.commission?.amount], [true, 750, 1, 750, 375]);
+  const got = [{ status: "Paid", amountDue: 750, amountPaid: 750 }];
+  assert.match(forfeitPlan({ ...base, status: "ACTIVE", agentSignature: "x" }, got, true).why ?? "", /入住/);
+  assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [], false).why ?? "", /还没有收到 Booking/);
+  assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [...got, { status: "PENDING_REVIEW", amountDue: 0, amountPaid: 500 }], false).why ?? "", /等审核/);
+  assert.match(forfeitPlan({ ...base, status: "MOVED_OUT", agentSignature: "x" }, got, false).why ?? "", /结束/);
+  assert.match(forfeitPlan({ ...base, status: "ACTIVE" }, got, false).why ?? "", /旧合同/);
+});
+
+test("合同修改：签了才生效；新月租从那个月起，预付的那个月照原本", () => {
+  const base = { roomRental: 750, carparkRental: 150 };
+  const a = (changes: object, signedAt: string | null, status = "SIGNED") => ({ status, signedAt, changes });
+  const up = a({ rent: { room: 800, from: "2027-03" } }, "2027-01-10T00:00:00Z");
+  // 还没签（或取消）的不算
+  assert.deepEqual(rentForPeriod(base, [a({ rent: { room: 800, from: "2027-03" } }, null, "SENT")], "2027-04"), { room: 750, carpark: 150 });
+  assert.deepEqual(rentForPeriod(base, [up], "2027-02"), { room: 750, carpark: 150 });
+  assert.deepEqual(rentForPeriod(base, [up], "2027-03"), { room: 800, carpark: 150 });
+  // 车位 0 = 不再收；房租不变
+  assert.deepEqual(rentForPeriod(base, [up, a({ rent: { carpark: 0, from: "2027-05" } }, "2027-02-01T00:00:00Z")], "2027-06"), { room: 800, carpark: 0 });
+  // 两份都改：先看哪个月开始，同一个月看谁后签
+  const later = a({ rent: { room: 820, from: "2027-01" } }, "2027-02-01T00:00:00Z");
+  assert.equal(rentForPeriod(base, [up, later], "2027-02").room, 820);
+  assert.equal(rentForPeriod(base, [up, later], "2027-04").room, 800);
+});
+
+test("合同修改：每月固定费用，金额 0 = 从那个月起停", () => {
+  const add = { status: "SIGNED", signedAt: "2027-01-01T00:00:00Z", changes: { fees: [{ label: "清洁费", amount: 50, from: "2027-02" }] } };
+  const stop = { status: "SIGNED", signedAt: "2027-03-01T00:00:00Z", changes: { fees: [{ label: "清洁费", amount: 0, from: "2027-05" }] } };
+  assert.deepEqual(feesForPeriod([add], "2027-01"), []);
+  assert.deepEqual(feesForPeriod([add], "2027-02"), [{ label: "清洁费", amount: 50 }]);
+  assert.deepEqual(feesForPeriod([add, stop], "2027-04"), [{ label: "清洁费", amount: 50 }]);
+  assert.deepEqual(feesForPeriod([add, stop], "2027-05"), []);
+});
+
+test("合同修改：检查和租客看到的说明", () => {
+  const contract = { commencementDate: "2026-12-02", firstFullMonth: "2027-01" };
+  const ok = { title: "调整月租", details: "从三月起房租调到 RM800", changes: parseChanges({ rent: { room: 800, from: "2027-03" } }) };
+  assert.equal(amendmentError(ok, contract), null);
+  assert.equal(amendmentError({ ...ok, title: " " }, contract), "请写标题（例如：调整月租）");
+  // 预付的那个月（1/2027）照原本的，最早从下个月改
+  assert.match(amendmentError({ ...ok, changes: parseChanges({ rent: { room: 800, from: "2027-01" } }) }, contract) ?? "", /最早从 2\/2027/);
+  assert.equal(amendmentError({ ...ok, changes: parseChanges({ rent: { room: 800, from: "2027-02" } }) }, contract), null);
+  assert.match(amendmentError({ ...ok, changes: parseChanges({ expiry: "2026-11-30" }) }, contract) ?? "", /开始日之后/);
+  assert.deepEqual(describeChanges(parseChanges({ rent: { room: 800, from: "2027-03" }, expiry: "2027-12-31" }), { room: 750, carpark: 0, expiry: "2027-11-30" }, "zh"), [
+    "从 3/2027 起每月：房租 RM800.00（原本 RM750.00）",
+    "到期日改成 31/12/2027（原本 30/11/2027）",
+  ]);
+  // 坏的资料不会出错，直接丢掉
+  assert.deepEqual(parseChanges({ rent: { room: "x", from: "2027-3" }, expiry: "2027-02-30", fees: [{ label: "", amount: 5, from: "2027-01" }] }), {});
+});
+

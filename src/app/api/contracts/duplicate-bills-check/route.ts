@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { rentForPeriod } from "@/lib/amendments";
+import { signedAmendmentsByContract } from "@/lib/amendmentServer";
 import { BREAKDOWN_ITEM_TYPES, ONE_TIME_ITEMS, computeBillBreakdown, contractAmount, isBill, cents, rm } from "@/lib/billBreakdown";
 import { fmtMoney } from "@/lib/format";
 
@@ -27,6 +29,8 @@ export async function GET() {
     where: { id: { in: contractIds } },
     include: { room: { select: { isCarpark: true } } },
   });
+  // A month's rent after any signed 合同修改 (docs/RULES.md 第 14 条) — the bills follow it.
+  const amendmentsOf = await signedAmendmentsByContract(contractIds);
 
   const view = (p: (typeof payments)[number]) => ({
     paymentCode: p.paymentCode,
@@ -83,12 +87,14 @@ export async function GET() {
         }
         for (const [month, bills] of byMonth) {
           const billedC = bills.reduce((s, p) => s + cents(p.amountDue), 0);
-          if (bills.length > 1 && billedC > refC) {
+          const monthRent = rentForPeriod(c, amendmentsOf.get(c.id) ?? [], month);
+          const monthC = cents(b.item === "CARPARK" ? monthRent.carpark : monthRent.room);
+          if (bills.length > 1 && billedC > Math.max(refC, monthC)) {
             duplicates.push({
               ...base,
               periodMonth: month,
               totalAmountDue: rm(billedC),
-              reason: `这个月的账单加起来 ${fmtMoney(rm(billedC))}，比月租 ${fmtMoney(rm(refC))} 多`,
+              reason: `这个月的账单加起来 ${fmtMoney(rm(billedC))}，比月租 ${fmtMoney(rm(Math.max(refC, monthC)))} 多`,
               rows: bills.map(view),
             });
           }

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { isAgentUser } from "@/lib/agents";
 import { notifyTenantBillCreated } from "@/lib/mail";
 
 async function handlePOST(
@@ -16,7 +17,7 @@ async function handlePOST(
   const { contractId } = await params;
   const contract = await prisma.contract.findUnique({
     where: { contractCode: contractId },
-    include: { agent: { select: { role: true } } },
+    include: { agent: { select: { role: true, alsoAgent: true } } },
   });
   if (!contract) return NextResponse.json({ success: false, message: "找不到合同" }, { status: 404 });
   if (contract.status !== "PENDING_APPROVE") {
@@ -28,7 +29,9 @@ async function handlePOST(
   // contract whose agentName hasn't been through the 补正公司 Agent backfill yet. Admin opened
   // it directly with no one entitled to commission, so there's no one to actually sign that
   // step — it's marked done automatically right here instead of leaving the flow stuck.
-  const isCompanyAgent = contract.agent.role !== "AGENT";
+  // An Admin who ticks 也做 Agent is a real agent (docs/RULES.md 第 6 条): their name stays, they
+  // sign the Agent step and earn the commission.
+  const isCompanyAgent = !isAgentUser(contract.agent);
 
   await prisma.contract.update({
     where: { contractCode: contractId },

@@ -46,6 +46,8 @@ interface Card extends SetupCard {
   unpaidBillCount: number;
   openMaintenanceCount: number;
   warningLetterCount: number;
+  /** 合同修改 waiting for the tenant to sign. */
+  pendingAmendmentCount?: number;
   daysToExpiry: number | null;
   moveOutNoticeDate: string | null;
   renewalRequestedAt: string | null;
@@ -97,6 +99,15 @@ export default function TenantHomeClient({ name, userCode, hour, today }: { name
     );
     if (flow.nextAction?.who === "Tenant") {
       todos.push({ key: `step-${c.contractCode}`, href: "/my-tenancy", tone: "rose", text: flow.nextAction.text, sub: `${c.contractCode} · ${c.roomCode}` });
+    }
+    if (c.pendingAmendmentCount) {
+      todos.push({
+        key: `amend-${c.contractCode}`,
+        href: "/my-tenancy",
+        tone: "rose",
+        text: t("合同修改等你签名", "An amendment to your agreement needs your signature"),
+        sub: `${c.contractCode} · ${c.roomCode}`,
+      });
     }
     // 快到期 = RULES.EXPIRING_SOON_DAYS (docs/RULES.md §7), same number everywhere.
     if (c.status === "ACTIVE" && c.daysToExpiry !== null && c.daysToExpiry <= RULES.EXPIRING_SOON_DAYS && !c.moveOutNoticeDate && !c.renewalRequestedAt) {

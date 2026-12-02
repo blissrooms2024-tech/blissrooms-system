@@ -2,6 +2,9 @@ import { firstFullMonth, myDay } from "@/lib/tenure";
 
 export type MonthlyRentAction = "skip" | "advance" | "bill";
 
+/** Payment method on a month the advance (预付租金) already paid. */
+export const ADVANCE_METHOD = "Booking Fee 抵扣";
+
 /** "YYYY-MM" of a contract's first full month (the one the advance pays), or "" if it has no
  * start date. */
 export function firstFullPeriod(commencementDate: Date | string | null | undefined): string {

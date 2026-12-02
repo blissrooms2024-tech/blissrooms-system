@@ -23,7 +23,10 @@ import {
   IconTrash,
   IconUpload,
   IconWallet,
+  IconX,
 } from "@/components/icons";
+import { fmtMoney } from "@/lib/format";
+import { FORFEIT_FROM_STATUSES, type ForfeitPlan } from "@/lib/forfeit";
 import { plainLabel, type NavIcon } from "@/components/navMeta";
 import EditContractModal from "./EditContractModal";
 import SignatureModal from "./SignatureModal";
@@ -32,6 +35,11 @@ import MoveFormModal from "./MoveFormModal";
 import PaymentModal from "./PaymentModal";
 import ContractPdfModal from "./ContractPdfModal";
 import RenewContractModal from "./RenewContractModal";
+
+/** What 「取消 + 没收 Booking」 would do (GET /api/contracts/[id]/forfeit-booking). */
+type ForfeitPreview =
+  | { success: false; message: string }
+  | ({ success: true; agentName: string; notify: { tenant: string | null; agent: string | null } } & Omit<ForfeitPlan, never>);
 
 export interface ActionableContract {
   contractCode: string;
@@ -54,6 +62,7 @@ const ITEM_ICONS: Record<string, NavIcon> = {
   agreement: IconContract,
   renew: IconRefresh,
   terminate: IconLock,
+  forfeit: IconX,
   ic: IconIdCard,
   pdf: IconFolder,
   movein: IconDoorIn,
@@ -69,12 +78,15 @@ const ITEM_ICONS: Record<string, NavIcon> = {
 export default function ContractActions({
   contract: c,
   role,
+  userId,
   onChanged,
   variant = "compact",
   extra,
 }: {
   contract: ActionableContract;
   role: string;
+  /** Who is looking — an Admin who also works as an Agent (也做 Agent) signs their own contracts. */
+  userId?: string;
   onChanged: () => void;
   variant?: "compact" | "full" | "card";
   /** card only: shown just before the ⋯ button (e.g. a WhatsApp shortcut). */
@@ -100,6 +112,10 @@ export default function ContractActions({
   const [renewing, setRenewing] = useState(false);
   const [terminating, setTerminating] = useState(false);
   const [terminateReason, setTerminateReason] = useState("");
+  // 取消 + 没收 Booking: what it would do (asked from the server before anything happens).
+  const [forfeiting, setForfeiting] = useState(false);
+  const [forfeitInfo, setForfeitInfo] = useState<ForfeitPreview | null>(null);
+  const [forfeitReason, setForfeitReason] = useState("");
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
@@ -238,6 +254,37 @@ export default function ContractActions({
     }
   }
 
+  async function startForfeit() {
+    setForfeitInfo(null);
+    setForfeiting(true);
+    try {
+      const res = await fetch(`/api/contracts/${c.contractCode}/forfeit-booking`);
+      setForfeitInfo(await res.json());
+    } catch {
+      setForfeitInfo({ success: false, message: t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again") });
+    }
+  }
+
+  async function confirmForfeit() {
+    const info = forfeitInfo;
+    setForfeiting(false);
+    if (!info?.success || !info.ok) return;
+    try {
+      const res = await fetch(`/api/contracts/${c.contractCode}/forfeit-booking`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: forfeitReason }),
+      });
+      const data = await res.json();
+      if (data.success) toast.success(data.message);
+      else toast.danger(data.message || t("出错，请稍后再试", "Something went wrong — please try again later"));
+      setForfeitReason("");
+      onChanged();
+    } catch {
+      toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
+    }
+  }
+
   const notClosed = c.status !== "TERMINATED" && c.status !== "MOVED_OUT" && c.status !== "RENEWED";
 
   type Item = { key: string; label: string; color: string; onClick?: () => void; href?: string; primary?: boolean };
@@ -250,7 +297,8 @@ export default function ContractActions({
   // only happens once both signatures already exist, so an ACTIVE contract with no
   // agentSignature is a legacy-imported one (signed on paper before import) — it doesn't
   // need a digital signature, only a fresh renewal contract would go through PENDING_SIGN.
-  if (role === "AGENT" && !c.agentSignature && c.status === "PENDING_SIGN") {
+  // The contract's own agent signs — an Agent, or an Admin who also works as an Agent (也做 Agent).
+  if ((role === "AGENT" || (!!userId && c.agentId === userId)) && !c.agentSignature && c.status === "PENDING_SIGN") {
     items.push({ key: "sign", label: `✍️ ${t("签名", "Sign")}`, color: "bg-pink-600", onClick: () => setSigning(true), primary: true });
   }
   if ((role === "AGENT" || role === "ADMIN") && c.status === "DRAFT") {
@@ -270,6 +318,10 @@ export default function ContractActions({
       onClick: () => setTerminating(true),
       primary: c._rentEscalated,
     });
+  }
+  // The tenant cancels before moving in: keep the booking, agent gets half a month (docs/RULES.md 第 5、6 条).
+  if (role === "ADMIN" && FORFEIT_FROM_STATUSES.includes(c.status)) {
+    items.push({ key: "forfeit", label: `🚫 ${t("取消 + 没收 Booking", "Cancel + Forfeit Booking")}`, color: "bg-rose-700", onClick: startForfeit });
   }
   if (role === "ADMIN") {
     items.push({ key: "ic", label: `🪪 ${t("查看IC", "View IC")}`, color: "bg-violet-600", onClick: () => setIcUploading(true) });
@@ -406,6 +458,79 @@ export default function ContractActions({
           setTerminateReason("");
         }}
       />
+      <ConfirmDialog
+        open={forfeiting}
+        danger={!!forfeitInfo?.success && forfeitInfo.ok}
+        title={t("取消 + 没收 Booking", "Cancel + forfeit booking")}
+        message={
+          !forfeitInfo ? (
+            <p>{t("检查中...", "Checking...")}</p>
+          ) : !forfeitInfo.success ? (
+            <p className="text-red-600">{forfeitInfo.message}</p>
+          ) : (
+            <div className="space-y-2.5">
+              <p>{t(`租客取消 ${c.contractCode}（${c.tenantName}）：`, `Tenant cancels ${c.contractCode} (${c.tenantName}):`)}</p>
+              {forfeitInfo.ok ? (
+                <>
+                  <ul className="list-disc space-y-1 pl-4 text-sm">
+                    <li>{t(`已经收到 ${fmtMoney(forfeitInfo.received)} → 没收，不退`, `${fmtMoney(forfeitInfo.received)} received → kept, not refunded`)}</li>
+                    {forfeitInfo.cancel.count > 0 && (
+                      <li>
+                        {t(
+                          `${forfeitInfo.cancel.count} 张没付的账单（${fmtMoney(forfeitInfo.cancel.amount)}）取消，租客不用再付`,
+                          `${forfeitInfo.cancel.count} unpaid bill(s) (${fmtMoney(forfeitInfo.cancel.amount)}) cancelled — nothing more to pay`
+                        )}
+                      </li>
+                    )}
+                    <li>{t("合同结束，房间放回空房", "Contract ends, room goes back to vacant")}</li>
+                    <li className="font-medium">
+                      {!forfeitInfo.commission
+                        ? t("这张合同没有 Agent 佣金", "No agent commission on this contract")
+                        : forfeitInfo.commission.paid
+                          ? t(`Agent 佣金之前已经发了（${fmtMoney(forfeitInfo.commission.amount)}）`, `Agent commission already paid (${fmtMoney(forfeitInfo.commission.amount)})`)
+                          : forfeitInfo.commission.typed
+                            ? t(
+                                `Agent ${forfeitInfo.agentName} 佣金 ${fmtMoney(forfeitInfo.commission.amount)}（之前手动填的金额，要改请到「Agent 佣金」页）`,
+                                `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (set by hand earlier — change it on the Agent Commission page)`
+                              )
+                            : t(
+                                `Agent ${forfeitInfo.agentName} 佣金 ${fmtMoney(forfeitInfo.commission.amount)}（半个月租金：房租 + 车位），马上「待发」`,
+                                `Agent ${forfeitInfo.agentName}: ${fmtMoney(forfeitInfo.commission.amount)} commission (half a month's rent incl. carpark), payable now`
+                              )}
+                    </li>
+                    <li>
+                      {forfeitInfo.notify.tenant || forfeitInfo.notify.agent
+                        ? t(
+                            `寄正式通知（email）给${[forfeitInfo.notify.tenant && `租客 ${forfeitInfo.notify.tenant}`, forfeitInfo.notify.agent && `Agent ${forfeitInfo.notify.agent}`].filter(Boolean).join("、")}`,
+                            `Formal notice emailed to ${[forfeitInfo.notify.tenant && `the tenant (${forfeitInfo.notify.tenant})`, forfeitInfo.notify.agent && `the agent (${forfeitInfo.notify.agent})`].filter(Boolean).join(" and ")}`
+                          )
+                        : t("没有 email 可以寄通知", "No email address to send the notice to")}
+                    </li>
+                  </ul>
+                  <div>
+                    <label className="mb-1 block text-xs text-gray-500">{t("原因 (选填)", "Reason (optional)")}</label>
+                    <input
+                      value={forfeitReason}
+                      onChange={(e) => setForfeitReason(e.target.value)}
+                      placeholder={t("例如: 租客临时不搬进来", "e.g. Tenant decided not to move in")}
+                      className="input w-full text-sm"
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500">{t("按错了可以在活动记录「恢复」，但已经寄出的 email 收不回来。", "Pressed by mistake? Put it back from the activity log (Restore) — emails already sent can't be taken back.")}</p>
+                </>
+              ) : (
+                <p className="font-medium text-red-600">{forfeitInfo.why}</p>
+              )}
+            </div>
+          )
+        }
+        confirmLabel={forfeitInfo?.success && forfeitInfo.ok ? t("确定取消 + 没收 Booking", "Cancel + forfeit booking") : t("知道了", "OK")}
+        onConfirm={confirmForfeit}
+        onCancel={() => {
+          setForfeiting(false);
+          setForfeitReason("");
+        }}
+      />
     </>
   );
 
@@ -495,7 +620,7 @@ export default function ContractActions({
   if (variant === "full") {
     const all: Item[] = [{ key: "agreement", label: `📄 ${t("看合同", "View agreement")}`, color: "", href: `/agreement/${c.contractCode}` }, ...items];
     const DOCUMENTS = ["ic", "pdf", "warning"];
-    const CAREFUL = ["terminate", "delete"];
+    const CAREFUL = ["terminate", "forfeit", "delete"];
     const groups = [
       { label: t("常用", "Everyday"), list: all.filter((i) => !DOCUMENTS.includes(i.key) && !CAREFUL.includes(i.key)) },
       { label: t("文件", "Documents"), list: all.filter((i) => DOCUMENTS.includes(i.key)) },

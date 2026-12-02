@@ -2,8 +2,11 @@ import { Resend } from "resend";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTimeMY } from "@/lib/format";
 import { longDateZh, type Digest } from "@/lib/todoText";
+import { FINE_PER_DAY, finedDaily } from "@/lib/lateFees";
+import { TERMS } from "@/lib/contractContent";
+import { COMPANY } from "@/lib/config";
 
 // English labels for email content — the in-app UI stays Chinese (see lib/config.ts), but
 // all outbound email is English-only.
@@ -147,6 +150,8 @@ interface BillInfo {
   amountPaid: number;
   dueDate?: string | null;
   periodMonth?: string | null;
+  /** An OTHER bill's own name (customLabel), shown instead of "Other". */
+  label?: string | null;
 }
 
 /** Fires whenever a tenant uploads a slip — every ACTIVE Admin gets pinged to go review it. */
@@ -175,16 +180,16 @@ export async function notifyTenantBillCreated(tenant: { name: string; email: str
     "New Bill",
     `<p>Hi ${tenant.name},</p>
      <p>You have a new bill. Please pay and upload your transaction slip as soon as possible:</p>
-     <p><b>${typeLabel(bill.type, bill.periodMonth)}</b> · RM${bill.amountDue.toFixed(2)}${bill.periodMonth ? ` · ${bill.periodMonth}` : ""}</p>
+     <p><b>${bill.label || typeLabel(bill.type, bill.periodMonth)}</b> · RM${bill.amountDue.toFixed(2)}${bill.periodMonth ? ` · ${bill.periodMonth}` : ""}</p>
      <p>Due date: ${fmtDate(bill.dueDate)}</p>
      <p style="color:#c0392b;">${
-       ["ELECTRIC", "DRYER", "AC"].includes(bill.type)
-         ? "If it stays unpaid after the due date, the company may charge a late payment penalty under your tenancy agreement."
-         : "A late payment penalty of RM30.00/day applies if the transaction slip isn't uploaded by the due date."
+       finedDaily(bill.type)
+         ? `A late payment penalty of RM${FINE_PER_DAY.toFixed(2)}/day applies if the transaction slip isn't uploaded by the due date.`
+         : "If it stays unpaid after the due date, the company may charge a late payment penalty under your tenancy agreement."
      }</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Upload Transaction Slip</a></p>`
   );
-  return send(tenant.email, `Bliss Rooms — New Bill: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "BillCreated", bill.paymentCode, triggeredBy);
+  return send(tenant.email, `Bliss Rooms — New Bill: ${bill.label || typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "BillCreated", bill.paymentCode, triggeredBy);
 }
 
 /** Admin issues a voucher ahead of time — tenant redeems it themselves later from 我的代金券. */
@@ -259,11 +264,13 @@ export async function notifyTenantUtilityBills(
   return send(tenant.email, `Bliss Rooms — Utility Bill ${info.period}: RM${total.toFixed(2)}`, html, "UtilityBill", info.runCode, triggeredBy);
 }
 
-/** Daily cron, for an unpaid usage bill past its due date (every few days, not every day). */
-export async function notifyTenantUtilityOverdue(tenant: { name: string; email: string }, bill: BillInfo, daysOverdue: number) {
+/** Daily cron, for an unpaid bill that is reminded rather than fined (deposits, admin fee, usage
+ * bills, other charges — docs/RULES.md 第 8 条): day 1 overdue, then every 3 days. */
+export async function notifyTenantBillOverdue(tenant: { name: string; email: string }, bill: BillInfo, daysOverdue: number) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
+  const usage = ["ELECTRIC", "DRYER", "AC"].includes(bill.type);
   const html = wrap(
-    "Utility Bill Overdue",
+    usage ? "Utility Bill Overdue" : "Bill Overdue",
     `<p>Hi ${tenant.name},</p>
      <p>Your <b>${typeLabel(bill.type, bill.periodMonth)}</b> bill of <b>RM${bill.amountDue.toFixed(2)}</b>${bill.periodMonth ? ` (${bill.periodMonth})` : ""} for ${bill.roomCode} is now <b>${daysOverdue} day${daysOverdue === 1 ? "" : "s"} overdue</b>.</p>
      <p>Please pay and upload the transaction slip as soon as possible. The company may charge a late payment penalty under your tenancy agreement for bills that remain unpaid.</p>
@@ -271,17 +278,27 @@ export async function notifyTenantUtilityOverdue(tenant: { name: string; email: 
      <p><a href="${APP_URL}/my-bills" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Pay Now</a></p>`,
     "#c0392b"
   );
-  return send(tenant.email, `Bliss Rooms — Overdue: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`, html, "UtilityOverdue", bill.paymentCode, "system-cron");
+  return send(
+    tenant.email,
+    `Bliss Rooms — Overdue: ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountDue.toFixed(2)}`,
+    html,
+    usage ? "UtilityOverdue" : "BillOverdue",
+    bill.paymentCode,
+    "system-cron"
+  );
 }
 
-/** Cron-generated late fee — lets the tenant know a penalty was charged and why. */
-export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, originalType: string) {
+/** Daily cron: today's RM30 fine for a contract with rent / carpark overdue — one a day per
+ * contract however many of those bills are late (docs/RULES.md 第 8 条). */
+export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, lateTypes: string | string[]) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
+  const types = (Array.isArray(lateTypes) ? lateTypes : [lateTypes]).map((t) => typeLabel(t));
+  const what = types.length > 1 ? `${types.slice(0, -1).join(", ")} and ${types[types.length - 1]} bills are` : `${types[0] ?? "Room Rental"} bill is`;
   const html = wrap(
     "Late Payment Penalty",
     `<p>Hi ${tenant.name},</p>
-     <p>Your <b>${typeLabel(originalType)}</b> bill is overdue, so a late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.</p>
-     <p>This penalty accrues daily — please upload the transaction slip for the original bill and the penalty as soon as possible to avoid further charges.</p>
+     <p>Your <b>${what}</b> overdue, so today's late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.</p>
+     <p>Under your tenancy agreement this penalty is charged for each day of delayed payment — please upload the transaction slip for the overdue bill${types.length > 1 ? "s" : ""} and the penalty as soon as possible to avoid further charges.</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Handle Now</a></p>`
   );
   return send(tenant.email, `Bliss Rooms — Late Payment Penalty RM${bill.amountDue.toFixed(2)}`, html, "LateFee", bill.paymentCode, "system-cron");
@@ -399,6 +416,33 @@ export async function notifyAdminsRentEscalation(
       send(a.email, `Bliss Rooms — ${contractCode} Rent Overdue ${daysOverdue} Days, Action Needed`, html, "RentEscalation", bill.paymentCode, "system-cron")
     )
   );
+}
+
+/** A draft contract past its 3 days that the job can't delete, because money (the booking) is
+ * already recorded on it — so it stays, and its room stays held for it. Sent once, to its Agent
+ * and every Admin (docs/RULES.md 第 12 条). Staff email, in Chinese. */
+export async function notifyStaleDraft(
+  draft: { contractCode: string; roomCode: string; tenantName: string; agentName: string; createdAt: Date; received: number; roomHeld: boolean },
+  to: { name: string; email: string }[]
+) {
+  const html = wrap(
+    "草稿合同超过 3 天",
+    `<p>合同 <b>${esc(draft.contractCode)}</b>（${esc(draft.roomCode)}，租客 ${esc(draft.tenantName)}，Agent ${esc(draft.agentName)}）在 ${fmtDate(draft.createdAt.toISOString())} 开了草稿，超过 3 天还没送审批。</p>
+     <p>${draft.received > 0 ? `已经收了 RM${draft.received.toFixed(2)}，` : "这份合同已经有账单，"}所以系统不会自动删掉它，房间也继续留给这份合同。</p>
+     ${draft.roomHeld ? "" : `<p style="color:#c0392b;"><b>注意：这间房现在没有留给这份合同（以前被系统放回了空房），请检查有没有人订了同一间。</b></p>`}
+     <p>请处理：资料齐了就送审批；租客不租了，就由 Admin 在合同页取消或删除这份合同。</p>
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(draft.contractCode)}" style="background:#d97706;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#d97706"
+  );
+  const seen = new Set<string>();
+  const sends: Promise<string>[] = [];
+  for (const p of to) {
+    const key = p.email.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    sends.push(send(p.email, `Bliss Rooms — 草稿合同 ${draft.contractCode} 超过 3 天还没送审批`, html, "DraftStale", draft.contractCode, "system-cron"));
+  }
+  return Promise.all(sends);
 }
 
 /** Cron auto-disabled a tenant's login because every contract they're on has been expired
@@ -519,6 +563,160 @@ export async function notifyTenantContractTerminated(
      <p>Please contact Admin as soon as possible to arrange your move-out.</p>`
   );
   return send(tenant.email, `Bliss Rooms — Contract Terminated (${contractCode})`, html, "ContractTerminated", contractCode, triggeredBy);
+}
+
+// --- 取消 + 没收 Booking (docs/RULES.md 第 5 条) ---------------------------------------------
+
+/** The agreement's earnest-deposit clause number ("If the Tenant cancels the tenancy before moving
+ * in, the Earnest Deposit shall be forfeited"), as printed on the tenancy agreement. */
+const EARNEST_CLAUSE = TERMS.findIndex((t) => /cancels the tenancy before moving in/i.test(t)) + 1 || null;
+
+const LETTER_SIGN_OFF = `<p>Yours faithfully,<br><b>${COMPANY.NAME}</b><br>Reg. No. ${COMPANY.REG_NO}<br>${COMPANY.ADDRESS}</p>`;
+
+export interface ForfeitNotice {
+  contractCode: string;
+  roomCode: string;
+  propertyAddress: string | null;
+  tenantName: string;
+  commencementDate: string | null;
+  /** The day it was cancelled, YYYY-MM-DD or ISO. */
+  cancelledOn: string;
+  received: number;
+  cancelledBills: number;
+}
+
+/** 取消 + 没收 Booking — formal notice to the tenant, who paid the booking: it's cancelled, the
+ * money received is kept under the agreement's earnest-deposit clause, nothing more is owed
+ * (Chloe 2 Dec 2026, 22C). Draft wording — Chloe to confirm before it goes live. */
+export function bookingForfeitedTenantLetter(tenant: { name: string }, n: ForfeitNotice) {
+  const day = fmtDate(n.cancelledOn);
+  const bills = n.cancelledBills;
+  return {
+    subject: `Bliss Rooms — Notice of Booking Cancellation (${n.contractCode})`,
+    html: wrap(
+      "Notice of Booking Cancellation",
+      `<p>Date: ${day}</p>
+     <p>Dear ${esc(tenant.name)},</p>
+     <p><b>RE: CANCELLATION OF TENANCY BOOKING — ROOM ${esc(n.roomCode)}${n.propertyAddress ? `, ${esc(n.propertyAddress)}` : ""}</b></p>
+     <p>We refer to your booking of the above room under Contract No. <b>${esc(n.contractCode)}</b>${n.commencementDate ? `, with the tenancy due to commence on ${fmtDate(n.commencementDate)}` : ""}.</p>
+     <p>As you have informed us that you will not proceed with the tenancy, we confirm that the booking was cancelled on <b>${day}</b>.</p>
+     <p>Pursuant to ${EARNEST_CLAUSE ? `Clause ${EARNEST_CLAUSE} of the Terms of ` : ""}the Tenancy Agreement, where the Tenant cancels the tenancy before moving in, the Earnest Deposit shall be forfeited. Accordingly, the sum of <b>RM${n.received.toFixed(2)}</b> paid by you is forfeited and will not be refunded.</p>
+     <p>The contract is now closed and no further payment is required from you${bills ? `; the ${bills} unpaid bill${bills === 1 ? "" : "s"} under this contract ${bills === 1 ? "has" : "have"} been cancelled` : ""}.</p>
+     <p>Should you have any enquiries regarding this notice, please contact us at ${COMPANY.TEL} or ${COMPANY.EMAIL}.</p>
+     ${LETTER_SIGN_OFF}`
+    ),
+  };
+}
+
+/** …and to the contract's Agent: the booking is cancelled, and where their commission stands. */
+export function bookingForfeitedAgentLetter(
+  agent: { name: string },
+  n: ForfeitNotice,
+  commission: { amount: number; typed: boolean; paid: boolean } | null
+) {
+  const day = fmtDate(n.cancelledOn);
+  const comm = !commission
+    ? "There is no agent commission for this contract."
+    : commission.paid
+      ? `Your commission of <b>RM${commission.amount.toFixed(2)}</b> for this contract has already been paid.`
+      : `Your commission for this booking is <b>RM${commission.amount.toFixed(2)}</b>${commission.typed ? "" : " (half a month's rent: room + carpark)"}. It is now ready to be paid out.`;
+  return {
+    subject: `Bliss Rooms — Booking Cancelled (${n.contractCode})`,
+    html: wrap(
+      "Booking Cancelled",
+      `<p>Date: ${day}</p>
+     <p>Dear ${esc(agent.name)},</p>
+     <p><b>RE: CANCELLATION OF BOOKING — CONTRACT ${esc(n.contractCode)}, ROOM ${esc(n.roomCode)}</b></p>
+     <p>Please be informed that the tenant, ${esc(n.tenantName)}, has cancelled the above booking before moving in. The booking was cancelled on <b>${day}</b>, and the sum of RM${n.received.toFixed(2)} received has been forfeited under the Tenancy Agreement.</p>
+     <p>${comm}</p>
+     <p>Should you have any enquiries, please contact us at ${COMPANY.TEL} or ${COMPANY.EMAIL}.</p>
+     ${LETTER_SIGN_OFF}`
+    ),
+  };
+}
+
+export async function notifyTenantBookingForfeited(tenant: { name: string; email: string }, n: ForfeitNotice, triggeredBy: string) {
+  const { subject, html } = bookingForfeitedTenantLetter(tenant, n);
+  return send(tenant.email, subject, html, "BookingForfeitedTenant", n.contractCode, triggeredBy);
+}
+
+export async function notifyAgentBookingForfeited(
+  agent: { name: string; email: string },
+  n: ForfeitNotice,
+  commission: { amount: number; typed: boolean; paid: boolean } | null,
+  triggeredBy: string
+) {
+  const { subject, html } = bookingForfeitedAgentLetter(agent, n, commission);
+  return send(agent.email, subject, html, "BookingForfeitedAgent", n.contractCode, triggeredBy);
+}
+
+// --- 合同修改 (docs/RULES.md 第 14 条) ---------------------------------------------------------
+
+export interface AmendmentMailInfo {
+  amendmentCode: string;
+  contractCode: string;
+  roomCode: string;
+  tenantName: string;
+  title: string;
+  details: string;
+}
+const nl2br = (s: string) => esc(s).replace(/\n/g, "<br>");
+
+/** A new amendment for the tenant to read and sign (or ask about). */
+export async function notifyTenantAmendmentSent(tenant: { name: string; email: string }, a: AmendmentMailInfo, lines: string[], triggeredBy: string) {
+  const html = wrap(
+    "Amendment to Your Tenancy Agreement",
+    `<p>Hi ${esc(tenant.name)},</p>
+     <p>There is an amendment to your tenancy agreement <b>${esc(a.contractCode)}</b> (${esc(a.roomCode)}) for you to review and sign:</p>
+     <p style="border-left:3px solid #0b5394;padding:6px 12px;background:#f2f6fb;"><b>${esc(a.title)}</b><br>${nl2br(a.details)}</p>
+     ${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     <p>Nothing changes until you sign. If anything is unclear, tap <b>I have a question</b> on the same page and we'll get back to you.</p>
+     <p><a href="${APP_URL}/my-tenancy" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Review &amp; Sign</a></p>`
+  );
+  return send(tenant.email, `Bliss Rooms — Amendment to Your Tenancy Agreement (${a.contractCode})`, html, "AmendmentSent", a.amendmentCode, triggeredBy);
+}
+
+/** Admin withdrew an amendment the tenant hadn't signed. */
+export async function notifyTenantAmendmentCancelled(tenant: { name: string; email: string }, a: AmendmentMailInfo, triggeredBy: string) {
+  const html = wrap(
+    "Amendment Withdrawn",
+    `<p>Hi ${esc(tenant.name)},</p>
+     <p>The amendment <b>${esc(a.title)}</b> to your tenancy agreement ${esc(a.contractCode)} has been withdrawn — nothing changes and there is nothing for you to sign.</p>`
+  );
+  return send(tenant.email, `Bliss Rooms — Amendment Withdrawn (${a.contractCode})`, html, "AmendmentCancelled", a.amendmentCode, triggeredBy);
+}
+
+async function activeAdmins() {
+  return prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+}
+
+/** The tenant signed: what the system changed, and anything Admin still has to sort out. Staff email, in Chinese. */
+export async function notifyAdminsAmendmentSigned(a: AmendmentMailInfo, signedAt: Date, done: string[], check: string[], triggeredBy: string) {
+  const html = wrap(
+    "租客已签合同修改",
+    `<p>${esc(a.tenantName)}（${esc(a.contractCode)}，${esc(a.roomCode)}）在 ${fmtDateTimeMY(signedAt)} 签了合同修改 <b>${esc(a.amendmentCode)}</b>：</p>
+     <p style="border-left:3px solid #0f766e;padding:6px 12px;background:#f0fdfa;"><b>${esc(a.title)}</b></p>
+     ${done.length ? `<p>系统已经做了：</p><ul>${done.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     ${check.length ? `<p style="color:#c0392b;"><b>请自己处理：</b></p><ul>${check.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(a.contractCode)}" style="background:#0f766e;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#0f766e"
+  );
+  const admins = await activeAdmins();
+  return Promise.all(admins.map((x) => send(x.email, `Bliss Rooms — ${a.contractCode} 租客已签合同修改 ${a.amendmentCode}`, html, "AmendmentSigned", a.amendmentCode, triggeredBy)));
+}
+
+/** The tenant asked about an amendment instead of signing. Staff email, in Chinese. */
+export async function notifyAdminsAmendmentQuestion(a: AmendmentMailInfo, question: string, triggeredBy: string) {
+  const html = wrap(
+    "租客对合同修改有问题",
+    `<p>${esc(a.tenantName)}（${esc(a.contractCode)}，${esc(a.roomCode)}）对合同修改 <b>${esc(a.amendmentCode)}「${esc(a.title)}」</b>有问题：</p>
+     <p style="border-left:3px solid #d97706;padding:6px 12px;background:#fffbeb;">${nl2br(question)}</p>
+     <p>请联络租客回答。回答了，租客还是可以在系统里签；要改内容的话，先取消这份，再开一份新的。</p>
+     <p><a href="${APP_URL}/contracts/${encodeURIComponent(a.contractCode)}" style="background:#d97706;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">打开合同</a></p>`,
+    "#d97706"
+  );
+  const admins = await activeAdmins();
+  return Promise.all(admins.map((x) => send(x.email, `Bliss Rooms — ${a.contractCode} 租客对合同修改有问题`, html, "AmendmentQuestion", a.amendmentCode, triggeredBy)));
 }
 
 /** An Agent self-registers — every ACTIVE Admin gets pinged to review and approve the account
