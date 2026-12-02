@@ -67,10 +67,13 @@
 - 审核交易单时，那个项目如果已经付清（或批准了会多收），会先提醒「可能重复」
 - 例：租客自己上传了 balance（等审核），Agent 也记了同一笔 → 还欠 0；审核那张交易单时提醒重复
 - **不要用 `Contract.totalOutstanding`**：那是签约当天的快照（印在合约上），不是现在还欠多少
+- **取消 + 没收 Booking**（`isBookingForfeited`、`src/lib/forfeit.ts`）：租客入住前取消，已经收到的钱没收、不退；那张合同 总款 = 已收、还欠 = 0，没付的账单一起取消（不罚迟交、不发警告信）
 
 ## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`
 
-- 佣金 = 合约月数 ÷ 12 × 月租（12 个月 = 1 个月房租；6 个月 = 一半；3 个月 = 3/12）
+- 佣金 = 合约月数 ÷ 12 × 月租，**月租 = 房租 + 车位**（`autoCommission`、`commissionRent`；12 个月 = 1 个月租金；6 个月 = 一半；3 个月 = 3/12）
+  - 例：房租 RM750 + 车位 RM150，租 12 个月 → 佣金 RM900；6 个月 → RM450
+  - 已经发了的佣金金额不变（发的时候就锁住了）
 - 月数 = 合约上的「租期」；没填才用第 1 条从日期算
 - 只有新租客的新合同（入住日 1/12/2026 或以后）自动算；公司开的、续约、旧合同导入的没有
 - 租客做完入住检查 + 押金（第 4 条）全部付清，才变「待发」
@@ -79,6 +82,15 @@
 - **谁可以当负责 Agent**（签 Agent 那栏、拿佣金、进销售排行）= `isAgentUser` / `AGENT_USERS_WHERE`（`src/lib/agents.ts`）：Agent，或在用户资料打勾「也做 Agent」的 Admin。所有 Agent 名单都用它，不要自己写 `role: "AGENT"`
 - 「也做 Agent」的 Admin 开合同：负责 Agent 自动是自己（可以改成别的 Agent，或选「公司」= 没有佣金）
 - 「也做 Agent」的 Admin 的合同跟 Agent 一样：批准时不会变成公司合同，自己在合同页签 Agent 名，佣金照第 6 条算；自己开的合同自己批准也可以（Chloe 2/12/2026 定）
+- **租客取消（按「取消 + 没收 Booking」）**：Agent 佣金 = 半个月租金（(房租 + 车位) ÷ 2；`forfeitCommission`），没有上限（按租金算，不看收了多少 Booking），马上「待发」，不用等入住和押金；不管哪天订的都算；公司开的、续约的没有
+
+| 取消 + 没收 Booking（合同页「⚠️ 要小心」，Admin） | 函数 | 例子 |
+|---|---|---|
+| 只能在入住前：没有 Move-in 表；续约合同、旧合同导入的不行 | `forfeitPlan` | 已经入住 → 用「终止+没收押金」或「搬出」 |
+| 一定要先收到 Booking；有交易单等审核要先审核 | `forfeitPlan` | 还没收到 → 先「收款」记下，或直接删除合同 |
+| 按之前先看：收了多少（没收）、几张没付的账单会取消、Agent 佣金多少 | `forfeitPlan` | 房租 RM750 + 车位 RM150，收了 RM750 → 没收 RM750，Agent 佣金 RM450 待发 |
+| 合同变「已终止」，房间放回空房；按错可以在活动记录「恢复」 | — | |
+| 寄正式通知（email）给租客和 Agent：取消日期、没收多少（引用合约的 Earnest Deposit 条款）、不用再付；Agent 那封写佣金多少。公司开的合同不寄 Agent；已经寄出的 email「恢复」也收不回来 | `notifyTenantBookingForfeited`、`notifyAgentBookingForfeited`（`src/lib/mail.ts`） | |
 
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 

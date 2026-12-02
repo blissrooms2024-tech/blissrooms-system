@@ -337,6 +337,10 @@ model Contract {
   tenantSignature String?
   tenantSignDate  DateTime?
 
+  /// Set when the tenant cancelled before moving in and the booking money was kept
+  /// (「取消 + 没收 Booking」). The contract is TERMINATED, nothing more is owed on it, and its
+  /// agent gets half a month's rent as commission straight away (docs/RULES.md 第 5、6 条).
+  bookingForfeitedAt DateTime?
   commAmount Decimal?  @db.Decimal(10, 2)
   commStatus String?   @default("Pending")
   commPaidAt DateTime?

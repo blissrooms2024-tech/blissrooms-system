@@ -22,13 +22,19 @@ import {
 function autoCandidates(): Prisma.ContractWhereInput {
   const from = new Date(`${COMMISSION_AUTO_FROM}T00:00:00+08:00`);
   return {
-    status: { not: "DRAFT" },
     agentName: { not: COMPANY.NAME },
     renewedFromContractId: null,
-    AND: [
-      { OR: [{ moveInDate: { gte: from } }, { moveInDate: null, commencementDate: { gte: from } }] },
-      // Not a legacy import (those went straight to ACTIVE with no digital signature).
-      { OR: [{ agentSignature: { not: null } }, { tenantSignature: { not: null } }, { status: { in: ["PENDING_APPROVE", "PENDING_SIGN"] } }] },
+    OR: [
+      // 取消 + 没收 Booking: half a month, whenever it was booked.
+      { bookingForfeitedAt: { not: null } },
+      {
+        status: { not: "DRAFT" },
+        AND: [
+          { OR: [{ moveInDate: { gte: from } }, { moveInDate: null, commencementDate: { gte: from } }] },
+          // Not a legacy import (those went straight to ACTIVE with no digital signature).
+          { OR: [{ agentSignature: { not: null } }, { tenantSignature: { not: null } }, { status: { in: ["PENDING_APPROVE", "PENDING_SIGN"] } }] },
+        ],
+      },
     ],
   };
 }
@@ -53,6 +59,7 @@ const SELECT = {
   commAmount: true,
   commStatus: true,
   commPaidAt: true,
+  bookingForfeitedAt: true,
   createdAt: true,
   room: { select: { roomCode: true, isCarpark: true } },
   agent: { select: { name: true, userCode: true } },
