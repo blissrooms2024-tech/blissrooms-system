@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay } from "@/lib/tenure";
-import { computeContractDefaults, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
+import { computeContractDefaults, prorataAllowed, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
 import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
 import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES, commissionView, forfeitCommission } from "@/lib/commission";
 import { forfeitPlan } from "@/lib/forfeit";
@@ -17,6 +17,7 @@ import { roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
+import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
 import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
@@ -422,6 +423,40 @@ test("楼盘代号：2 到 6 个英文字母或数字；建议用 Chloe 给的�
   assert.equal(suggestBuildingCode("Golden Triangle 1"), "GT1");
 });
 
+test("Pro-rata：入住日在第一个完整的月里面就没有 Pro-rata（那个月是预付租金）", () => {
+  assert.equal(prorataAllowed("2026-12-01", "2026-12-02"), false); // 1 号开始、2 号入住（CT-0096）
+  assert.equal(prorataAllowed("2026-12-01", "2026-12-01"), false);
+  assert.equal(prorataAllowed("2026-12-01", "2026-11-25"), true); // 前一个月就入住：25–30/11
+  assert.equal(prorataAllowed("2026-12-02", "2026-12-02"), true); // 不是 1 号开始：2–31/12
+  assert.equal(prorataAllowed("", "2026-12-02"), true); // 还没选开始日：先不挡
+  // 开合同的默认值：打了勾也不算
+  const input = { roomRental: 750, carparkRental: 0, moveInDate: "2026-12-02", tenureMonths: 12, prorata: true };
+  assert.equal(computeContractDefaults({ ...input, commencementDate: "2026-12-01" }).prorataAmount, 0);
+  assert.equal(computeContractDefaults({ ...input, commencementDate: "2026-12-02" }).prorataAmount, 725.81);
+  assert.equal(computeContractDefaults({ ...input, moveInDate: "2026-11-25", commencementDate: "2026-12-01" }).prorataAmount, 150); // 6 天 × 750/30
+  // 报价也一样，而且会说明为什么没有
+  const base = quoteDefaultsFor(null);
+  const q: QuoteInput = { roomCode: "X", propertyName: "", roomRent: 750, carparkRent: 0, carparkLabel: null, ...base, moveInDate: "2026-12-02", commencementDate: "2026-12-01", chargeProrata: true, payBy: null };
+  const r = computeQuote(q);
+  assert.equal(r.lines.some((l) => l.key === "prorata"), false);
+  assert.equal(r.prorataNotNeeded, true);
+  assert.equal(computeQuote({ ...q, commencementDate: "2026-12-02" }).prorataNotNeeded, false);
+});
+
+
+test("水电默认要付跟楼盘走，个别单位例外", () => {
+  const none = { electric: false, aircond: false, dryer: false };
+  assert.deepEqual(contractUtilDefaults("PXC", "27-01"), { ...none, dryer: true }); // Pixel City 收洗衣烘干
+  assert.deepEqual(contractUtilDefaults("PXC", "9-6"), none); // 09-06 例外
+  assert.deepEqual(contractUtilDefaults("MR", "A-1-1"), { ...none, dryer: true }); // Midah Ria
+  assert.deepEqual(contractUtilDefaults("PC", "A-09-07"), { ...none, electric: true }); // Cemara 收电费
+  assert.deepEqual(contractUtilDefaults("TLA", null), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("PL", "1-1"), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("NCS", "1-1"), none); // 没列的楼盘：都不勾
+  assert.deepEqual(contractUtilDefaults(null, null), none);
+  assert.equal(CONTRACT_UTIL_FLAG.LAUNDRY, "utilDryer");
+});
+
 test("续约跟进：最新的那一条就是现在的状况", () => {
   assert.equal(renewalState({}, null), "UNDECIDED");
   // 以前租客在系统按的（还没有跟进记录）照旧算
@@ -487,4 +522,3 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
   assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
   assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
 });
-

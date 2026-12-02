@@ -40,6 +40,17 @@ export async function GET(
     return NextResponse.json({ success: false, message: "这笔账单还没确认收款，还不能开收据" }, { status: 409 });
   }
 
+  // 一起付 / one transfer covering several items: every confirmed payment on this contract that
+  // shares the same uploaded slip goes on ONE receipt, line by line, with the total.
+  const siblings = payment.receiptLink
+    ? await prisma.payment.findMany({
+        where: { contractId: payment.contractId, receiptLink: payment.receiptLink, status: "Paid" },
+        orderBy: [{ periodMonth: "asc" }, { dueDate: "asc" }, { paymentCode: "asc" }],
+        select: { paymentCode: true, type: true, customLabel: true, periodMonth: true, amountPaid: true, method: true },
+      })
+    : [];
+  const items = siblings.length > 1 ? siblings : null;
+
   const { room, carparkRoom } = payment.contract;
   // Either the main room itself IS the carpark, or there's a separate linked carpark add-on.
   const carparkLotNumber = room.isCarpark ? room.carparkLotNumber : (carparkRoom?.carparkLotNumber ?? null);
@@ -47,11 +58,13 @@ export async function GET(
   return NextResponse.json({
     success: true,
     receipt: serialize({
-      paymentCode: payment.paymentCode,
+      // A combined receipt has one number whichever of its lines it was opened from.
+      paymentCode: items ? items[0].paymentCode : payment.paymentCode,
       type: payment.type,
       customLabel: payment.customLabel,
       periodMonth: payment.periodMonth,
-      amountPaid: payment.amountPaid,
+      amountPaid: items ? items.reduce((sum, i) => sum + Number(i.amountPaid), 0) : payment.amountPaid,
+      items,
       method: payment.method,
       paidDate: payment.paidDate,
       recordedBy: payment.recordedBy,

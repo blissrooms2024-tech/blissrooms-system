@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState, FormEvent } from "react";
 import { monthsBetween } from "@/lib/tenure";
-import { computeContractDefaults, numText, CONTRACT_DEFAULT_RULES, depositPlanLines, depositPlanOf } from "@/lib/contractDefaults";
+import { computeContractDefaults, numText, CONTRACT_DEFAULT_RULES, depositPlanLines, depositPlanOf, prorataAllowed } from "@/lib/contractDefaults";
 import { fmtMoney } from "@/lib/format";
 import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 import { useToast } from "@/components/Toast";
@@ -20,6 +20,8 @@ interface VacantRoom {
   /** The building's 押金规则 (none = 标准). */
   depositPlan?: string | null;
   buildingName?: string | null;
+  /** 水电勾选默认值 — 跟单位走 (docs/RULES.md 第 17 条). */
+  utilDefaults?: { electric: boolean; aircond: boolean; dryer: boolean };
 }
 interface Agent {
   userCode: string;
@@ -100,6 +102,10 @@ export default function ContractForm({
   // Pro-rata only when the Agent ticks it and types the days (move-in dates often shift, so
   // the days aren't guessed from the dates); the amount is then worked out.
   const [hasProrata, setHasProrata] = useState(false);
+  // Moving in inside the first full month (e.g. start on the 1st, move in on the 2nd) has no
+  // Pro-rata — that month is already the advance (docs/RULES.md 第 3 条).
+  const prorataOk = prorataAllowed(form.commencementDate, form.moveInDate);
+  const prorataOn = hasProrata && prorataOk;
   // 楼盘 → 单位号码 → 空房; the room chosen is form.roomCode.
   const tree = useUnitTree();
   const refs = useRoomRefs();
@@ -107,7 +113,8 @@ export default function ContractForm({
   const vacantSet = useMemo(() => new Set(vacantRooms.map((r) => r.roomCode)), [vacantRooms]);
   const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
   const [tenant, setTenant] = useState<TenantOption | null>(null);
-  const [utils, setUtils] = useState({ electric: false, aircond: false, dryer: false });
+  // The Agent's own ticks; an item not touched follows the unit (docs/RULES.md 第 17 条).
+  const [utilPicks, setUtilPicks] = useState<Partial<Record<"electric" | "aircond" | "dryer", boolean>>>({});
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -116,6 +123,14 @@ export default function ContractForm({
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
+  const utils = useMemo(() => {
+    const d = listing?.utilDefaults ?? { electric: false, aircond: false, dryer: false };
+    return {
+      electric: utilPicks.electric ?? d.electric,
+      aircond: utilPicks.aircond ?? d.aircond,
+      dryer: utilPicks.dryer ?? d.dryer,
+    };
+  }, [listing, utilPicks]);
   const carparkListing = useMemo(
     () => vacantCarparks.find((r) => r.roomCode === form.carparkRoomCode),
     [vacantCarparks, form.carparkRoomCode]
@@ -155,7 +170,7 @@ export default function ContractForm({
       moveInDate: form.moveInDate,
       commencementDate,
       tenureMonths: num(tenureMonths),
-      prorata: hasProrata,
+      prorata: prorataOn,
       // Deposits and fees by the room's building's 押金规则 (docs/RULES.md).
       depositPlan: listing?.depositPlan,
     });
@@ -171,14 +186,14 @@ export default function ContractForm({
       utilitiesDeposit: pick("utilitiesDeposit", numText(d.utilitiesDeposit)),
       accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
       adminFee: pick("adminFee", numText(d.adminFee)),
-      prorataAmount: !hasProrata ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
-      prorataDueDate: !hasProrata ? "" : pick("prorataDueDate", d.prorataDueDate),
+      prorataAmount: !prorataOn ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
+      prorataDueDate: !prorataOn ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
       prorataDays: d.prorataDays,
       prorataEnd: d.prorataEnd,
       monthlyRent: num(roomRental) + num(carparkRental),
     } satisfies Record<AutoKey, string> & { commencementDate: string; prorataMonthDays: number; prorataDays: number; prorataEnd: string; monthlyRent: number };
-  }, [form, manual, listing, carparkListing, hasProrata]);
+  }, [form, manual, listing, carparkListing, prorataOn]);
 
   const total = useMemo(() => {
     const n = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0);
@@ -261,7 +276,7 @@ export default function ContractForm({
       return;
     }
     const rentOk = Number(values.roomRental) > 0;
-    const prorataBad = hasProrata && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
+    const prorataBad = prorataOn && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
     const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate, booking: !(Number(form.bookingAmount) > 0) };
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
@@ -320,7 +335,7 @@ export default function ContractForm({
         setRoomPick(EMPTY_PICK);
         setTenant(null);
         setReceipt(null);
-        setUtils({ electric: false, aircond: false, dryer: false });
+        setUtilPicks({});
         onCreated();
       } else {
         toast.danger(data.message);
@@ -466,12 +481,13 @@ export default function ContractForm({
           {auto("adminFee", "Admin Fee RM")}
         </Grid>
         {/* Pro-rata: off unless ticked — only then does a pro-rata bill go into the payments. */}
-        <div className={`rounded-lg border px-3 py-2.5 ${hasProrata ? "border-brand/40 bg-brand-light/30" : "border-gray-200"}`} data-tour="contract-prorata">
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+        <div className={`rounded-lg border px-3 py-2.5 ${prorataOn ? "border-brand/40 bg-brand-light/30" : "border-gray-200"}`} data-tour="contract-prorata">
+          <label className={`flex items-start gap-2.5 text-sm ${prorataOk ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
             <input
               type="checkbox"
               className="mt-0.5 h-5 w-5 shrink-0"
-              checked={hasProrata}
+              checked={prorataOn}
+              disabled={!prorataOk}
               onChange={(e) => {
                 setHasProrata(e.target.checked);
                 setErrors((x) => ({ ...x, prorata: false }));
@@ -482,9 +498,17 @@ export default function ContractForm({
               <span className="block text-xs text-gray-500">
                 {t("打勾才会把 Pro-rata 租金加进账单。从入住日算到那个月尾，金额自动计算。", "Only when ticked is a pro-rata rent bill added. Counted from the move-in day to the end of that month, automatically.")}
               </span>
+              {!prorataOk && (
+                <span className="mt-1 block text-xs font-medium text-amber-700">
+                  {t(
+                    "入住日在第一个完整的月里面（例如 1 号开始、2 号入住），那个月已经是预付租金，不用 Pro-rata。",
+                    "The move-in falls inside the first full month (e.g. starts on the 1st, moves in on the 2nd) — that month is the advance already, so there is no pro-rata."
+                  )}
+                </span>
+              )}
             </span>
           </label>
-          {hasProrata && (
+          {prorataOn && (
             <div className="mt-2.5">
               <Grid>
                 <Field label={t("Pro-rata 期间", "Pro-rata Period")} wide>
@@ -639,9 +663,12 @@ export default function ContractForm({
                 type="checkbox"
                 className="h-5 w-5"
                 checked={utils[k]}
-                onChange={(e) => setUtils({ ...utils, [k]: e.target.checked })}
+                onChange={(e) => setUtilPicks({ ...utilPicks, [k]: e.target.checked })}
               />
               {label}
+              {listing?.utilDefaults?.[k] && utilPicks[k] === undefined && (
+                <span className="text-xs text-gray-400">{t("（这个单位默认要付）", "(charged by default in this unit)")}</span>
+              )}
             </label>
           ))}
         </div>

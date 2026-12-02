@@ -11,6 +11,7 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { describeChanges, parseChanges } from "@/lib/amendments";
 import { myDay } from "@/lib/tenure";
+import { prorataAllowed } from "@/lib/contractDefaults";
 
 const PRORATA_NOTE = "Pro-rata 租金 (提前入住)";
 
@@ -177,6 +178,10 @@ async function handlePATCH(
   if (!existingProrataBill && d.prorataAmount > 0) {
     if (!d.prorataDueDate) {
       return NextResponse.json({ success: false, message: "填了 Pro-rata 租金就一定要选到期日" }, { status: 400 });
+    }
+    // docs/RULES.md 第 3 条: Pro-rata only for days before the first full month.
+    if (!prorataAllowed(myDay(d.commencementDate), myDay(d.moveInDate))) {
+      return NextResponse.json({ success: false, message: "入住日在第一个完整的月里面（例如 1 号开始、2 号入住），那个月已经是预付租金，不用 Pro-rata" }, { status: 400 });
     }
     prorataAmountForTotal = d.prorataAmount;
     createProrataBill = true;

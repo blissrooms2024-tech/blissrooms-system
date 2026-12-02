@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import UnitRoomSelect, { EMPTY_PICK, unitsIn, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
-import { fmtMoney, fmtDate } from "@/lib/format";
+import { fmtMoney, fmtDate, isPdfUrl } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import RoomRef from "@/components/RoomRef";
+import Link from "next/link";
+import Lightbox from "@/components/Lightbox";
 
 type Period = "month" | "year" | "all";
 type UtilityType = "AC" | "DRYER" | "ELECTRIC" | "OTHER";
@@ -19,6 +21,7 @@ interface Row {
   customLabel: string | null;
   amountPaid: number;
   paidDate: string | null;
+  receiptLink: string | null;
 }
 
 interface Report {
@@ -47,6 +50,7 @@ export default function UtilityReportClient() {
     all: t("累计", "All Time"),
   };
   const [period, setPeriod] = useState<Period>("month");
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [month, setMonth] = useState(currentMonth());
   const [year, setYear] = useState(new Date().getFullYear());
   const [typeFilter, setTypeFilter] = useState<UtilityType | "">("");
@@ -177,6 +181,7 @@ export default function UtilityReportClient() {
                   <th className="px-2.5 py-1.5 font-semibold">{t("项目", "Item")}</th>
                   <th className="px-2.5 py-1.5 font-semibold">{t("金额", "Amount")}</th>
                   <th className="px-2.5 py-1.5 font-semibold">{t("付款日期", "Paid Date")}</th>
+                  <th className="px-2.5 py-1.5 font-semibold">{t("交易单 / 收据", "Slip / Receipt")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,10 +196,26 @@ export default function UtilityReportClient() {
                     <td className="px-2.5 py-1.5">{paymentTypeLabelLocale(r.type, r.customLabel, locale)}</td>
                     <td className="px-2.5 py-1.5 font-semibold">{fmtMoney(r.amountPaid)}</td>
                     <td className="px-2.5 py-1.5">{fmtDate(r.paidDate)}</td>
+                    <td className="px-2.5 py-1.5 text-xs">
+                      {r.receiptLink &&
+                        (isPdfUrl(r.receiptLink) ? (
+                          <a href={r.receiptLink} target="_blank" rel="noopener noreferrer" className="mr-2 font-semibold text-gray-700 underline">
+                            📎 {t("交易单", "Slip")}
+                          </a>
+                        ) : (
+                          <button type="button" onClick={() => setZoomUrl(r.receiptLink)} className="mr-2 font-semibold text-gray-700 underline">
+                            📎 {t("交易单", "Slip")}
+                          </button>
+                        ))}
+                      <Link href={`/receipt/${r.paymentCode}`} target="_blank" className="font-semibold text-brand underline">
+                        🧾 {t("收据", "Receipt")}
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
               </table>
+              {zoomUrl && <Lightbox src={zoomUrl} alt={t("交易单", "Payment slip")} onClose={() => setZoomUrl(null)} />}
             </>
           )}
         </>

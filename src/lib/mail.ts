@@ -191,6 +191,30 @@ export async function notifyAdminsSlipUploaded(bill: BillInfo, tenantName: strin
   return Promise.all(admins.map((a) => send(a.email, subject, html, "SlipUploaded", bill.paymentCode, triggeredBy)));
 }
 
+/** 一起付: the tenant paid several bills with one transfer and uploaded one slip — Admins get a
+ * single email listing every item and the total to check against the slip. */
+export async function notifyAdminsCombinedSlip(
+  bills: BillInfo[],
+  contractCode: string,
+  roomCode: string,
+  tenantName: string,
+  triggeredBy: string
+) {
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const total = bills.reduce((s, b) => s + b.amountPaid, 0);
+  const lines = bills.map((b) => `<li>${b.label || typeLabel(b.type, b.periodMonth)}${b.label && b.periodMonth ? ` ${b.periodMonth}` : ""} — RM${b.amountPaid.toFixed(2)}</li>`).join("");
+  const html = wrap(
+    "Combined Transaction Slip Pending Review",
+    `<p>${tenantName} paid ${bills.length} bills with <b>one transfer</b> and uploaded one slip:</p>
+     <p><b>${contractCode}</b> · ${roomCode}</p>
+     <ul>${lines}</ul>
+     <p><b>Total: RM${total.toFixed(2)}</b> — check this against the slip.</p>
+     <p><a href="${APP_URL}/payments/review" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Go Review</a></p>`
+  );
+  const subject = `Bliss Rooms — Pending Review: ${contractCode} combined ${bills.length} bills RM${total.toFixed(2)}`;
+  return Promise.all(admins.map((a) => send(a.email, subject, html, "SlipUploaded", bills[0]?.paymentCode ?? contractCode, triggeredBy)));
+}
+
 /** Admin issues a new bill (rent due, utility bill, etc.) — tells the tenant to pay & upload proof. */
 export async function notifyTenantBillCreated(tenant: { name: string; email: string }, bill: BillInfo, triggeredBy: string) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves

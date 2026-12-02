@@ -45,10 +45,13 @@
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - 续约行政费 RM200、迟交 RM30/天、其他罚款：`src/lib/config.ts` 的 `FEES`
 
-## 3. Pro-rata — `prorataFor`（`src/lib/contractDefaults.ts`）
+## 3. Pro-rata — `prorataFor`、`prorataAllowed`（`src/lib/contractDefaults.ts`）
 
 - 打勾才收：入住日算到那个月尾 × (月租 ÷ 那个月的天数)，入住日要付
 - 入住 15/10 → 15–31/10 = 17 天 × 月租/31
+- **入住日在第一个完整的月里面 = 没有 Pro-rata**：那个月已经是预付租金，再收 Pro-rata 等于收 2 次。开新合同、报价、改合同都不能打勾，系统会写明原因（`prorataAllowed`）
+  - 例：开始 1/12、入住 2/12 → 没有 Pro-rata（12 月是预付租金）；开始 1/12、入住 25/11 → Pro-rata 25–30/11；开始 2/12、入住 2/12 → Pro-rata 2–31/12
+- 以前打错的：合同页（Admin）会出现「这份合同不应该有 Pro-rata」，按「移除 Pro-rata」（`remove-prorata`）：合约上的 Pro-rata 那一行拿掉、签约总额减掉；已付的「Pro-rata」单改成「预付租金（第一个月）」，钱不变；没付的取消。按之前先列出会改什么，按错可以在活动记录「恢复」
 
 ## 4. 押金（押金还欠）— `src/lib/billBreakdown.ts`（`DEPOSIT_ITEMS`、`depositsOwed`）
 
@@ -225,3 +228,12 @@
 | Agent「空房」的「快到期」：60 天内到期的房，**租客要续约的不显示**；不续约、公司不续、租客交了搬出表的，不到 60 天也会显示 | `agentSeesExpiring` | |
 | 跟进记录是公司内部的：只有 Boss / Admin 看得到，租客和 Agent 看不到 | `canFollowUp` | |
 
+## 19. 水电项目（电费、冷气、洗衣烘干）谁付 — `src/lib/utilityDefaults.ts`（`contractUtilDefaults`、`CONTRACT_UTIL_FLAG`）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 合同上勾了的水电项目 = 租客要付（印在合约第 27 条）；没勾 = 公司承担 | `CONTRACT_UTIL_FLAG` | |
+| 开新合同：**默认勾哪些跟楼盘走，个别单位例外**（`UTIL_DEFAULTS_BY_BUILDING`）。Agent 还是可以改 | `contractUtilDefaults` | 洗衣烘干：Pixel City（PXC）全部单位，**除了 09-06**；Midah Ria（MR）。电费：Cemara（PC）、Lumayan（TLA）、Lestari（PL）。其他楼盘都不勾（Chloe 3/12/2026 定） |
+| 抄表开单页：合同没勾的租客显示「合同没包含，公司承担」，Admin 按「改成要付」（一间或全部）就改合同，从这次开单起要付 | `POST /api/contracts/[id]/utilities` | |
+| 「设豁免」（按钮名）是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
+| 只影响还没开的单；已经开了的单不会自动改 | — | |
