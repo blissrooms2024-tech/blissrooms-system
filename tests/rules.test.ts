@@ -17,6 +17,7 @@ import { roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
+import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
@@ -440,3 +441,16 @@ test("Pro-rata：入住日在第一个完整的月里面就没有 Pro-rata（那
   assert.equal(computeQuote({ ...q, commencementDate: "2026-12-02" }).prorataNotNeeded, false);
 });
 
+
+test("水电默认要付跟楼盘走，个别单位例外", () => {
+  const none = { electric: false, aircond: false, dryer: false };
+  assert.deepEqual(contractUtilDefaults("PXC", "27-01"), { ...none, dryer: true }); // Pixel City 收洗衣烘干
+  assert.deepEqual(contractUtilDefaults("PXC", "9-6"), none); // 09-06 例外
+  assert.deepEqual(contractUtilDefaults("MR", "A-1-1"), { ...none, dryer: true }); // Midah Ria
+  assert.deepEqual(contractUtilDefaults("PC", "A-09-07"), { ...none, electric: true }); // Cemara 收电费
+  assert.deepEqual(contractUtilDefaults("TLA", null), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("PL", "1-1"), { ...none, electric: true });
+  assert.deepEqual(contractUtilDefaults("NCS", "1-1"), none); // 没列的楼盘：都不勾
+  assert.deepEqual(contractUtilDefaults(null, null), none);
+  assert.equal(CONTRACT_UTIL_FLAG.LAUNDRY, "utilDryer");
+});
