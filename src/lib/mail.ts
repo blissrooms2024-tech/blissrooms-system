@@ -59,8 +59,26 @@ const gmailTransport =
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const RESEND_FROM = process.env.EMAIL_FROM || "Bliss Rooms <onboarding@resend.dev>";
 
+/**
+ * Preview deployments (Vercel "Preview") never email real people: every message goes to
+ * MAIL_REDIRECT_TO (default: the company inbox) instead, with the real recipient shown in the
+ * subject and at the top. Production is untouched. Set MAIL_REDIRECT_TO on any environment to
+ * force the same behaviour there (e.g. local testing).
+ */
+const MAIL_REDIRECT_TO =
+  process.env.MAIL_REDIRECT_TO || (process.env.VERCEL_ENV === "preview" ? "blissrooms2024@gmail.com" : "");
+
 async function send(to: string, subject: string, html: string, type: string, relatedId: string, triggeredBy: string) {
   let status = "sent";
+  if (MAIL_REDIRECT_TO && to !== MAIL_REDIRECT_TO) {
+    html =
+      `<p style="background:#fff3cd;padding:8px 12px;border-radius:6px;font-family:Arial;font-size:12px;">` +
+      `🧪 PREVIEW / TEST — this would have gone to <b>${to}</b></p>` +
+      html;
+    subject = `[PREVIEW → ${to}] ${subject}`;
+    to = MAIL_REDIRECT_TO;
+    status = "sent-redirected";
+  }
   try {
     if (gmailTransport) {
       await gmailTransport.sendMail({ from: `Bliss Rooms <${gmailUser}>`, to, subject, html });
