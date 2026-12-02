@@ -17,9 +17,9 @@ export const AGENT_TABS: Tab[] = [
 
 /**
  * Phone-only bottom navigation for Agents: 首页 · 空房 · 合同 · 佣金 · 更多.
- * 更多 opens the full side menu (drawer).
+ * 更多 opens the 更多 page (/more) — the same page every role has (docs/RULES.md 第 15 条).
  */
-export default function AgentTabBar({ onMore }: { onMore: () => void }) {
+export default function AgentTabBar() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const hit = (href: string) => pathname === href || pathname.startsWith(href + "/");
@@ -55,14 +55,14 @@ export default function AgentTabBar({ onMore }: { onMore: () => void }) {
             </Link>
           );
         })}
-        <button
-          type="button"
-          onClick={onMore}
+        <Link
+          href="/more"
           data-tour="nav-more"
+          aria-current={!active && pathname === "/more" ? "page" : undefined}
           className={`flex flex-col items-center gap-px pb-1 pt-1.5 text-[10.5px] font-medium ${!active ? "text-brand" : "text-gray-500"}`}
         >
           {cell(!active, IconGrid, t("更多", "More"))}
-        </button>
+        </Link>
       </div>
     </nav>
   );

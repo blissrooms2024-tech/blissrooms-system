@@ -2,38 +2,28 @@
 
 import { useTenantContracts } from "@/lib/useTenantContracts";
 import { useT } from "@/components/LanguageProvider";
+import { PageNote, PageTitle, PillSwitch } from "@/components/PageUI";
 import MaintenancePanel from "./MaintenancePanel";
 
 export default function MyMaintenanceClient() {
   const { cards, error, selected, setSelected } = useTenantContracts();
   const t = useT();
+  const title = <PageTitle title={t("报修", "Repairs")} subtitle={t("拍照报修，每一步进度都会 email 通知你", "Report with a photo — you get an email at every step")} />;
 
-  if (error) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!cards) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
-  if (cards.length === 0) {
-    return (
-      <div className="rounded-xl bg-white p-4 sm:p-5 text-center text-gray-400 shadow-sm">
-        {t("你还没有租约", "You don't have a tenancy yet")}
-      </div>
-    );
-  }
+  if (error) return <div className="app-type space-y-3">{title}<PageNote tone="error">{error}</PageNote></div>;
+  if (!cards) return <div className="app-type space-y-3">{title}<PageNote>{t("载入中...", "Loading...")}</PageNote></div>;
+  if (cards.length === 0) return <div className="app-type space-y-3">{title}<PageNote>{t("你还没有租约", "You don't have a tenancy yet")}</PageNote></div>;
 
   return (
-    <div className="space-y-3">
+    <div className="app-type space-y-3">
+      {title}
       {cards.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {cards.map((c) => (
-            <button
-              key={c.contractCode}
-              onClick={() => setSelected(c.contractCode)}
-              className={`rounded-full px-3.5 py-2 text-xs font-semibold ${
-                selected === c.contractCode ? "bg-brand text-white" : "bg-gray-100 text-gray-600"
-              }`}
-            >
-              {c.contractCode} · {c.roomCode}
-            </button>
-          ))}
-        </div>
+        <PillSwitch
+          label={t("选合同", "Pick a contract")}
+          items={cards.map((c) => ({ key: c.contractCode, label: `${c.contractCode} · ${c.roomCode}` }))}
+          value={selected}
+          onChange={setSelected}
+        />
       )}
       {selected && <MaintenancePanel contractCode={selected} />}
     </div>

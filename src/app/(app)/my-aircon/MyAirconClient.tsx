@@ -3,37 +3,32 @@
 import { useTenantContracts } from "@/lib/useTenantContracts";
 import { useT } from "@/components/LanguageProvider";
 import AcTopupPanel from "./AcTopupPanel";
+import { PageTitle, PillSwitch } from "@/components/PageUI";
 
 export default function MyAirconClient() {
   const { cards, error, selected, setSelected } = useTenantContracts();
   const t = useT();
 
-  if (error) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!cards) return <div className="rounded-xl bg-white p-4 sm:p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
+  if (error) return <div className="card text-sm text-red-600">{error}</div>;
+  if (!cards) return <div className="card text-sm text-gray-500">{t("载入中...", "Loading...")}</div>;
   if (cards.length === 0) {
     return (
-      <div className="rounded-xl bg-white p-4 sm:p-5 text-center text-gray-400 shadow-sm">
+      <div className="card text-center text-gray-400">
         {t("你还没有租约", "You don't have a tenancy yet")}
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="app-type space-y-3">
+      <PageTitle title={t("冷气", "Air-cond")} />
       {cards.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {cards.map((c) => (
-            <button
-              key={c.contractCode}
-              onClick={() => setSelected(c.contractCode)}
-              className={`rounded-full px-3.5 py-2 text-xs font-semibold ${
-                selected === c.contractCode ? "bg-brand text-white" : "bg-gray-100 text-gray-600"
-              }`}
-            >
-              {c.contractCode} · {c.roomCode}
-            </button>
-          ))}
-        </div>
+        <PillSwitch
+          label={t("选合同", "Pick a contract")}
+          items={cards.map((c) => ({ key: c.contractCode, label: `${c.contractCode} · ${c.roomCode}` }))}
+          value={selected}
+          onChange={setSelected}
+        />
       )}
       {selected && <AcTopupPanel contractCode={selected} />}
     </div>

@@ -98,9 +98,9 @@ export default function AgentReportClient() {
   const years = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
 
   return (
-    <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
+    <div className="card">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 no-print">
-        <h3 className="text-base font-semibold text-brand">📊 {t("我的合同报告", "My Contract Report")}</h3>
+        <h1 className="text-lg font-semibold text-gray-900">{t("我的合同报告", "My contract report")}</h1>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex gap-1.5">
             {(["month", "year", "all"] as Period[]).map((p) => (

@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import { CARD, CardTitle } from "@/components/PageUI";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -112,13 +113,11 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
   }
 
   return (
-    <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
-      <h3 className="text-base font-bold text-brand sm:text-lg">
-        {t("🔧 报修", "🔧 Maintenance")} — {contractCode}
-      </h3>
+    <div className={CARD}>
+      <CardTitle title={contractCode} sub={t("这张合同的房间报修", "Repairs for this contract's room")} />
 
       <div className="my-3 rounded-lg border border-gray-200 bg-brand-light/40 p-3">
-        <b className="mb-2 block text-sm text-brand">{t("➕ 提交新报修", "➕ Submit New Request")}</b>
+        <h2 className="mb-2 text-[15px] font-semibold text-gray-900">{t("提交新报修", "Report a repair")}</h2>
         <form onSubmit={submit} className="space-y-2.5">
           <input
             className="input"
@@ -164,7 +163,7 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
         </form>
       </div>
 
-      <b className="mb-1.5 block text-sm">{t("📋 我的报修记录", "📋 My Maintenance Requests")}</b>
+      <h2 className="mb-1.5 text-[15px] font-semibold text-gray-900">{t("我的报修记录", "My repair requests")}</h2>
       {requests.length === 0 && (
         <div className="py-4 text-center text-sm text-gray-400">{t("还没有报修记录", "No maintenance requests yet")}</div>
       )}

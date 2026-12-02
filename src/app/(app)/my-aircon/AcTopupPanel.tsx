@@ -173,7 +173,7 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
 
   if (!hasAircon && info?.plan !== "POSTPAID") {
     return (
-      <div className="rounded-xl bg-white p-4 sm:p-5 text-center text-sm text-gray-400 shadow-sm">
+      <div className="card text-center text-sm text-gray-400">
         {t("这间房没有冷气，不需要冷气充值。", "This room has no air-cond, so no top-up is needed.")}
       </div>
     );
@@ -191,8 +191,8 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
             </p>
           </div>
         )}
-        <div className="rounded-xl bg-white p-5 shadow-sm">
-          <h3 className="text-lg font-bold text-brand">{t("❄️ 冷气月结", "❄️ Air-Cond — Billed Monthly")}</h3>
+        <div className="card">
+          <h2 className="text-[15px] font-semibold text-gray-900">{t("冷气月结", "Air-cond — billed monthly")}</h2>
           {info.pays ? (
             <>
               <p className="mt-2 text-sm text-gray-700">
@@ -217,8 +217,8 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
           )}
         </div>
 
-        <div className="rounded-xl bg-white p-5 shadow-sm">
-          <h3 className="mb-3 text-base font-semibold text-brand">{t("📅 每月冷气用量", "📅 Monthly Usage")}</h3>
+        <div className="card">
+          <h2 className="mb-3 text-[15px] font-semibold text-gray-900">{t("每月冷气用量", "Monthly usage")}</h2>
           {info.months.length === 0 && (
             <div className="py-6 text-center text-sm text-gray-400">
               {info.from
@@ -268,7 +268,7 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
         </div>
 
         {payments.length > 0 && (
-          <details className="rounded-xl bg-white p-5 shadow-sm">
+          <details className="card">
             <summary className="cursor-pointer text-sm font-semibold text-gray-600">{t("以前的充值记录", "Past top-ups")}</summary>
             <div className="mt-3 space-y-2">
               {payments.map((p) => (
@@ -308,8 +308,8 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
           </p>
         </div>
       )}
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-bold text-brand">{t("❄️ 冷气 Top-up 充值", "❄️ Air-Cond Top-Up")}</h3>
+      <div className="card">
+        <h2 className="text-[15px] font-semibold text-gray-900">{t("冷气 Top-up 充值", "Air-cond top-up")}</h2>
         <div className="mt-3 rounded-lg bg-brand-light/40 p-3.5 text-sm">
           <div className="font-semibold text-brand">{COMPANY.NAME}</div>
           <div className="mt-1 text-gray-700">
@@ -357,8 +357,8 @@ export default function AcTopupPanel({ contractCode }: { contractCode: string })
         )}
       </div>
 
-      <div className="rounded-xl bg-white p-4 sm:p-5 shadow-sm">
-        <h3 className="mb-1 text-base font-semibold text-brand">{t("📅 每月充值记录", "📅 Monthly Top-up History")}</h3>
+      <div className="card">
+        <h3 className="mb-1 text-[15px] font-semibold text-gray-900">{t("每月充值记录", "Monthly top-up history")}</h3>
         <p className="mb-3 text-xs text-gray-400">
           {t(
             "系统没有 Smart Meter 实时用量数据，以下是每个月的充值金额记录",

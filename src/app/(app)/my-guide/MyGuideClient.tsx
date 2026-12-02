@@ -6,6 +6,7 @@ import { CONTRACT_IMAGES } from "@/lib/config";
 import { useLanguage } from "@/components/LanguageProvider";
 import Lightbox from "@/components/Lightbox";
 import { SupportList } from "@/components/SupportContact";
+import { CARD, PageTitle } from "@/components/PageUI";
 
 /** 入住指南 — the property notices / SOPs that used to be the contract's appendix.
  * Reference only (no signature), so tenants can look things up any time. */
@@ -15,10 +16,10 @@ export default function MyGuideClient() {
   const [zoom, setZoom] = useState<string | null>(null);
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
-        <h3 className="text-base font-bold text-brand sm:text-lg">{t("📘 入住指南", "📘 Move-in Guide")}</h3>
-        <p className="mt-1 text-sm text-gray-500">
+    <div className="app-type space-y-3">
+      <PageTitle title={t("入住指南", "Move-in guide")} />
+      <div className={CARD}>
+        <p className="text-sm text-gray-500">
           {t(
             "住在这里的日常须知：公共区域、厨房、厕所、洗衣、Wi-Fi、跳电、钥匙门锁等。点开每一项查看。",
             "Everyday know-how for living here: common areas, kitchen, toilet, laundry, Wi-Fi, power trips, keys and locks. Tap each item to read."
@@ -59,8 +60,8 @@ export default function MyGuideClient() {
         })}
       </div>
 
-      <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
-        <b className="mb-2 block text-sm">{t("🎧 有问题找谁？", "🎧 Who to contact")}</b>
+      <div className={CARD}>
+        <h2 className="mb-2 text-[15px] font-semibold text-gray-900">{t("有问题找谁？", "Who to contact")}</h2>
         <SupportList compact />
       </div>
 
