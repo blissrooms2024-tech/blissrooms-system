@@ -13,6 +13,8 @@ import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBre
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
+import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { staleDraftAction } from "@/lib/draftRules";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -178,6 +180,55 @@ test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼�
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
 });
 
+test("罚款只罚房租、车位：每份合同每天 RM30，不管几张单逾期", () => {
+  assert.equal(FINE_PER_DAY, 30);
+  assert.equal(overdueActionFor("RENTAL"), "FINE");
+  assert.equal(overdueActionFor("CARPARK"), "FINE");
+  for (const t of ["DEPOSIT", "UTILITIES", "ACCESS_CARD", "ADMIN_FEE", "ELECTRIC", "DRYER", "AC", "OTHER"]) assert.equal(overdueActionFor(t), "REMIND", t);
+  assert.equal(overdueActionFor("LATE_FEE"), "NONE"); // 罚款不会再被罚
+  const bill = (paymentCode: string, contractId: string, type: string, dueDate: string) => ({ paymentCode, contractId, type, dueDate });
+  const fines = billsToFine([
+    bill("PY0099", "A", "CARPARK", "2026-11-05T00:00:00Z"),
+    bill("PY0101", "A", "RENTAL", "2026-12-05T00:00:00Z"),
+    bill("PY0100", "A", "RENTAL", "2026-11-05T00:00:00Z"),
+    bill("PY0200", "A", "DEPOSIT", "2026-10-01T00:00:00Z"),
+    bill("PY0300", "B", "CARPARK", "2026-12-05T00:00:00Z"),
+    bill("PY0301", "B", "CARPARK", "2026-11-04T16:00:00Z"),
+  ]);
+  // 合同 A：房租 + 车位都逾期 → 一天只罚一次，挂在最旧那张（同一天先房租）；押金单不罚
+  // 合同 B：只有车位逾期 → 也是一天 RM30，挂在最旧那张
+  assert.deepEqual(fines.map((b) => b.paymentCode).sort(), ["PY0100", "PY0301"]);
+});
+
+test("其他逾期的单：第 1 天提醒，之后每 3 天一次；天数按马来西亚日期", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 10].map(remindToday), [false, true, false, false, true, false, false, true, true]);
+  assert.equal(daysOverdue("2026-12-05T00:00:00Z", "2026-12-05"), 0); // 到期那天不算迟
+  assert.equal(daysOverdue("2026-12-04T16:00:00Z", "2026-12-06"), 1); // 马来西亚 5/12 到期 → 6/12 迟 1 天
+  assert.equal(daysOverdue("2026-12-05T00:00:00Z", "2026-12-07"), 2); // 7 号：警告信那天
+  assert.equal(daysOverdue(null, "2026-12-07"), null);
+});
+
+test("合约结束了、租客账号停用了：不罚、不发信", () => {
+  const on = { status: "ACTIVE" };
+  for (const s of ["PENDING_SIGN", "ACTIVE", "EXPIRING"]) assert.equal(overdueJobApplies({ status: s }, on), true, s);
+  for (const s of ["DRAFT", "PENDING_APPROVE", "EXPIRED", "MOVED_OUT", "TERMINATED", "RENEWED"]) assert.equal(overdueJobApplies({ status: s }, on), false, s);
+  assert.equal(overdueJobApplies({ status: "ACTIVE" }, { status: "DISABLED" }), false);
+  assert.equal(overdueJobApplies({ status: "ACTIVE" }, null), false);
+});
+
+test("草稿 3 天：没收钱的删掉放房；收了 Booking 的留着、房间不放", () => {
+  assert.equal(RULES.DRAFT_AUTO_DELETE_DAYS, 3);
+  assert.equal(staleDraftAction({ paymentCount: 0 }), "DELETE");
+  assert.equal(staleDraftAction({ paymentCount: 2 }), "KEEP_AND_REMIND");
+});
+
+test("到期、搬走、退押金的天数", () => {
+  assert.equal(RULES.LEASE_EXPIRY_GRACE_DAYS, 5); // 第 6 天停用租客账号
+  assert.equal(RULES.MOVE_OUT_WINDOW_DAYS, 14);
+  assert.equal(RULES.RENEWAL_LIST_HIDE_AFTER_DAYS, 10);
+  assert.equal(RULES.DEPOSIT_REFUND_DAYS, 30);
+});
+
 test("谁可以当负责 Agent：Agent，或打勾「也做 Agent」的 Admin", async () => {
   const { isAgentUser, AGENT_USERS_WHERE } = await import("@/lib/agents");
   assert.equal(isAgentUser({ role: "AGENT" }), true);
@@ -198,4 +249,3 @@ test("身份：Admin 可以再「也是 Boss」「也做 Agent」；只有 Boss 
   // Lai Yi Xuan / Tan Phui Yian
   assert.deepEqual(roleNames({ role: "ADMIN", alsoBoss: true, alsoAgent: true }, { ADMIN: "Admin", BOSS: "Boss", AGENT: "Agent" }), ["Admin", "Boss", "Agent"]);
 });
-

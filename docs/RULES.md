@@ -84,13 +84,18 @@
 
 - **60 天内到期** = 快到期：管理层首页、合同页、续约管理、Agent 空房、租客页面、租客提醒，全部用这一个数
 
-## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/app/api/cron/late-fees/route.ts`、`RENT_ARREARS`
+## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/lib/lateFees.ts`（每天跑：`src/app/api/cron/late-fees/route.ts`）、`RENT_ARREARS`
 
 - 每月 23 号自动开下个月的房租单（`vercel.json`），5 号到期（合约写 25 号前交、最迟 5 号）
 - 哪个月开什么 = `monthlyRentAction`（`src/lib/rentSchedule.ts`）：第一个完整的月之前不开单（那个月是 Pro-rata）；新合同的第一个完整的月已经用预付租金付了（房租 + 车位），记成已付、不开单；之后每个月照常开单
   - 例：开始 2/12/2026 → 12 月不开单，1 月记「预付租金抵扣」，2 月开始开单
-- 过了到期日还没付：每天罚 RM30（电费、干衣机、冷气单只发提醒）
+- **罚款只罚房租、车位**：过了到期日还没付，**每份合同每天 RM30**（合约：RM30 for each day of delayed payment），不管有几张单逾期（`billsToFine`、`FINE_PER_DAY`）
+  - 例：房租和车位都逾期 → 一天还是 RM30，不是 RM60
+  - 罚款单挂在那份合同最旧的一张逾期房租 / 车位单上；罚款本身不会再被罚
+- **其他逾期的单只发提醒、不罚**：押金、水电押金、门卡押金、Admin Fee、电费、干衣机、冷气、其他 —— 逾期第 1 天提醒，之后每 3 天一次（`overdueActionFor`、`remindToday`）
+- **合约结束了就不罚、不发信**：合同状态是搬走、终止、已续约、已到期，或者租客账号已经停用（到期后第 6 天，第 12 条）（`overdueJobApplies`）。还欠的钱退押金时扣（第 12 条）
 - 房租逾期第 2 天（7 号）自动发警告信；第 5 天（10 号）通知 Admin 考虑终止
+- 逾期天数一律按马来西亚日期算（`daysOverdue`）
 
 ## 9. 测试单位 — `src/lib/unitStatus.ts`
 
@@ -113,6 +118,25 @@
 - 不要用 raw SQL、`createMany` 改资料：系统看不到，那个动作就不能恢复
 - 记录保留 90 天
 
+## 12. 草稿、到期、搬走、退押金 — `RULES`（`src/lib/config.ts`）
+
+| 规则 | 设定 / 函数 | 谁做 |
+|---|---|---|
+| 草稿开了 3 天还没送审批：**没收钱、没账单的** → 自动删掉，删掉之后才把房间（和车位）放回空房 | `RULES.DRAFT_AUTO_DELETE_DAYS` = 3、`staleDraftAction`（`src/lib/draftRules.ts`） | 每天自动（`auto-delete-drafts`） |
+| 草稿开了 3 天还没送审批：**已经收了 Booking（或已经有账单）的** → 不删，房间继续留给它；email 提醒那个 Agent 和所有 Admin **一次**：资料齐了就送审批，租客不租了就由 Admin 在合同页取消或删除 | 同上 | 每天自动 |
+| 到期日过了，房间自动放回空房（合同本身还是「生效中」，等续约或搬走） | — | 每天自动（`vacate-expired-rooms`） |
+| 到期后有 5 天宽限，**第 6 天自动停用租客账号**（还有别的合同没到期就不停用；重新启用只能 Admin 手动） | `RULES.LEASE_EXPIRY_GRACE_DAYS` = 5 | 每天自动（`deactivate-expired-tenants`） |
+| Move-out 表：合同生效中、**到期前 14 天**才开放 | `RULES.MOVE_OUT_WINDOW_DAYS` = 14 | |
+| 续约管理、管理层首页的到期名单：**到期超过 10 天就不显示**（当作已经搬走） | `RULES.RENEWAL_LIST_HIDE_AFTER_DAYS` = 10 | |
+| 退押金：交钥匙后 **30 个工作天内**，扣掉还欠的钱和损坏（合约条款）；押金不能拿来抵月租 | `RULES.DEPOSIT_REFUND_DAYS` = 30 | Admin 手动（系统还没有退押金功能） |
+
+## 13. 谁看到什么（权限）
+
+- 楼盘里面的分页（`HUB_TABS`，`src/app/(app)/units/[propertyCode]/tabs.ts`）：Boss / Admin 全部看到；Agent 只看到 **概况、房间、合同**
+- **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin（页面和 API 都挡）
+- 屋主名字、管理费、Owner 租金、Owner 押金：只给 Boss / Admin，楼盘资料 API 给 Agent 时是空的
+- 测试单位 Agent 看不到（第 9 条）
+
 ## 16. 身份 — `src/lib/roles.ts`（`isBossUser`、`BOSS_USERS_WHERE`）、`src/lib/agents.ts`（`isAgentUser`、`AGENT_USERS_WHERE`）
 
 | 规则 | 函数 | 例子 |
@@ -122,4 +146,3 @@
 | **只有 Boss 可以做的事，一律用 `isBossUser` 检查**（不要写 `role === "BOSS"`）；Agent 名单一律用 `isAgentUser` / `AGENT_USERS_WHERE` | `isBossUser` | |
 | 「股东」= `isBossUser` 说是的人（Boss 首页的汇总、报销付款这些） | `isBossUser` | |
 | 改了身份或打勾，下一个动作就生效，不用重新登入 | `getRealUser`、`proxy.ts` | |
-
