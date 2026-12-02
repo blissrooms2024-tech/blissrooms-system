@@ -22,6 +22,10 @@ export interface SessionPayload {
   email: string;
   role: Role;
   verified: boolean;
+  /** An Admin who is also a Boss / also works as an Agent (docs/RULES.md 第 16 条). Read fresh
+   * from the account on every request, so a change applies without signing in again. */
+  alsoBoss?: boolean;
+  alsoAgent?: boolean;
   /** Set while Boss / Admin is viewing as this user (切换视角): who is really looking. */
   viewAsBy?: { sub: string; name: string; role: Role };
 }
@@ -60,10 +64,12 @@ export async function getRealUser(): Promise<SessionPayload | null> {
   const payload = await verifySessionToken(token);
   if (!payload) return null;
 
-  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { status: true } });
+  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { status: true, role: true, alsoBoss: true, alsoAgent: true } });
   if (!user || user.status !== "ACTIVE") return null;
 
-  return payload;
+  // Role and 也是 Boss / 也做 Agent as the account has them now — a change by Boss / Admin applies
+  // on the next request, not after the 6-hour token runs out.
+  return { ...payload, role: user.role, alsoBoss: user.alsoBoss, alsoAgent: user.alsoAgent };
 }
 
 /** Who every page and API treats as the user: the person signed in — or, while Boss / Admin
@@ -97,7 +103,7 @@ export async function resolveViewAs(real: SessionPayload, token: string | undefi
   if (target.typ !== "view_as" || target.realSub !== real.sub || typeof target.sub !== "string") return real;
   const u = await prisma.user.findUnique({
     where: { id: target.sub },
-    select: { id: true, userCode: true, name: true, email: true, role: true, verified: true, status: true },
+    select: { id: true, userCode: true, name: true, email: true, role: true, verified: true, status: true, alsoBoss: true, alsoAgent: true },
   });
   if (!u || u.status !== "ACTIVE" || !VIEW_AS_ROLES.includes(u.role)) return real;
   return {
@@ -107,6 +113,8 @@ export async function resolveViewAs(real: SessionPayload, token: string | undefi
     email: u.email,
     role: u.role,
     verified: u.verified,
+    alsoBoss: u.alsoBoss,
+    alsoAgent: u.alsoAgent,
     viewAsBy: { sub: real.sub, name: real.name, role: real.role },
   };
 }

@@ -112,3 +112,14 @@
 - 资料库加了新的关系（连带删除 / 清空），要一起改 `src/lib/undo/schemaInfo.ts` — `tests/undo.test.ts` 会提醒
 - 不要用 raw SQL、`createMany` 改资料：系统看不到，那个动作就不能恢复
 - 记录保留 90 天
+
+## 16. 身份 — `src/lib/roles.ts`（`isBossUser`、`BOSS_USERS_WHERE`）、`src/lib/agents.ts`（`isAgentUser`、`AGENT_USERS_WHERE`）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 每个账号有一个主要身份：Boss / Admin / Agent / 租客 / Worker | — | |
+| Admin 可以再打勾「也是 Boss」（股东）和「也做 Agent」：Admin 的工作照做，另外有 Boss 才有的权限、可以当负责 Agent 拿佣金 | `isBossUser`、`isAgentUser` | Lai Yi Xuan、Tan Phui Yian = Admin + 也是 Boss + 也做 Agent（Chloe 2/12/2026 定） |
+| **只有 Boss 可以做的事，一律用 `isBossUser` 检查**（不要写 `role === "BOSS"`）；Agent 名单一律用 `isAgentUser` / `AGENT_USERS_WHERE` | `isBossUser` | |
+| 「股东」= `isBossUser` 说是的人（Boss 首页的汇总、报销付款这些） | `isBossUser` | |
+| 改了身份或打勾，下一个动作就生效，不用重新登入 | `getRealUser`、`proxy.ts` | |
+

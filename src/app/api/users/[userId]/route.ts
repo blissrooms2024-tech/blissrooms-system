@@ -38,6 +38,7 @@ export async function GET(
       bankAccountNumber: u.bankAccountNumber,
       status: u.status,
       alsoAgent: u.alsoAgent,
+      alsoBoss: u.alsoBoss,
     },
   });
 }
@@ -54,8 +55,9 @@ const editSchema = z.object({
   bankAccountName: z.string().trim().optional(),
   bankAccountNumber: z.string().trim().optional(),
   newPassword: z.string().trim().min(4).optional().or(z.literal("")),
-  /** 「也做 Agent」— only for an Admin. */
+  /** 「也做 Agent」/「也是 Boss」— only for an Admin (docs/RULES.md 第 16 条). */
   alsoAgent: z.boolean().optional(),
+  alsoBoss: z.boolean().optional(),
 });
 
 async function handlePATCH(
@@ -90,6 +92,7 @@ async function handlePATCH(
   // 「也做 Agent」only means something for an Admin; any other role clears it.
   const finalRole = (data.role as string) ?? u.role;
   data.alsoAgent = finalRole === "ADMIN" ? (d.alsoAgent ?? u.alsoAgent) : false;
+  data.alsoBoss = finalRole === "ADMIN" ? (d.alsoBoss ?? u.alsoBoss) : false;
   if (d.commRate !== undefined) data.commRate = d.commRate;
   if (d.bankName !== undefined) data.bankName = d.bankName || null;
   if (d.bankAccountName !== undefined) data.bankAccountName = d.bankAccountName || null;

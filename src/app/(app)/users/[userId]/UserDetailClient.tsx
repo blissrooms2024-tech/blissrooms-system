@@ -10,6 +10,7 @@ import RoomRef from "@/components/RoomRef";
 interface UserInfo {
   /** Admin who also works as an Agent. */
   alsoAgent?: boolean;
+  alsoBoss?: boolean;
   userCode: string;
   name: string;
   email: string;
@@ -106,6 +107,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
           <Info label={t("角色", "Role")}>
             {ROLE_LABELS[user.role] ?? user.role}
+            {user.alsoBoss && <span className="ml-1 text-violet-700">+ {t("也是 Boss", "also Boss")}</span>}
             {user.alsoAgent && <span className="ml-1 text-teal-700">+ {t("也做 Agent", "also Agent")}</span>}
           </Info>
           <Info label={t("状态", "Status")}>{userStatusLabel(user.status, locale)}</Info>

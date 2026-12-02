@@ -12,6 +12,7 @@ import RoomRef, { useCodeText } from "@/components/RoomRef";
 interface UserRow {
   /** Admin who also works as an Agent. */
   alsoAgent?: boolean;
+  alsoBoss?: boolean;
   userCode: string;
   name: string;
   email: string;
@@ -236,6 +237,7 @@ export default function UsersClient() {
                     </Td>
                     <Td>
                       {ROLE_LABELS[u.role] ?? u.role}
+                      {u.alsoBoss && <span className="ml-1 rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">+ Boss</span>}
                       {u.alsoAgent && <span className="ml-1 rounded bg-teal-50 px-1.5 py-0.5 text-xs text-teal-700">+ Agent</span>}
                     </Td>
                     <Td>

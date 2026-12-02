@@ -19,6 +19,7 @@ export interface EditableUser {
   bankAccountNumber: string | null;
   status: string;
   alsoAgent?: boolean;
+  alsoBoss?: boolean;
 }
 
 export default function EditUserModal({
@@ -45,6 +46,7 @@ export default function EditUserModal({
     bankAccountNumber: user.bankAccountNumber || "",
     newPassword: "",
     alsoAgent: !!user.alsoAgent,
+    alsoBoss: !!user.alsoBoss,
   });
   const [loading, setLoading] = useState(false);
 
@@ -116,6 +118,25 @@ export default function EditUserModal({
           </select>
         </Field>
       </div>
+      {form.role === "ADMIN" && (
+        <label className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={form.alsoBoss}
+            onChange={(e) => setForm({ ...form, alsoBoss: e.target.checked })}
+          />
+          <span>
+            <span className="font-medium text-gray-800">{t("也是 Boss（股东）", "Also a Boss (shareholder)")}</span>
+            <span className="block text-gray-500">
+              {t(
+                "Admin 的工作照做，另外有 Boss 才有的权限（例如报销付款、每周一团队待办总结 email）。",
+                "Keeps all Admin work, plus what only a Boss can do (e.g. paying expense claims, the Monday team to-do summary email)."
+              )}
+            </span>
+          </span>
+        </label>
+      )}
       {form.role === "ADMIN" && (
         <label className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
           <input

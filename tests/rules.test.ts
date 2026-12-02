@@ -187,3 +187,15 @@ test("谁可以当负责 Agent：Agent，或打勾「也做 Agent」的 Admin", 
   assert.equal(isAgentUser({ role: "TENANT", alsoAgent: true }), false);
   assert.deepEqual(AGENT_USERS_WHERE.OR, [{ role: "AGENT" }, { role: "ADMIN", alsoAgent: true }]);
 });
+
+test("身份：Admin 可以再「也是 Boss」「也做 Agent」；只有 Boss 的事用 isBossUser", async () => {
+  const { isBossUser, BOSS_USERS_WHERE, roleNames } = await import("@/lib/roles");
+  assert.equal(isBossUser({ role: "BOSS" }), true);
+  assert.equal(isBossUser({ role: "ADMIN", alsoBoss: true }), true);
+  assert.equal(isBossUser({ role: "ADMIN" }), false);
+  assert.equal(isBossUser({ role: "AGENT", alsoBoss: true }), false);
+  assert.deepEqual(BOSS_USERS_WHERE.OR, [{ role: "BOSS" }, { role: "ADMIN", alsoBoss: true }]);
+  // Lai Yi Xuan / Tan Phui Yian
+  assert.deepEqual(roleNames({ role: "ADMIN", alsoBoss: true, alsoAgent: true }, { ADMIN: "Admin", BOSS: "Boss", AGENT: "Agent" }), ["Admin", "Boss", "Agent"]);
+});
+
