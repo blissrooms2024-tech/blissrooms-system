@@ -12,5 +12,5 @@ export default async function ContractDetailPage({
   if (!["BOSS", "ADMIN", "AGENT"].includes(session.role)) redirect("/my-tenancy");
 
   const { contractId } = await params;
-  return <ContractDetailClient contractId={contractId} role={session.role} />;
+  return <ContractDetailClient contractId={contractId} role={session.role} userId={session.sub} />;
 }
