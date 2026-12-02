@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
 import { isTestUnit } from "@/lib/unitStatus";
+import { findUnitNo } from "@/lib/buildingNames";
+import { unitRef } from "@/lib/roomRef";
+import { isCheckedUnit } from "@/lib/codeCheck";
+import { loadCodeUnit } from "@/lib/codeCheckServer";
 
 export async function GET(
   _req: NextRequest,
@@ -135,6 +139,25 @@ async function handlePATCH(
   if (!existing) return NextResponse.json({ success: false, message: "找不到这个楼盘" }, { status: 404 });
 
   const d = parsed.data;
+  // Codes are fixed (docs/RULES.md §10). A unit with no Room code gets no new rooms…
+  const unit = await loadCodeUnit(existing.id);
+  if (unit && isCheckedUnit(unit)) {
+    const rooms = unit.rooms.filter((r) => !r.isCarpark).length;
+    const carparks = unit.rooms.length - rooms;
+    const adding = (d.roomCount ?? 0) > rooms || (d.carparkCount ?? 0) > carparks;
+    if (adding && !unitRef({ buildingCode: unit.building?.code, unitNo: unit.unitNo, unitName: unit.name })) {
+      return NextResponse.json(
+        { success: false, message: "这个单位还没有 Room code（楼盘代号或单位号码还没设），请先到「楼盘 → 代号检查」设好再加房。" },
+        { status: 400 }
+      );
+    }
+    // …and renaming a unit whose number is only read from its name saves that number first, so
+    // the Room codes its rooms already show don't change with the name.
+    const shown = findUnitNo(existing.name);
+    if (d.name !== existing.name && !unit.unitNo?.trim() && shown) {
+      await prisma.propertyInfo.upsert({ where: { propertyId: existing.id }, create: { propertyId: existing.id, unitNo: shown }, update: { unitNo: shown } });
+    }
+  }
   await prisma.property.update({
     where: { propertyCode },
     data: {

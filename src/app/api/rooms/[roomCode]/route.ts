@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { withActivity } from "@/lib/activity";
 import { isTestUnit } from "@/lib/unitStatus";
+import { clashesAfter } from "@/lib/codeCheckServer";
 
 export async function GET(
   _req: NextRequest,
@@ -102,6 +103,18 @@ async function handlePATCH(
     if (dup) {
       return NextResponse.json({ success: false, message: "这个 Room Code 已经有人用了" }, { status: 409 });
     }
+    // The room number is part of the Room code: fixed once a contract names the room (docs/RULES.md §10).
+    const used = await prisma.contract.count({ where: { OR: [{ roomId: existing.id }, { carparkRoomId: existing.id }] } });
+    if (used) {
+      return NextResponse.json({ success: false, message: "这间房已经有合同，房号固定不能改（Room code 用它）" }, { status: 409 });
+    }
+    const newCode = d.roomCode;
+    const clashes = await clashesAfter((units) =>
+      units.map((u) =>
+        u.id === existing.propertyId ? { ...u, rooms: u.rooms.map((r) => (r.roomCode === existing.roomCode ? { ...r, roomCode: newCode } : r)) } : u
+      )
+    );
+    if (clashes.length) return NextResponse.json({ success: false, message: `不能这样改：${clashes.join("；")}` }, { status: 409 });
   }
 
   const data: {

@@ -3,7 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
-import { buildingByName } from "@/lib/propertyNotes";
+import { cleanName } from "@/lib/propertyNotes";
+import { normUnitNo } from "@/lib/buildingNames";
+import { cleanBuildingCode, unitRef } from "@/lib/roomRef";
+import { buildingCodeError } from "@/lib/codeCheck";
+import { clashesAfter } from "@/lib/codeCheckServer";
 import { AGENT_VISIBLE_UNIT } from "@/lib/unitStatus";
 
 export async function GET() {
@@ -63,8 +67,17 @@ export async function GET() {
 }
 
 const createSchema = z.object({
-  propertyCode: z.string().trim().min(1).toUpperCase(),
-  name: z.string().trim().min(1),
+  /** System unit code (rooms become {code}-01…). Empty = the unit's code, e.g. PXC2503. */
+  propertyCode: z.string().trim().toUpperCase().optional().default(""),
+  /** Empty = "单位号码, 楼盘", e.g. "25-03, Pixel City Sentral". */
+  name: z.string().trim().optional().default(""),
+  /** The 楼盘 it is in (must have its code)… */
+  buildingId: z.string().trim().optional().default(""),
+  /** …or a new 楼盘, with its code. */
+  newBuildingName: z.string().trim().max(80).optional().default(""),
+  newBuildingCode: z.string().trim().max(20).optional().default(""),
+  /** 单位号码 — required: it is part of every Room code of the unit. */
+  unitNo: z.string().trim().max(40).optional().default(""),
   address: z.string().trim().optional().default(""),
   region: z.string().trim().optional().default(""),
   landlord: z.string().trim().optional().default(""),
@@ -83,19 +96,64 @@ async function handlePOST(req: NextRequest) {
   }
   const parsed = createSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ success: false, message: "楼盘代号和名字一定要填" }, { status: 400 });
+    return NextResponse.json({ success: false, message: "资料格式不对" }, { status: 400 });
   }
   const d = parsed.data;
 
-  const existing = await prisma.property.findUnique({ where: { propertyCode: d.propertyCode } });
-  if (existing) {
-    return NextResponse.json({ success: false, message: "这个楼盘代号已经有人用了" }, { status: 409 });
+  // Every unit has its 楼盘 (with a code) and 单位号码, so every room gets its Room code from day
+  // one (docs/RULES.md §10).
+  const unitNo = d.unitNo ? normUnitNo(d.unitNo) : "";
+  if (!unitNo) return NextResponse.json({ success: false, message: "单位号码一定要填（例 25-03、A-09-07）" }, { status: 400 });
+  let building: { id: string | null; name: string; code: string };
+  if (d.buildingId) {
+    const b = await prisma.building.findUnique({ where: { id: d.buildingId }, select: { id: true, name: true, code: true } });
+    if (!b) return NextResponse.json({ success: false, message: "找不到这个楼盘，请重新选" }, { status: 404 });
+    if (!b.code) {
+      return NextResponse.json({ success: false, message: `${b.name} 还没有楼盘代号，请先到「楼盘 → 代号检查」设好` }, { status: 400 });
+    }
+    building = { id: b.id, name: b.name, code: b.code };
+  } else {
+    const name = cleanName(d.newBuildingName);
+    if (!name) return NextResponse.json({ success: false, message: "请选楼盘，或填新楼盘的名字和代号" }, { status: 400 });
+    const code = cleanBuildingCode(d.newBuildingCode);
+    const bad = buildingCodeError(code);
+    if (bad) return NextResponse.json({ success: false, message: bad }, { status: 400 });
+    const sameName = await prisma.building.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { name: true } });
+    if (sameName) return NextResponse.json({ success: false, message: `已经有「${sameName.name}」这个楼盘，请直接选它` }, { status: 409 });
+    const sameCode = await prisma.building.findFirst({ where: { code }, select: { name: true } });
+    if (sameCode) return NextResponse.json({ success: false, message: `代号「${code}」已经给「${sameCode.name}」用了` }, { status: 409 });
+    building = { id: null, name, code };
   }
+  const propertyCode = (d.propertyCode || unitRef({ buildingCode: building.code, unitNo }) || "").toUpperCase();
+  const unitName = d.name || `${unitNo}, ${building.name}`;
+
+  const existing = await prisma.property.findUnique({ where: { propertyCode } });
+  if (existing) {
+    return NextResponse.json({ success: false, message: `单位编号「${propertyCode}」已经有了` }, { status: 409 });
+  }
+  const roomCodes = [
+    ...Array.from({ length: d.roomCount }, (_, i) => ({ roomCode: `${propertyCode}-${String(i + 1).padStart(2, "0")}`, isCarpark: false })),
+    ...Array.from({ length: d.carparkCount }, (_, i) => ({ roomCode: `${propertyCode}-CP${String(i + 1).padStart(2, "0")}`, isCarpark: true })),
+  ];
+  const clashes = await clashesAfter((units) => [
+    ...units,
+    {
+      id: "new",
+      propertyCode,
+      name: unitName,
+      status: null,
+      building: { id: building.id ?? "new", name: building.name, code: building.code },
+      unitNo,
+      rooms: roomCodes,
+    },
+  ]);
+  if (clashes.length) return NextResponse.json({ success: false, message: `不能这样建：${clashes.join("；")}` }, { status: 409 });
+  const buildingId = building.id ?? (await prisma.building.create({ data: { name: building.name, code: building.code }, select: { id: true } })).id;
 
   const property = await prisma.property.create({
     data: {
-      propertyCode: d.propertyCode,
-      name: d.name,
+      propertyCode,
+      name: unitName,
       address: d.address || null,
       region: d.region || null,
       landlord: d.landlord || null,
@@ -105,20 +163,19 @@ async function handlePOST(req: NextRequest) {
       ownerRentalAmount: d.ownerRentalAmount ?? null,
       ownerDeposit: d.ownerRentalAmount ? d.ownerDeposit ?? null : null,
       notes: d.notes || null,
-      // A new unit joins the condo / apartment with the same name (or starts one) — its
-      // 注意事项 show up straight away; Admin can pick another building on the unit page.
-      buildingId: (await buildingByName(d.name)).id,
+      buildingId,
     },
   });
+  await prisma.propertyInfo.create({ data: { propertyId: property.id, unitNo } });
 
   // Auto-fill rooms ({code}-01..N) and standalone carpark slots ({code}-CP01..M) — Admin
   // fills in rent/type details per room afterward via the room edit modal.
   for (let i = 1; i <= d.roomCount; i++) {
     await prisma.room.create({
       data: {
-        roomCode: `${d.propertyCode}-${String(i).padStart(2, "0")}`,
+        roomCode: `${propertyCode}-${String(i).padStart(2, "0")}`,
         propertyId: property.id,
-        propertyName: d.name,
+        propertyName: unitName,
         roomRental: 0,
         status: "VACANT",
       },
@@ -127,9 +184,9 @@ async function handlePOST(req: NextRequest) {
   for (let i = 1; i <= d.carparkCount; i++) {
     await prisma.room.create({
       data: {
-        roomCode: `${d.propertyCode}-CP${String(i).padStart(2, "0")}`,
+        roomCode: `${propertyCode}-CP${String(i).padStart(2, "0")}`,
         propertyId: property.id,
-        propertyName: d.name,
+        propertyName: unitName,
         roomType: "Carpark",
         roomRental: 0,
         isCarpark: true,
@@ -142,7 +199,7 @@ async function handlePOST(req: NextRequest) {
     d.roomCount || d.carparkCount
       ? ` (自动加了 ${d.roomCount} 间房${d.carparkCount ? ` + ${d.carparkCount} 个车位` : ""})`
       : "";
-  return NextResponse.json({ success: true, message: `✅ 楼盘已建: ${d.propertyCode} (${d.name})${extra}` });
+  return NextResponse.json({ success: true, message: `✅ 单位已建: ${unitName}（单位代号 ${unitRef({ buildingCode: building.code, unitNo })}）${extra}` });
 }
 
 export const POST = withActivity(handlePOST);

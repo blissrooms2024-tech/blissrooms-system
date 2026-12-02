@@ -545,6 +545,17 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                     placeholder={f.placeholder}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
                   />
+                ) : f.fixedOnceSet && data?.values[f.key] ? (
+                  <>
+                    <input className="input cursor-not-allowed bg-gray-100 font-mono" readOnly tabIndex={-1} value={form[f.key] ?? ""} />
+                    <p className="mt-1 text-[11.5px] text-gray-500">
+                      🔒{" "}
+                      {t(
+                        "已经固定（Room code 用它）。要改请到「楼盘」页 →「改楼盘 / 单位号码」。",
+                        "Fixed (part of the Room code). To change it, go to Buildings → Edit buildings & unit numbers."
+                      )}
+                    </p>
+                  </>
                 ) : (
                   <input
                     className="input"

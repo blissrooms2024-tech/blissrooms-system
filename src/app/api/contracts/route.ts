@@ -7,6 +7,7 @@ import { contractFormSchema } from "@/lib/schemas/contract";
 import { RULES, COMPANY } from "@/lib/config";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { roomRefFor } from "@/lib/codeCheckServer";
 import { isTestUnit } from "@/lib/unitStatus";
 import { uploadDataUrl } from "@/lib/storage";
 import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
@@ -71,6 +72,16 @@ async function handlePOST(req: NextRequest) {
     return NextResponse.json(
       { success: false, message: `这间房不是空房 (${room.status}), 不能开合同` },
       { status: 409 }
+    );
+  }
+  // No Room code, no contract (docs/RULES.md §10) — every contract, 报销 and 维修 names the room by it.
+  if (!isTestUnit(room.property) && !(await roomRefFor(room.propertyId, room.roomCode, room.isCarpark))) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "这间房还没有 Room code（楼盘代号或单位号码还没设），不能开合同。请 Admin 先到「楼盘 → 代号检查」设好。",
+      },
+      { status: 400 }
     );
   }
 

@@ -13,6 +13,8 @@ export interface InfoField {
   /** Masked in the UI; only sent to the browser through the logged reveal endpoint. */
   secret?: boolean;
   placeholder?: string;
+  /** Part of the Room code: once filled in it is fixed here (changed only on 楼盘 → 改楼盘 / 单位号码). */
+  fixedOnceSet?: boolean;
 }
 
 export interface InfoGroup {
@@ -28,7 +30,7 @@ export const INFO_GROUPS: InfoGroup[] = [
     zh: "🏠 基本资料",
     en: "🏠 Basics",
     fields: [
-      { key: "unitNo", zh: "座 / 楼层 / 门牌", en: "Block / floor / unit no.", type: "text", placeholder: "B-12-03" },
+      { key: "unitNo", zh: "单位号码（座 / 楼层 / 门牌）", en: "Unit no. (block / floor / unit)", type: "text", placeholder: "B-12-03", fixedOnceSet: true },
       { key: "sizeSqft", zh: "面积 (sqft)", en: "Size (sqft)", type: "int" },
       { key: "bathrooms", zh: "厕所数量", en: "Bathrooms", type: "int" },
       { key: "parkingBays", zh: "车位数量", en: "Parking bays", type: "int" },

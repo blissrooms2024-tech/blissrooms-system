@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Sheet from "@/components/Sheet";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
-import { IconCheck } from "@/components/icons";
+import { IconCheck, IconLock } from "@/components/icons";
+import { unitRef } from "@/lib/roomRef";
+import { unitCodeFixed } from "@/lib/codeCheck";
 import { compareBuilding, compareUnitNo, guessPlacement, isPlaced, knownBuilding, KNOWN_BUILDINGS, normUnitNo } from "@/lib/buildingNames";
 import { isTestUnit } from "@/lib/unitStatus";
 
@@ -12,6 +15,7 @@ interface Unit {
   name: string;
   address: string | null;
   building: string | null;
+  buildingCode: string | null;
   unitNo: string | null;
   status: string | null;
 }
@@ -27,6 +31,10 @@ const NEW = "__new__";
 const chosen = (r: Row) => (r.building === NEW ? r.newName.trim() : r.building);
 /** A unit never put in a condo has its own name as its 楼盘: that counts as nothing chosen. */
 const savedBuilding = (u: Unit) => (isPlaced(u) ? u.building! : "");
+/** 楼盘代号 set and 单位号码 saved: the unit's Room codes are fixed (docs/RULES.md §10). */
+const isFixed = (u: Unit) =>
+  isPlaced(u) && unitCodeFixed({ building: u.buildingCode ? { id: "", name: u.building ?? "", code: u.buildingCode } : null, unitNo: u.unitNo });
+const unitCodeOf = (u: Unit) => unitRef({ buildingCode: u.buildingCode, unitNo: u.unitNo });
 
 /**
  * 设定楼盘 / 单位号码: every unit on one screen. The 楼盘 is picked from a list — the condos the
@@ -43,6 +51,10 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [saving, setSaving] = useState(false);
   const [tests, setTests] = useState<string[]>([]);
+  // Fixed units stay locked until someone taps 改 and says yes.
+  const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
+  const [asking, setAsking] = useState<Unit | null>(null);
+  const [serverAsk, setServerAsk] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -71,6 +83,8 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
         setRows(
           Object.fromEntries(
             list.map((u) => {
+              // A fixed unit keeps what is saved — nothing changes unless it is unlocked.
+              if (isFixed(u)) return [u.propertyCode, { building: savedBuilding(u), newName: "", unitNo: u.unitNo ?? "" }];
               const g = guess[u.propertyCode];
               return [u.propertyCode, { building: g.building ?? "", newName: "", unitNo: g.unitNo ?? "" }];
             })
@@ -88,6 +102,7 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
   const options = useMemo(() => [...KNOWN_BUILDINGS.map((b) => b.name), ...others], [others]);
 
   const changed = (units ?? []).filter((u) => {
+    if (isFixed(u) && !unlocked.has(u.propertyCode)) return false;
     const r = rows[u.propertyCode];
     return (chosen(r) && chosen(r) !== savedBuilding(u)) || normUnitNo(r.unitNo) !== (u.unitNo ?? "");
   });
@@ -98,7 +113,7 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
   };
   const unsure = (units ?? []).filter((u) => !chosen(rows[u.propertyCode])).length;
 
-  async function save() {
+  async function save(confirm = changed.some((u) => isFixed(u))) {
     if (!changed.length) return onClose();
     setSaving(true);
     try {
@@ -106,6 +121,8 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          // A fixed unit only changes after someone unlocked it and said yes.
+          confirm,
           units: changed.map((u) => {
             const r = rows[u.propertyCode];
             return { propertyCode: u.propertyCode, building: chosen(r) === savedBuilding(u) ? "" : chosen(r), unitNo: normUnitNo(r.unitNo) };
@@ -113,6 +130,7 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
         }),
       });
       const d = await res.json();
+      if (d.needsConfirm) return setServerAsk(d.message);
       if (!d.success) return toast.danger(d.message);
       toast.success(d.message);
       onSaved();
@@ -133,7 +151,7 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
       tall
       footer={
         units && (
-          <button type="button" onClick={save} disabled={saving} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
+          <button type="button" onClick={() => save()} disabled={saving} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
             <IconCheck size={17} />
             {saving
               ? t("保存中…", "Saving…")
@@ -163,6 +181,27 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
             {units.map((u) => {
               const r = rows[u.propertyCode];
               const auto = autoFilled(u);
+              if (isFixed(u) && !unlocked.has(u.propertyCode)) {
+                return (
+                  <li key={u.propertyCode} className="flex items-center gap-2 rounded-xl border border-gray-100 p-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-semibold text-gray-900">
+                        {u.building} · {u.unitNo}
+                      </p>
+                      <p className="truncate text-[11.5px] text-gray-400">
+                        {u.propertyCode} · {u.name}
+                      </p>
+                    </div>
+                    <span className="flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2 py-1 font-mono text-xs font-semibold text-indigo-700">
+                      <IconLock size={12} />
+                      {unitCodeOf(u)}
+                    </span>
+                    <button type="button" onClick={() => setAsking(u)} className="shrink-0 text-xs text-gray-500 underline">
+                      {t("改", "Change")}
+                    </button>
+                  </li>
+                );
+              }
               return (
                 <li key={u.propertyCode} className={`rounded-xl border p-2.5 ${chosen(r) ? "border-gray-100" : "border-amber-200 bg-amber-50/40"}`}>
                   <p className="text-[13px] font-semibold text-gray-900">
@@ -229,6 +268,41 @@ export default function PlacementSheet({ onClose, onSaved }: { onClose: () => vo
           )}
         </>
       )}
+      <ConfirmDialog
+        open={!!asking}
+        title={t("改这个单位的代号？", "Change this unit's code?")}
+        message={
+          asking
+            ? t(
+                `${asking.building} ${asking.unitNo} 的单位代号 ${unitCodeOf(asking)} 已经固定。改楼盘或单位号码，这个单位全部房间的 Room code 都会跟着变，合同、报销、维修显示的代号也会变。确定要改吗？`,
+                `${asking.building} ${asking.unitNo}'s unit code ${unitCodeOf(asking)} is fixed. Changing its building or unit number changes the Room code of all its rooms, and what contracts, claims and repairs show. Change it?`
+              )
+            : ""
+        }
+        danger
+        confirmLabel={t("要改", "Change it")}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          if (asking) {
+            setUnlocked((s) => new Set(s).add(asking.propertyCode));
+            // An untidy number ("9-6") comes up tidied ("09-06") once it may change.
+            set(asking.propertyCode, { unitNo: normUnitNo(asking.unitNo ?? "") });
+          }
+          setAsking(null);
+        }}
+      />
+      <ConfirmDialog
+        open={!!serverAsk}
+        title={t("Room code 会改变", "Room codes will change")}
+        message={serverAsk ?? ""}
+        danger
+        confirmLabel={t("确定要改", "Change them")}
+        onCancel={() => setServerAsk(null)}
+        onConfirm={() => {
+          setServerAsk(null);
+          save(true);
+        }}
+      />
     </Sheet>
   );
 }

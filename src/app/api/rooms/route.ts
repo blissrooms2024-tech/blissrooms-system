@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { RULES } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { isCheckedUnit, roomRefOf } from "@/lib/codeCheck";
+import { clashesAfter, loadCodeUnit } from "@/lib/codeCheckServer";
 import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
 
 export async function GET() {
@@ -89,6 +91,22 @@ async function handlePOST(req: NextRequest) {
   const existing = await prisma.room.findUnique({ where: { roomCode: d.roomCode } });
   if (existing) {
     return NextResponse.json({ success: false, message: "这个 Room Code 已经存在了" }, { status: 409 });
+  }
+
+  // Every room has a Room code (docs/RULES.md §10): the unit needs its 楼盘代号 and 单位号码
+  // first, and the new room must not come out with another room's Room code.
+  const unit = await loadCodeUnit(property.id);
+  if (unit && isCheckedUnit(unit)) {
+    if (!roomRefOf(unit, { roomCode: d.roomCode, isCarpark: d.isCarpark })) {
+      return NextResponse.json(
+        { success: false, message: "这个单位还没有 Room code（楼盘代号或单位号码还没设），请先到「楼盘 → 代号检查」设好再加房。" },
+        { status: 400 }
+      );
+    }
+    const clashes = await clashesAfter((units) =>
+      units.map((u) => (u.id === property.id ? { ...u, rooms: [...u.rooms, { roomCode: d.roomCode, isCarpark: d.isCarpark }] } : u))
+    );
+    if (clashes.length) return NextResponse.json({ success: false, message: `不能这样加：${clashes.join("；")}` }, { status: 409 });
   }
 
   await prisma.room.create({
