@@ -11,7 +11,6 @@ import SignatureModal from "../../contracts/SignatureModal";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { COMPANY_AUTO_SIGNATURE } from "@/lib/config";
-import { isOversized, readAsDataURL } from "@/lib/imageUpload";
 
 type LoadedContract = AgreementContract & { _showAppendix?: boolean; renewedFromContractId?: string | null };
 
@@ -128,32 +127,34 @@ export default function AgreementPage({
     }
   }
 
-  async function uploadStamp(file: File | undefined) {
+  function uploadStamp(file: File | undefined) {
     if (!file) return;
-    if (isOversized(file)) {
-      toast.warning(t("文件太大了，请用小一点的图片", "That file is too big — please use a smaller image"));
+    if (file.size > 3 * 1024 * 1024) {
+      toast.warning(t("图片太大了，请用 3MB 以下的", "That image is too big — please use one under 3MB"));
       return;
     }
-    setUploading(true);
-    try {
-      // Shrunk in the browser first, like every other upload (lib/imageUpload).
-      const dataUrl = await readAsDataURL(file);
-      const res = await fetch("/api/company-stamp", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataUrl }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setStamp((s) => ({ ...s, url: data.url }));
-        toast.success(data.message);
-      } else toast.danger(data.message);
-    } catch {
-      toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setUploading(true);
+      try {
+        const res = await fetch("/api/company-stamp", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl: reader.result }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          setStamp((s) => ({ ...s, url: data.url }));
+          toast.success(data.message);
+        } else toast.danger(data.message);
+      } catch {
+        toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
+      } finally {
+        setUploading(false);
+        if (fileRef.current) fileRef.current.value = "";
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   function printContract() {
