@@ -61,6 +61,8 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const [viewing, setViewing] = useState<PendingPayment | null>(null);
   const [rejecting, setRejecting] = useState<PendingPayment | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  /** 拒绝全部 on a 一起付 card — same reason for every bill on that slip. */
+  const [rejectingGroup, setRejectingGroup] = useState<PendingPayment[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /** Approving this slip would record money that's already been recorded — asked first. */
   const [maybeDuplicate, setMaybeDuplicate] = useState<{ p: PendingPayment; message: string } | null>(null);
@@ -113,7 +115,68 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
     }
   }
 
+  /** 批准全部: approve each bill on the slip in turn. Stops at one that looks like a duplicate
+   * (asks first, as for a single slip) — press 批准全部 again afterwards for the rest. */
+  async function approveAll(group: PendingPayment[]) {
+    setBusy(`g-${group[0].id}`);
+    let done = 0;
+    try {
+      for (const p of group) {
+        const res = await fetch(`/api/payments/${p.id}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: false }),
+        });
+        const data = await res.json();
+        if (data.needsConfirm) {
+          setMaybeDuplicate({ p, message: data.message });
+          break;
+        }
+        if (!data.success) {
+          toast.danger(data.message);
+          break;
+        }
+        done++;
+      }
+      if (done === group.length) toast.success(t(`✅ 已批准 ${done} 张账单，共 ${fmtMoney(groupTotal(group))}`, `✅ Approved ${done} bills, ${fmtMoney(groupTotal(group))}`));
+      else if (done > 0) toast.success(t(`已批准 ${done} 张，剩下的请再看一下`, `Approved ${done}; please check the rest`));
+      setViewing(null);
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function reject() {
+    if (rejectingGroup) {
+      if (!rejectReason.trim()) {
+        toast.warning(t("请填拒绝原因", "Please enter a reason for rejecting"));
+        return;
+      }
+      setBusy(`g-${rejectingGroup[0].id}`);
+      try {
+        for (const p of rejectingGroup) {
+          const res = await fetch(`/api/payments/${p.id}/reject`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: rejectReason.trim() }),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            toast.danger(data.message);
+            break;
+          }
+        }
+        toast.success(t("已拒绝，租客会看到原因", "Rejected — the tenant will see the reason"));
+        setRejectingGroup(null);
+        setRejectReason("");
+        setViewing(null);
+        await load();
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
     if (!rejecting) return;
     if (!rejectReason.trim()) {
       toast.warning(t("请填拒绝原因", "Please enter a reason for rejecting"));
@@ -160,6 +223,18 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
       (p.tenantName ?? "").toLowerCase().includes(q)
     );
   });
+  // 一起付: bills of one contract sharing the same uploaded slip are one transfer — one card.
+  const slipKey = (p: PendingPayment) => (p.receiptLink ? `${p.contractCode}|${p.receiptLink}` : p.id);
+  const entries: { key: string; items: PendingPayment[] }[] = [];
+  for (const p of shown) {
+    const key = slipKey(p);
+    const hit = entries.find((e) => e.key === key);
+    if (hit) hit.items.push(p);
+    else entries.push({ key, items: [p] });
+  }
+  const groupOf = (p: PendingPayment) => (items ?? []).filter((x) => slipKey(x) === slipKey(p));
+  const viewingGroup = viewing ? groupOf(viewing) : [];
+  const groupTotal = (g: PendingPayment[]) => Math.round(g.reduce((s, x) => s + x.amountPaid, 0) * 100) / 100;
   const total = (items ?? []).reduce((s, p) => s + p.amountPaid, 0);
   const today = myTime(new Date().toISOString()).day;
   const oldestWait = (items ?? []).reduce((m, p) => (p.uploadedAt ? Math.max(m, dayDiff(today, myTime(p.uploadedAt).day)) : m), 0);
@@ -172,86 +247,8 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
     t("重复上传", "Uploaded twice"),
   ];
 
-  return (
-    <div className="app-type mx-auto max-w-6xl space-y-3">
-      {/* The 待审核 / 未清账单 switch doubles as the page title, so the list starts higher. */}
-      {!embedded && <h1 className="sr-only">{t("交易单审核", "Payment slips")}</h1>}
-      <div className="space-y-1.5">
-        {!embedded && <PaymentsTabs current="review" reviewCount={items?.length} />}
-        {items && items.length > 0 && (
-          <p className="px-1 text-xs text-gray-500">
-            {t(`合计 ${fmtMoney(total)}`, `${fmtMoney(total)} in total`)}
-            {oldestWait > 0 && <span className={oldestWait >= 2 ? "font-medium text-rose-600" : ""}>{t(` · 最早一张等了 ${oldestWait} 天`, ` · oldest waiting ${oldestWait} days`)}</span>}
-          </p>
-        )}
-      </div>
-
-      {items && items.length > 0 && (
-        <>
-          <div className="relative md:max-w-md">
-            <IconSearch size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("搜房间 / 租客 / 合同号", "Room, tenant, contract #")}
-              className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base shadow-sm placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                aria-label={t("清除搜索", "Clear search")}
-                className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-gray-400 hover:bg-gray-100"
-              >
-                <IconX size={16} />
-              </button>
-            )}
-          </div>
-          {typeCounts.length > 1 && (
-            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 md:mx-0 md:flex-wrap md:px-0">
-              {[["", { label: t("全部", "All"), n: items.length }] as const, ...typeCounts].map(([key, v]) => (
-                <button
-                  key={key || "all"}
-                  type="button"
-                  aria-pressed={typeFilter === key}
-                  onClick={() => setTypeFilter(key)}
-                  className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium ${
-                    typeFilter === key ? "bg-brand text-white" : "bg-white text-gray-700 shadow-sm hover:bg-gray-50"
-                  }`}
-                >
-                  {v.label}
-                  <span className={`text-[11px] ${typeFilter === key ? "text-white/80" : "text-gray-400"}`}>{v.n}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {error && <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {!items && !error && (
-        <ul className="space-y-2">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="h-[72px] animate-pulse rounded-2xl bg-white/80 motion-reduce:animate-none" />
-          ))}
-        </ul>
-      )}
-      {items && items.length === 0 && (
-        <div className="rounded-[20px] bg-white px-6 py-12 text-center shadow-sm">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-teal-50 text-teal-600">
-            <IconCheck size={26} />
-          </span>
-          <p className="mt-3 font-medium text-gray-900">{t("全部审核完了", "All caught up")}</p>
-          <p className="mt-1 text-sm text-gray-500">{t("租客上传新的交易单时，这里会出现。", "New slips from tenants will show up here.")}</p>
-        </div>
-      )}
-      {items && items.length > 0 && shown.length === 0 && <p className="py-8 text-center text-sm text-gray-400">{t("没有符合条件的交易单", "No slips match")}</p>}
-
-      {/* Two short lines per slip, like the contract and room cards: who and how much, then
-          what it's for with the decision beside it. The small slip opens full-screen. */}
-      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-        {shown.map((p) => {
+  /** One slip for one bill. */
+  const renderOne = (p: PendingPayment) => {
           const up = p.uploadedAt ? myTime(p.uploadedAt) : null;
           const late = up && p.dueDate ? dayDiff(up.day, p.dueDate) : 0;
           const topup = p.type === "AC" && !p.periodMonth;
@@ -337,7 +334,194 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
               </div>
             </li>
           );
-        })}
+  };
+
+  /** 一起付: one slip covering several bills of the same contract — reviewed as one card. */
+  const renderGroup = (group: PendingPayment[]) => {
+    const p = group[0];
+    const sum = groupTotal(group);
+    const up = p.uploadedAt ? myTime(p.uploadedAt) : null;
+    return (
+      <li key={`g-${p.id}`} className="min-w-0 rounded-2xl bg-white p-2 shadow-[0_1px_2px_rgba(30,27,46,0.05)] ring-1 ring-brand/20 lg:col-span-2">
+        <div className="flex min-w-0 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setViewing(p)}
+            aria-label={t("放大看交易单", "Open the slip")}
+            className="h-14 w-11 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-black/5"
+          >
+            {p.receiptLink && isPdfUrl(p.receiptLink) ? (
+              <span className="grid h-full w-full place-items-center bg-rose-50 text-[11px] font-bold text-rose-700">PDF</span>
+            ) : (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.receiptLink ?? ""} alt={t("交易单", "Payment slip")} className="h-full w-full object-cover object-top" />
+              </>
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <Link href={`/contracts/${p.contractCode}`} className="flex min-w-0 items-baseline gap-1.5">
+                <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
+                <RoomRef roomCode={p.roomCode} className="shrink-0" />
+                <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
+              </Link>
+              <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(sum)}</b>
+            </div>
+            <p className="mt-0.5 truncate text-[11.5px] text-gray-500">
+              <span className="font-medium text-brand">{t(`合并付款 · ${group.length} 张账单 · 一张收据`, `Paid together · ${group.length} bills · one slip`)}</span>
+              {" · "}
+              <IconClock size={11} className="-mt-0.5 mr-0.5 inline" />
+              {up ? `${fmtDate(up.day).slice(0, 5)} ${up.hm}` : t("没有时间", "no time")} · {p.contractCode}
+            </p>
+          </div>
+        </div>
+        <ul className="mt-2 divide-y divide-gray-100 rounded-xl bg-gray-50/70">
+          {group.map((x) => (
+            <li key={x.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px]">
+              <span className="min-w-0 truncate">
+                <span className="font-medium text-gray-800">{label(x)}</span>
+                {x.periodMonth && <span className="text-gray-500"> {x.periodMonth}</span>}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="tabular-nums text-gray-700">{fmtMoney(x.amountPaid)}</span>
+                {canAct && (
+                  <>
+                    {/* Part of the money missing? Decide bill by bill. */}
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => setRejecting(x)}
+                      aria-label={t(`拒绝 ${label(x)}`, `Reject ${label(x)}`)}
+                      className="grid h-7 w-7 place-items-center rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      <IconX size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => approve(x)}
+                      aria-label={t(`批准 ${label(x)}`, `Approve ${label(x)}`)}
+                      className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 disabled:opacity-50"
+                    >
+                      <IconCheck size={14} />
+                    </button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+          <li className="flex items-center justify-between px-3 py-1.5 text-[13px] font-semibold">
+            <span>{t("收据上应该是", "Slip should show")}</span>
+            <span className="tabular-nums">{fmtMoney(sum)}</span>
+          </li>
+        </ul>
+        {canAct && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => setRejectingGroup(group)}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-rose-50 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            >
+              <IconX size={16} />
+              {t("拒绝全部", "Reject all")}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => approveAll(group)}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-600 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+            >
+              {busy === `g-${p.id}` ? <IconRefresh size={16} className="animate-spin motion-reduce:animate-none" /> : <IconCheck size={16} />}
+              {t(`批准全部 ${fmtMoney(sum)}`, `Approve all ${fmtMoney(sum)}`)}
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <div className="app-type mx-auto max-w-6xl space-y-3">
+      {/* The 待审核 / 未清账单 switch doubles as the page title, so the list starts higher. */}
+      {!embedded && <h1 className="sr-only">{t("交易单审核", "Payment slips")}</h1>}
+      <div className="space-y-1.5">
+        {!embedded && <PaymentsTabs current="review" reviewCount={items?.length} />}
+        {items && items.length > 0 && (
+          <p className="px-1 text-xs text-gray-500">
+            {t(`合计 ${fmtMoney(total)}`, `${fmtMoney(total)} in total`)}
+            {oldestWait > 0 && <span className={oldestWait >= 2 ? "font-medium text-rose-600" : ""}>{t(` · 最早一张等了 ${oldestWait} 天`, ` · oldest waiting ${oldestWait} days`)}</span>}
+          </p>
+        )}
+      </div>
+
+      {items && items.length > 0 && (
+        <>
+          <div className="relative md:max-w-md">
+            <IconSearch size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("搜房间 / 租客 / 合同号", "Room, tenant, contract #")}
+              className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base shadow-sm placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("清除搜索", "Clear search")}
+                className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-gray-400 hover:bg-gray-100"
+              >
+                <IconX size={16} />
+              </button>
+            )}
+          </div>
+          {typeCounts.length > 1 && (
+            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-5 sm:px-5 md:mx-0 md:flex-wrap md:px-0">
+              {[["", { label: t("全部", "All"), n: items.length }] as const, ...typeCounts].map(([key, v]) => (
+                <button
+                  key={key || "all"}
+                  type="button"
+                  aria-pressed={typeFilter === key}
+                  onClick={() => setTypeFilter(key)}
+                  className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium ${
+                    typeFilter === key ? "bg-brand text-white" : "bg-white text-gray-700 shadow-sm hover:bg-gray-50"
+                  }`}
+                >
+                  {v.label}
+                  <span className={`text-[11px] ${typeFilter === key ? "text-white/80" : "text-gray-400"}`}>{v.n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {error && <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {!items && !error && (
+        <ul className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="h-[72px] animate-pulse rounded-2xl bg-white/80 motion-reduce:animate-none" />
+          ))}
+        </ul>
+      )}
+      {items && items.length === 0 && (
+        <div className="rounded-[20px] bg-white px-6 py-12 text-center shadow-sm">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-teal-50 text-teal-600">
+            <IconCheck size={26} />
+          </span>
+          <p className="mt-3 font-medium text-gray-900">{t("全部审核完了", "All caught up")}</p>
+          <p className="mt-1 text-sm text-gray-500">{t("租客上传新的交易单时，这里会出现。", "New slips from tenants will show up here.")}</p>
+        </div>
+      )}
+      {items && items.length > 0 && shown.length === 0 && <p className="py-8 text-center text-sm text-gray-400">{t("没有符合条件的交易单", "No slips match")}</p>}
+
+      {/* Two short lines per slip, like the contract and room cards: who and how much, then
+          what it's for with the decision beside it. The small slip opens full-screen. */}
+      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        {entries.map((e) => (e.items.length > 1 ? renderGroup(e.items) : renderOne(e.items[0])))}
       </ul>
 
       {/* Full-screen slip, with the decision right under it */}
@@ -349,7 +533,9 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 {viewing.roomCode} {codeText.room(viewing.roomCode)} · {viewing.tenantName}
               </p>
               <p className="text-xs text-white/60">
-                {label(viewing)} · {fmtMoney(viewing.amountPaid)}
+                {viewingGroup.length > 1
+                  ? `${viewingGroup.map((x) => label(x)).join(" + ")} · ${fmtMoney(groupTotal(viewingGroup))}`
+                  : `${label(viewing)} · ${fmtMoney(viewing.amountPaid)}`}
               </p>
             </div>
             <button type="button" onClick={() => setViewing(null)} aria-label={t("关闭", "Close")} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20">
@@ -384,7 +570,8 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 disabled={busy !== null}
                 onClick={() => {
                   // The reason sheet sits under this full-screen view, so step out of it first.
-                  setRejecting(viewing);
+                  if (viewingGroup.length > 1) setRejectingGroup(viewingGroup);
+                  else setRejecting(viewing);
                   setViewing(null);
                 }}
                 className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-white/10 text-sm font-semibold text-white hover:bg-white/20 disabled:opacity-50"
@@ -395,11 +582,15 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => approve(viewing)}
+                onClick={() => (viewingGroup.length > 1 ? approveAll(viewingGroup) : approve(viewing))}
                 className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-teal-500 text-sm font-semibold text-white hover:bg-teal-600 disabled:opacity-50"
               >
                 <IconCheck size={18} />
-                {busy === viewing.id ? t("处理中…", "Working…") : t(`批准 ${fmtMoney(viewing.amountPaid)}`, `Approve ${fmtMoney(viewing.amountPaid)}`)}
+                {busy !== null
+                  ? t("处理中…", "Working…")
+                  : viewingGroup.length > 1
+                    ? t(`批准全部 ${fmtMoney(groupTotal(viewingGroup))}`, `Approve all ${fmtMoney(groupTotal(viewingGroup))}`)
+                    : t(`批准 ${fmtMoney(viewing.amountPaid)}`, `Approve ${fmtMoney(viewing.amountPaid)}`)}
               </button>
             </div>
           )}
@@ -427,19 +618,29 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
       />
 
       <Sheet
-        open={!!rejecting}
+        open={!!rejecting || !!rejectingGroup}
         onClose={() => {
           if (busy) return;
           setRejecting(null);
+          setRejectingGroup(null);
           setRejectReason("");
         }}
-        title={t("拒绝这张交易单", "Reject this slip")}
+        title={rejectingGroup ? t("拒绝这张合并付款", "Reject this combined payment") : t("拒绝这张交易单", "Reject this slip")}
       >
-        {rejecting && (
+        {(rejecting || rejectingGroup) && (
           <>
-            <p className="text-sm text-gray-600">
-              {rejecting.roomCode} <RoomRef roomCode={rejecting.roomCode} /> · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
-            </p>
+            {rejectingGroup ? (
+              <p className="text-sm text-gray-600">
+                {rejectingGroup[0].roomCode} <RoomRef roomCode={rejectingGroup[0].roomCode} /> · {rejectingGroup[0].tenantName} ·{" "}
+                {rejectingGroup.map((x) => label(x)).join(" + ")} {fmtMoney(groupTotal(rejectingGroup))}
+              </p>
+            ) : (
+              rejecting && (
+                <p className="text-sm text-gray-600">
+                  {rejecting.roomCode} <RoomRef roomCode={rejecting.roomCode} /> · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
+                </p>
+              )
+            )}
             <p className="mb-1.5 mt-4 text-sm font-medium text-gray-700">{t("原因（租客会看到）", "Reason (the tenant will see this)")}</p>
             <div className="mb-2 flex flex-wrap gap-1.5">
               {quickReasons.map((r) => (
@@ -465,6 +666,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 type="button"
                 onClick={() => {
                   setRejecting(null);
+                  setRejectingGroup(null);
                   setRejectReason("");
                 }}
                 className="btn-soft py-2.5"
@@ -472,7 +674,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 {t("取消", "Cancel")}
               </button>
               <button type="button" disabled={busy !== null} onClick={reject} className="rounded-lg bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">
-                {busy === rejecting.id ? t("处理中…", "Working…") : t("确定拒绝", "Reject")}
+                {busy !== null ? t("处理中…", "Working…") : rejectingGroup ? t(`拒绝 ${rejectingGroup.length} 张`, `Reject ${rejectingGroup.length}`) : t("确定拒绝", "Reject")}
               </button>
             </div>
           </>

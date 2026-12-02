@@ -19,6 +19,8 @@ export interface ReceiptData {
   tenantName: string;
   tenantIc: string | null;
   propertyAddress: string | null;
+  /** One transfer covering several items (一起付): every line on this receipt. amountPaid is then the total. */
+  items?: { paymentCode: string; type: string; customLabel: string | null; periodMonth: string | null; amountPaid: number; method: string | null }[] | null;
 }
 
 const DOC_STYLE = `
@@ -119,17 +121,19 @@ export default function ReceiptDocument({ r }: { r: ReceiptData }) {
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>
-              {paymentTypeLabelEn(r.type, r.customLabel)}
-              {r.type === "CARPARK" && r.carparkLotNumber ? ` (Lot ${r.carparkLotNumber})` : ""}
-              {r.periodMonth ? ` (${r.periodMonth})` : ""}
-            </td>
-            <td>{r.method || "-"}</td>
-            <td className="num">
-              {Number(r.amountPaid).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </td>
-          </tr>
+          {(r.items && r.items.length > 0 ? r.items : [r]).map((line) => (
+            <tr key={line.paymentCode}>
+              <td>
+                {paymentTypeLabelEn(line.type, line.customLabel)}
+                {line.type === "CARPARK" && r.carparkLotNumber ? ` (Lot ${r.carparkLotNumber})` : ""}
+                {line.periodMonth ? ` (${line.periodMonth})` : ""}
+              </td>
+              <td>{line.method || "-"}</td>
+              <td className="num">
+                {Number(line.amountPaid).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
