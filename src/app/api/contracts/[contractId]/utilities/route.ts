@@ -10,7 +10,7 @@ import { KIND_LABELS } from "@/lib/utilitySplit";
 const bodySchema = z.object({ kind: z.enum(["ELECTRIC", "LAUNDRY", "AC"]), pays: z.boolean() });
 
 /** POST /api/contracts/CT-0001/utilities — 抄表开单页按「改成要付」：合同上勾这个水电项目，
- * 下一次开单起租客要付 (docs/RULES.md 第 17 条). Admin / Boss only. */
+ * 下一次开单起租客要付 (docs/RULES.md 第 19 条). Admin / Boss only. */
 async function handlePOST(req: NextRequest, { params }: { params: Promise<{ contractId: string }> }) {
   const user = await getCurrentUser();
   if (!user || (user.role !== "ADMIN" && !isBossUser(user))) {

@@ -11,7 +11,7 @@ export const CONTRACT_UTIL_FLAG = {
 export type UtilTicks = { electric: boolean; aircond: boolean; dryer: boolean };
 
 /**
- * 新合同水电默认要付什么 — 跟楼盘走，个别单位例外 (docs/RULES.md 第 17 条，Chloe 3/12/2026 定)。
+ * 新合同水电默认要付什么 — 跟楼盘走，个别单位例外 (docs/RULES.md 第 19 条，Chloe 3/12/2026 定)。
  * key = 楼盘代号；except = 这些单位号码不用（例如 Pixel City 09-06 没有洗衣烘干收费）。
  */
 export const UTIL_DEFAULTS_BY_BUILDING: Record<string, { ticks: Partial<UtilTicks>; except?: Partial<Record<keyof UtilTicks, readonly string[]>> }> = {

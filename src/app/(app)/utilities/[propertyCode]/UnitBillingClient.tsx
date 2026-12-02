@@ -195,7 +195,7 @@ export default function UnitBillingClient({
   }
 
   // 「改成要付」: tick the item on these contracts so the tenant pays from this bill on
-  // (docs/RULES.md 第 17 条). One by one so each change is its own undoable activity.
+  // (docs/RULES.md 第 19 条). One by one so each change is its own undoable activity.
   const [makingPays, setMakingPays] = useState(false);
   async function makePays(rows: TenancyRow[], k: UtilityKind) {
     if (!data || !rows.length) return;
