@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
+import { CARD } from "@/components/PageUI";
 
 /**
  * 入住手续 — the tenant's first jobs, in order: ① upload IC ② fill in personal info ③ read & sign
@@ -128,9 +129,9 @@ export default function TenantSetup({
 
   return (
     <>
-      <div className="rounded-2xl border-2 border-brand/25 bg-white p-4 shadow-sm">
+      <div className={`${CARD} ring-2 ring-brand/20`}>
         <div className="flex items-center justify-between gap-2">
-          <b className="text-sm text-brand">📋 {t("入住手续", "Move-in paperwork")}</b>
+          <h2 className="text-[15px] font-semibold text-gray-900">{t("入住手续", "Move-in paperwork")}</h2>
           <span className="text-xs font-semibold text-gray-500">
             {doneCount}/{steps.length}
           </span>

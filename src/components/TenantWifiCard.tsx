@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "./LanguageProvider";
 import { useToast } from "./Toast";
+import { CARD } from "@/components/PageUI";
 
 interface Wifi {
   propertyName: string;
@@ -36,8 +37,8 @@ export default function TenantWifiCard() {
   }
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-      <b className="mb-2 block text-sm text-gray-600">📶 {t("单位 WiFi", "Unit WiFi")}</b>
+    <div className={CARD}>
+      <h2 className="mb-2 text-[15px] font-semibold text-gray-900">{t("单位 WiFi", "Unit WiFi")}</h2>
       <div className="space-y-2.5">
         {wifi.map((w) => (
           <div key={w.roomCode} className="rounded-lg bg-brand-light/60 p-3 text-sm">

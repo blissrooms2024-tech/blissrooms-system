@@ -85,6 +85,11 @@ export default function AppShell({
   // Tenants get the same kind of phone bar (首页 · 账单 · 报修 · 租约 · 更多), the 入住手续 guide
   // and a feature tour once their move-in paperwork is done.
   const tenantNav = user.role === "TENANT";
+  // Every role with a phone bottom bar gets the same app header and the same 更多 page
+  // (docs/RULES.md 第 15 条) — only roles without one (Worker) keep the drawer menu on the phone.
+  const phoneBar = appNav || agentNav || tenantNav;
+  // The header's 🏠 goes to the same place as the bottom bar's 首页.
+  const homeTab = agentNav ? "/agent-dashboard" : (ROLE_HOME[user.role] ?? "/dashboard");
   const [tenantSetupDone, setTenantSetupDone] = useState(false);
 
   useEffect(() => {
@@ -258,31 +263,25 @@ export default function AppShell({
   return (
     <div className="min-h-screen">
       <div
-        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-brand px-3 text-white sm:px-5 ${appNav ? "pb-2 md:pb-3" : "pb-3"}`}
-        style={{ paddingTop: appNav ? "max(0.5rem, env(safe-area-inset-top))" : "max(0.75rem, env(safe-area-inset-top))" }}
+        className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-brand px-3 text-white sm:px-5 ${phoneBar ? "pb-2 md:pb-3" : "pb-3"}`}
+        style={{ paddingTop: phoneBar ? "max(0.5rem, env(safe-area-inset-top))" : "max(0.75rem, env(safe-area-inset-top))" }}
       >
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMenuOpen(true)}
             aria-label={t("打开菜单", "Open menu")}
-            className={`rounded-lg p-1.5 hover:bg-white/15 ${appNav ? "hidden" : "md:hidden"}`}
+            className={`rounded-lg p-1.5 hover:bg-white/15 ${phoneBar ? "hidden" : "md:hidden"}`}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
             </svg>
           </button>
-          {appNav ? (
-            <Link href={ROLE_HOME[user.role] ?? "/dashboard"} className="flex min-w-0 items-center gap-2">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/15">
-                <IconHome size={17} />
-              </span>
-              <b className="truncate text-sm tracking-tight sm:text-base">Bliss Rooms</b>
-            </Link>
-          ) : (
-            <span className="truncate text-sm sm:text-base">
-              🏠 <b>Bliss Rooms</b>
+          <Link href={homeTab} className="flex min-w-0 items-center gap-2">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/15">
+              <IconHome size={17} />
             </span>
-          )}
+            <b className="truncate text-sm tracking-tight sm:text-base">Bliss Rooms</b>
+          </Link>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 text-sm sm:gap-3">
           <span className="hidden truncate md:inline">
@@ -304,14 +303,14 @@ export default function AppShell({
           {!user.viewAsBy && (
             <button
               onClick={() => setShowChangePw(true)}
-              className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${appNav ? "hidden md:block" : ""}`}
+              className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${phoneBar ? "hidden md:block" : ""}`}
             >
               {t("改密码", "Password")}
             </button>
           )}
           <button
             onClick={logout}
-            className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${appNav ? "hidden md:block" : ""}`}
+            className={`rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25 sm:px-3 ${phoneBar ? "hidden md:block" : ""}`}
           >
             {t("登出", "Logout")}
           </button>
@@ -375,7 +374,7 @@ export default function AppShell({
         )}
 
         <div
-          className={`min-w-0 flex-1 overflow-x-auto p-3 sm:p-5 ${
+          className={`app-type min-w-0 flex-1 overflow-x-auto p-3 sm:p-5 ${
             appNav
               ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5"
               : agentNav || tenantNav
@@ -389,10 +388,10 @@ export default function AppShell({
       </div>
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
-      {agentNav && <AgentTabBar onMore={() => setMenuOpen(true)} />}
+      {agentNav && <AgentTabBar />}
       {agentNav && <AgentTour userCode={user.userCode} autoStart={!user.viewAsBy} />}
       {tenantNav && !pathname.startsWith("/agreement/") && (
-        <TenantTabBar onMore={() => setMenuOpen(true)} alerts={{ ...sidebarAlerts, "/my-warnings": warningCount }} />
+        <TenantTabBar alerts={{ ...sidebarAlerts, "/my-warnings": warningCount }} />
       )}
       {/* Feature tour only after 入住手续 (IC → personal info → sign) — that comes first. */}
       {tenantNav && <TenantTour userCode={user.userCode} autoStart={!user.viewAsBy && tenantSetupDone} />}

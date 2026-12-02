@@ -39,8 +39,8 @@ const WELCOME: TourStep[] = [
   },
   {
     targets: ["tour-help"],
-    zh: ["不懂就按 ?", "每一页右下角的 ? 会介绍这一页怎么用。想再看一次这个导览，在菜单按「📖 新手导览」。"],
-    en: ["Stuck? Tap ?", "The ? at the bottom right of every page explains that page. To replay this tour, tap \"📖 Tour\" in the menu."],
+    zh: ["不懂就按 ?", "每一页右下角的 ? 会介绍这一页怎么用。想再看一次这个导览，在「更多」按「新手导览」。"],
+    en: ["Stuck? Tap ?", "The ? at the bottom right of every page explains that page. To replay this tour, tap \"Tour\" in More."],
   },
 ];
 

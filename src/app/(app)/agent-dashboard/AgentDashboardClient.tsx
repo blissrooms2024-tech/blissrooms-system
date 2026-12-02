@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { fmtMoney } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
+import { PageTitle } from "@/components/PageUI";
 
 interface LeaderRow {
   userCode: string;
@@ -37,13 +38,14 @@ export default function AgentDashboardClient() {
       .catch(() => setError(t("出错，请稍后再试", "Something went wrong, please try again later")));
   }, [t]);
 
-  if (error) return <div className="rounded-xl bg-white p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!data) return <div className="rounded-xl bg-white p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
+  const title = <PageTitle title={t("我的总览", "My overview")} />;
+  if (error) return <div className="app-type space-y-3">{title}<div className="card text-sm text-red-600">{error}</div></div>;
+  if (!data) return <div className="app-type space-y-3">{title}<div className="card text-sm text-gray-500">{t("载入中...", "Loading...")}</div></div>;
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
-        <h3 className="mb-3.5 text-base font-semibold text-brand">📊 {t("我的总览", "My Overview")}</h3>
+    <div className="app-type space-y-3">
+      {title}
+      <div className="card">
         <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
           <Box n={data.stats.totalContracts} l={t("总成交合同", "Total Contracts")} href="/agent-report?period=all" />
           <Box n={data.stats.thisMonth} l={t("本月新增", "This Month")} href="/agent-report?period=month" />
@@ -53,8 +55,8 @@ export default function AgentDashboardClient() {
         </div>
       </div>
 
-      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
-        <h3 className="mb-3.5 text-base font-semibold text-brand">🏆 {t("Top Sales 排行榜", "Top Sales Leaderboard")}</h3>
+      <div className="card">
+        <h2 className="mb-3 text-[15px] font-semibold text-gray-900">{t("Top Sales 排行榜", "Top sales leaderboard")}</h2>
         {data.leaderboard.length === 0 ? (
           <div className="py-8 text-center text-sm text-gray-400">{t("还没有成交记录", "No deals yet")}</div>
         ) : (

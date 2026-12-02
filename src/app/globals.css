@@ -43,6 +43,10 @@ body {
   .btn-soft {
     @apply rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-brand hover:bg-violet-100 sm:py-2;
   }
+  /* The one card every role's pages use (docs/RULES.md 第 15 条) — same as the home sections. */
+  .card {
+    @apply rounded-[20px] bg-white p-4 shadow-[0_1px_2px_rgba(30,27,46,0.04),0_12px_28px_-18px_rgba(76,29,149,0.22)] sm:p-5;
+  }
 }
 
 /* Phone: any raw input/select/textarea also at 16px so iOS doesn't zoom the page on focus. */

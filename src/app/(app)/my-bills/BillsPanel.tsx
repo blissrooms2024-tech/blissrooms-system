@@ -10,6 +10,7 @@ import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtDate, fmtDateTime, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import BreakdownPayAllModal from "./BreakdownPayAllModal";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import { CARD, CardTitle } from "@/components/PageUI";
 
 interface BreakdownRow {
   item: string;
@@ -152,10 +153,8 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   const billedOutstanding = actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").length;
 
   return (
-    <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
-      <h3 className="text-base font-bold text-brand sm:text-lg">
-        {t("💳 我的账单", "💳 My Bills")} — {contractCode}
-      </h3>
+    <div className={CARD}>
+      <CardTitle title={contractCode} sub={t("这张合同的账单", "Bills for this contract")} />
 
       <div className="my-3">
         <Box label={t("还欠", "Outstanding")} value={fmt(totals.outstanding)} color="text-red-600" />
@@ -163,7 +162,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
 
       {breakdown.length > 0 && (
         <>
-          <b className="mb-1.5 block text-sm">{t("🧾 费用明细", "🧾 Fee Breakdown")}</b>
+          <h2 className="mb-1.5 text-[15px] font-semibold text-gray-900">{t("费用明细", "Fee breakdown")}</h2>
           {/* Phone: one compact row per item instead of a 4-column table. */}
           <div className="mb-3.5 divide-y divide-gray-100 rounded-lg border border-gray-200 sm:hidden">
             {breakdown.map((b) => (
@@ -266,9 +265,9 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
 
       {actionable.length > 0 && (
         <>
-          <b className="mb-1.5 block text-sm">
-            {t("📋 待处理账单", "📋 Pending Bills")} ({actionable.length})
-          </b>
+          <h2 className="mb-1.5 text-[15px] font-semibold text-gray-900">
+            {t("待处理账单", "Bills to pay")} <span className="text-sm font-normal text-gray-400">{actionable.length}</span>
+          </h2>
           <div className="space-y-2.5">
             {actionable.map((b) => {
               return (
@@ -344,9 +343,9 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
         </>
       )}
 
-      <b className="mt-3.5 block text-sm">
-        {t("📜 已付款记录", "📜 Payment History")} ({paidHistory.length})
-      </b>
+      <h2 className="mt-4 text-[15px] font-semibold text-gray-900">
+        {t("已付款记录", "Payment history")} <span className="text-sm font-normal text-gray-400">{paidHistory.length}</span>
+      </h2>
       {/* Phone: payment history as cards. */}
       <div className="mt-1.5 space-y-2 sm:hidden">
         {paidHistory.length === 0 && <div className="py-3 text-center text-sm text-gray-400">{t("还没有付款记录", "No payment history yet")}</div>}

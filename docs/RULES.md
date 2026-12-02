@@ -109,3 +109,20 @@
 - 资料库加了新的关系（连带删除 / 清空），要一起改 `src/lib/undo/schemaInfo.ts` — `tests/undo.test.ts` 会提醒
 - 不要用 raw SQL、`createMany` 改资料：系统看不到，那个动作就不能恢复
 - 记录保留 90 天
+
+## 15. 版面 — 管理层的版面是标准，Agent、租客一样
+
+| 规则 | 在哪里 |
+|---|---|
+| **顶部**：每个身份都一样 —— 左边 🏠 Bliss Rooms（按了回自己的首页），右边语言；改密码、登出只在电脑版顶部，手机在「更多」 | `AppShell` |
+| **手机底部**：4 个常用页 + 「更多」。管理层：首页 · 楼盘 · 租务 · 收款；Agent：首页 · 空房 · 合同 · 佣金；租客：首页 · 账单 · 报修 · 租约 | `MobileTabBar`、`AgentTabBar`、`TenantTabBar` |
+| **「更多」是同一个页面**（`/more`）：分组的功能 + 我的资料、改密码、语言、公司户口、登出；Agent、租客还有新手导览、联系客服；Boss / Admin 有切换视角 | `MoreClient` |
+| **页面标题**：标题 + 数量 + 一行说明，不用 emoji | `PageTitle`（`src/components/PageUI.tsx`） |
+| **卡片**：白色圆角、淡阴影，跟首页一样；卡片里的小标题不用 emoji、不用紫色字 | `.card`（`globals.css`）、`CardTitle` |
+| **选合同 / 分页**：一排圆形按钮，手机可以左右滑 | `PillSwitch` |
+| **字体**：全部页面同一个 | `app-type` |
+| **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
+| 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
+
+新页面、改页面都照这个；要改版面先问 Chloe。
+

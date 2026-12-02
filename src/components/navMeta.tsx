@@ -38,7 +38,7 @@ import {
 
 export type NavIcon = ComponentType<{ size?: number; className?: string }>;
 export type Tone = "violet" | "teal" | "amber" | "rose" | "slate";
-export type NavGroup = "property" | "tenancy" | "payments" | "money" | "team" | "lease" | "pay" | "living";
+export type NavGroup = "property" | "tenancy" | "payments" | "money" | "team" | "lease" | "pay" | "living" | "sales" | "earn";
 
 export const TONE_CLASS: Record<Tone, string> = {
   violet: "bg-brand-light text-brand",
@@ -58,6 +58,9 @@ const GROUP_TONE: Record<NavGroup, Tone> = {
   lease: "violet",
   pay: "teal",
   living: "amber",
+  // Agent groups.
+  sales: "violet",
+  earn: "teal",
 };
 
 /** The tenant's side menu / 更多 drawer groups (management's are NAV_GROUPS below). */
@@ -65,6 +68,14 @@ export const TENANT_NAV_GROUPS: { key: NavGroup; zh: string; en: string }[] = [
   { key: "lease", zh: "租约", en: "My tenancy" },
   { key: "pay", zh: "付款", en: "Payments" },
   { key: "living", zh: "居住服务", en: "Living here" },
+];
+
+/** The Agent's 更多 groups — listed by page, since 空房 / 合同 / 待办 are shared with management
+ * pages that sit in management groups. */
+export const AGENT_MORE_GROUPS: { key: NavGroup; zh: string; en: string; hrefs: string[] }[] = [
+  { key: "sales", zh: "租房", en: "Sales", hrefs: ["/rooms", "/contracts", "/agent-tenants"] },
+  { key: "earn", zh: "佣金", en: "Commission", hrefs: ["/agent-commission", "/agent-payslip", "/agent-report"] },
+  { key: "team", zh: "团队", en: "Team", hrefs: ["/todos", "/meetings"] },
 ];
 
 /** How 更多 (and the menus) are grouped: the place first, then the work. */
@@ -127,6 +138,12 @@ export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: To
   "/my-maintenance": meta(IconWrench, "living"),
   "/my-guide": meta(IconBook, "living"),
   "/support": meta(IconHeadset, "living"),
+  // Agent pages
+  "/agent-dashboard": meta(IconHome, "sales"),
+  "/agent-tenants": meta(IconUsers, "sales"),
+  "/agent-commission": meta(IconCash, "earn"),
+  "/agent-payslip": meta(IconReceipt, "earn"),
+  "/agent-report": meta(IconChart, "earn"),
 };
 
 export const navMeta = (href: string) => NAV_META[href] ?? meta(IconChart, "team");

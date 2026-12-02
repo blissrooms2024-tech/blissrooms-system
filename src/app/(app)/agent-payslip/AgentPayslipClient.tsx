@@ -70,8 +70,8 @@ export default function AgentPayslipClient() {
     setTimeout(() => w.print(), 400);
   }
 
-  if (error) return <div className="rounded-xl bg-white p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!data || !month) return <div className="rounded-xl bg-white p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
+  if (error) return <div className="card text-sm text-red-600">{error}</div>;
+  if (!data || !month) return <div className="card text-sm text-gray-500">{t("载入中...", "Loading...")}</div>;
 
   const payslip: PayslipData = {
     payPeriod: monthLabel(month),
@@ -88,9 +88,9 @@ export default function AgentPayslipClient() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
+      <div className="card">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-brand">📑 {t("我的 Payslip", "My Payslip")}</h3>
+          <h1 className="text-lg font-semibold text-gray-900">{t("我的 Payslip", "My payslip")}</h1>
           {data.months.length > 0 && (
             <select
               className="input w-auto"

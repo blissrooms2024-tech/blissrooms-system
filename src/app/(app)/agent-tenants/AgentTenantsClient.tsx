@@ -6,6 +6,7 @@ import { contractStatusLabel } from "@/lib/config";
 import { fmtMoney } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
 import RoomRef from "@/components/RoomRef";
+import { PageTitle } from "@/components/PageUI";
 
 interface ContractRow {
   contractCode: string;
@@ -51,16 +52,17 @@ export default function AgentTenantsClient() {
       .catch(() => setError(t("出错，请稍后再试", "Something went wrong, please try again later")));
   }, [t]);
 
-  if (error) return <div className="rounded-xl bg-white p-5 text-sm text-red-600 shadow-sm">{error}</div>;
-  if (!data) return <div className="rounded-xl bg-white p-5 text-sm text-gray-500 shadow-sm">{t("载入中...", "Loading...")}</div>;
+  if (error) return <div className="card text-sm text-red-600">{error}</div>;
+  if (!data) return <div className="card text-sm text-gray-500">{t("载入中...", "Loading...")}</div>;
 
   const pending = data.contracts.filter(
     (c) => c.status !== "ACTIVE" || !c.tenantSigned || !c.icDone || !c.moveInDone || c.depositOutstanding > 0
   );
 
   return (
-    <div className="rounded-xl bg-white p-3.5 shadow-sm sm:p-5">
-      <h3 className="mb-3.5 text-base font-semibold text-brand">📋 {t("Tenant 进度 (还没完成的)", "Tenant Progress (Not Completed)")}</h3>
+    <div className="app-type space-y-3">
+      <PageTitle title={t("Tenant 进度", "Tenant progress")} subtitle={t("还没完成的：签名、IC、Move-in、押金", "Not finished yet: signature, IC, move-in, deposit")} />
+      <div className="card">
       {pending.length === 0 ? (
         <div className="py-8 text-center text-sm text-gray-400">🎉 {t("全部都完成了", "Everything is completed")}</div>
       ) : (
@@ -137,6 +139,7 @@ export default function AgentTenantsClient() {
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }
