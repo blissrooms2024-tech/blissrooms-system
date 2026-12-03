@@ -45,10 +45,13 @@
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - 续约行政费 RM200、迟交 RM30/天、其他罚款：`src/lib/config.ts` 的 `FEES`
 
-## 3. Pro-rata — `prorataFor`（`src/lib/contractDefaults.ts`）
+## 3. Pro-rata — `prorataFor`、`prorataAllowed`（`src/lib/contractDefaults.ts`）
 
 - 打勾才收：入住日算到那个月尾 × (月租 ÷ 那个月的天数)，入住日要付
 - 入住 15/10 → 15–31/10 = 17 天 × 月租/31
+- **入住日在第一个完整的月里面 = 没有 Pro-rata**：那个月已经是预付租金，再收 Pro-rata 等于收 2 次。开新合同、报价、改合同都不能打勾，系统会写明原因（`prorataAllowed`）
+  - 例：开始 1/12、入住 2/12 → 没有 Pro-rata（12 月是预付租金）；开始 1/12、入住 25/11 → Pro-rata 25–30/11；开始 2/12、入住 2/12 → Pro-rata 2–31/12
+- 以前打错的：合同页（Admin）会出现「这份合同不应该有 Pro-rata」，按「移除 Pro-rata」（`remove-prorata`）：合约上的 Pro-rata 那一行拿掉、签约总额减掉；已付的「Pro-rata」单改成「预付租金（第一个月）」，钱不变；没付的取消。按之前先列出会改什么，按错可以在活动记录「恢复」
 
 ## 4. 押金（押金还欠）— `src/lib/billBreakdown.ts`（`DEPOSIT_ITEMS`、`depositsOwed`）
 
@@ -232,3 +235,30 @@
 | 单据照片一定要有；日期、类别不预设（「— 请选择 —」），一定要自己选或从单据读出来 | — | |
 | Email：提交后 → 其他股东（多笔一起提交只寄一封）；批准 / 退回 / 拒绝 / 付款 → 报销人 | `tellApprovers`、`tellOwner` | |
 | 管理层首页：今日待办「报销等审批」「等付款」；股东看到「本月报销」（按单据日期，按人、按楼盘） | `getDashboardData` | |
+
+## 18. 续约跟进 — `src/lib/renewalFollowUp.ts`（`renewalState`、`followUpDue`、`showOnRenewalList`、`agentSeesExpiring`、`followUpError`）
+
+问租客要不要续约，每联系一次就记一条（在「续约管理」按「跟进」，或者合同页的「续约跟进」）；**最新的那一条就是现在的状况**。（第 17 条留给报销。）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 结果 6 种：等回复、考虑中、要续约（几个月）、不续约、公司不续、联系不到（Chloe 2/12/2026 定） | `FOLLOW_UP_STATUSES` | |
+| 等回复、考虑中、联系不到 = 还在等，一定要填下次跟进的日期（考虑中 = 租客说几号回复），不能是过去的日子；默认 3 天后。联系日期不能是还没到的日子 | `followUpError`、`NEXT_FOLLOW_UP_DAYS` | 2/12 WhatsApp，等回复 → 5/12 再跟进 |
+| 下次跟进的日期在合约到期之后：可以存，但会提醒 | `followUpWarning` | |
+| 按「📱 WhatsApp」后先问「发了吗？」，按「发了」才记一条「等回复」（3 天后跟进，负责人照上一条或自己） | — | |
+| 每条有负责人（Boss / Admin，默认是上一条的负责人或自己）：跟进日到了（或过了）还在等，首页「今日待办」会显示，负责人早上 8 点的 email 也会列出来；过了日期变红 | `followUpDue`、`dueFollowUps` | |
+| 租客自己在系统按「我要续约」或交搬出表，也自动记成一条（方式 =「租客在系统登记」），不能改、不能删；要更正就再记一条新的 | `recordTenantAnswer` | |
+| 现在的状况看最新那一条：要续约 → 要续约；不续约 / 公司不续 → 要搬走；等回复、考虑中、联系不到 → 跟进中；没有记录 → 未联系（以前租客在系统按的照旧算）；已经开了续约合同 = 要续约 | `renewalState` | |
+| 「续约管理」列出：到期前 60 天到过期 10 天的，加上有跟进记录的。过期超过 10 天，还在等答复、或者要续约但还没开新合同的，**留到有结果为止** | `showOnRenewalList` | |
+| Agent「空房」的「快到期」：60 天内到期的房，**租客要续约的不显示**；不续约、公司不续、租客交了搬出表的，不到 60 天也会显示 | `agentSeesExpiring` | |
+| 跟进记录是公司内部的：只有 Boss / Admin 看得到，租客和 Agent 看不到 | `canFollowUp` | |
+
+## 19. 水电项目（电费、冷气、洗衣烘干）谁付 — `src/lib/utilityDefaults.ts`（`contractUtilDefaults`、`CONTRACT_UTIL_FLAG`）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 合同上勾了的水电项目 = 租客要付（印在合约第 27 条）；没勾 = 公司承担 | `CONTRACT_UTIL_FLAG` | |
+| 开新合同：**默认勾哪些跟楼盘走，个别单位例外**（`UTIL_DEFAULTS_BY_BUILDING`）。Agent 还是可以改 | `contractUtilDefaults` | 洗衣烘干：Pixel City（PXC）全部单位，**除了 09-06**；Midah Ria（MR）。电费：Cemara（PC）、Lumayan（TLA）、Lestari（PL）。其他楼盘都不勾（Chloe 3/12/2026 定） |
+| 抄表开单页：合同没勾的租客显示「合同没包含，公司承担」，Admin 按「改成要付」（一间或全部）就改合同，从这次开单起要付 | `POST /api/contracts/[id]/utilities` | |
+| 「设豁免」（按钮名）是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
+| 只影响还没开的单；已经开了的单不会自动改 | — | |

@@ -11,6 +11,7 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { describeChanges, parseChanges } from "@/lib/amendments";
 import { myDay } from "@/lib/tenure";
+import { prorataAllowed } from "@/lib/contractDefaults";
 
 const PRORATA_NOTE = "Pro-rata 租金 (提前入住)";
 
@@ -112,6 +113,11 @@ export async function GET(
       // Legacy-imported contracts go straight to ACTIVE with no digital signature on either
       // side — they were signed on paper before import.
       _isLegacy: contract.status === "ACTIVE" && !contract.agentSignature && !contract.tenantSignature,
+      // Edit form locks the Pro-rata field only once a Pro-rata bill really exists.
+      _prorataBilled: !!(await prisma.payment.findFirst({
+        where: { contractId: contract.id, notes: PRORATA_NOTE },
+        select: { id: true },
+      })),
       // The 10-notice appendix now lives in 入住指南. Only contracts the tenant already signed
       // under the old flow (no click-to-sign evidence) keep showing it, exactly as they signed it.
       _showAppendix: !!contract.tenantSignature && !signEvidence,
@@ -173,8 +179,16 @@ async function handlePATCH(
     if (!d.prorataDueDate) {
       return NextResponse.json({ success: false, message: "填了 Pro-rata 租金就一定要选到期日" }, { status: 400 });
     }
+    // docs/RULES.md 第 3 条: Pro-rata only for days before the first full month.
+    if (!prorataAllowed(myDay(d.commencementDate), myDay(d.moveInDate))) {
+      return NextResponse.json({ success: false, message: "入住日在第一个完整的月里面（例如 1 号开始、2 号入住），那个月已经是预付租金，不用 Pro-rata" }, { status: 400 });
+    }
     prorataAmountForTotal = d.prorataAmount;
     createProrataBill = true;
+  } else if (!existingProrataBill) {
+    // No Pro-rata bill was ever opened, so a Pro-rata figure left on the contract is only a
+    // label (e.g. typed in by mistake) — clearing it to 0 removes the line from the agreement.
+    prorataAmountForTotal = 0;
   }
 
   const total =

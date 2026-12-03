@@ -953,7 +953,7 @@ export default function PaymentModal({
             <th className="px-2.5 py-1.5 font-semibold">{t("日期", "Date")}</th>
             <th className="px-2.5 py-1.5 font-semibold">{t("方式", "Method")}</th>
             <th className="px-2.5 py-1.5 font-semibold">{t("Admin 审核", "Reviewed By")}</th>
-            <th className="px-2.5 py-1.5 font-semibold">{t("收据", "Receipt")}</th>
+            <th className="px-2.5 py-1.5 font-semibold">{t("交易单 / 收据", "Slip / Receipt")}</th>
             {role === "ADMIN" && <th className="px-2.5 py-1.5 font-semibold"></th>}
           </tr>
         </thead>
@@ -1112,6 +1112,18 @@ export default function PaymentModal({
                 )}
               </td>
               <td className="px-2.5 py-1.5">
+                {/* The tenant's own transfer proof stays viewable after approval (it was only shown
+                    while waiting for review), next to the system-made receipt. */}
+                {p.receiptLink &&
+                  (isPdfUrl(p.receiptLink) ? (
+                    <a href={p.receiptLink} target="_blank" rel="noopener noreferrer" className="mb-1 block text-xs font-semibold text-gray-700 underline">
+                      📎 {t("交易单", "Slip")}
+                    </a>
+                  ) : (
+                    <button type="button" onClick={() => setZoomUrl(p.receiptLink)} className="mb-1 block text-xs font-semibold text-gray-700 underline">
+                      📎 {t("交易单", "Slip")}
+                    </button>
+                  ))}
                 <Link href={`/receipt/${p.paymentCode}`} target="_blank" className="text-xs font-semibold text-brand underline">
                   🧾 Receipt
                 </Link>

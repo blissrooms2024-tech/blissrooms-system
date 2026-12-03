@@ -95,6 +95,7 @@ export const MODEL_ORDER: readonly string[] = [
   "Voucher",
   "WarningLetter",
   "ContractAmendment",
+  "RenewalFollowUp",
   "PropertyInfo",
   "AccessCard",
   "UtilityAccount",

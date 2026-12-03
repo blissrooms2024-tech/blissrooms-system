@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { contractUtilDefaults } from "@/lib/utilityDefaults";
 import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { RENT_ARREARS, RULES } from "@/lib/config";
@@ -43,7 +44,12 @@ export async function GET() {
           roomRental: true,
           carparkRental: true,
           securityDeposit: true,
-          property: { select: { building: { select: { name: true, depositPlan: true } } } },
+          property: {
+            select: {
+              building: { select: { name: true, depositPlan: true, code: true } },
+              info: { select: { unitNo: true } },
+            },
+          },
         },
       }),
       user.role === "ADMIN"
@@ -113,6 +119,8 @@ export async function GET() {
       // The building's 押金规则 — the new-contract form works the deposits out from it.
       depositPlan: property?.building?.depositPlan ?? null,
       buildingName: property?.building?.name ?? null,
+      // 水电勾选默认值跟单位走 (docs/RULES.md 第 19 条).
+      utilDefaults: contractUtilDefaults(property?.building?.code, property?.info?.unitNo),
     }));
     return NextResponse.json({
       success: true,

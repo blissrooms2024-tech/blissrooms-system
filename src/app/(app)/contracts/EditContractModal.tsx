@@ -80,7 +80,9 @@ export default function EditContractModal({
         commStatus: c.commStatus === "Paid" ? "Paid" : "Pending",
       });
       setUtils({ electric: !!c.utilElectric, aircond: !!c.utilAircond, dryer: !!c.utilDryer });
-      setProrataAlreadyBilled(Number(c.prorataAmount) > 0);
+      // Locked only when a Pro-rata bill was actually opened; a figure with no bill behind it
+      // (entered by mistake) can still be corrected or cleared to 0.
+      setProrataAlreadyBilled(c._prorataBilled ?? Number(c.prorataAmount) > 0);
       setCommAlreadyPaid(c.commStatus === "Paid");
       setCommTerms({
         agentName: c.agentName,

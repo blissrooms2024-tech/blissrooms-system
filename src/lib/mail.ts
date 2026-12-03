@@ -62,8 +62,26 @@ const gmailTransport =
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const RESEND_FROM = process.env.EMAIL_FROM || "Bliss Rooms <onboarding@resend.dev>";
 
+/**
+ * Preview deployments (Vercel "Preview") never email real people: every message goes to
+ * MAIL_REDIRECT_TO (default: the company inbox) instead, with the real recipient shown in the
+ * subject and at the top. Production is untouched. Set MAIL_REDIRECT_TO on any environment to
+ * force the same behaviour there (e.g. local testing).
+ */
+const MAIL_REDIRECT_TO =
+  process.env.MAIL_REDIRECT_TO || (process.env.VERCEL_ENV === "preview" ? "blissrooms2024@gmail.com" : "");
+
 async function send(to: string, subject: string, html: string, type: string, relatedId: string, triggeredBy: string) {
   let status = "sent";
+  if (MAIL_REDIRECT_TO && to !== MAIL_REDIRECT_TO) {
+    html =
+      `<p style="background:#fff3cd;padding:8px 12px;border-radius:6px;font-family:Arial;font-size:12px;">` +
+      `🧪 PREVIEW / TEST — this would have gone to <b>${to}</b></p>` +
+      html;
+    subject = `[PREVIEW → ${to}] ${subject}`;
+    to = MAIL_REDIRECT_TO;
+    status = "sent-redirected";
+  }
   try {
     if (gmailTransport) {
       await gmailTransport.sendMail({ from: `Bliss Rooms <${gmailUser}>`, to, subject, html });
@@ -171,6 +189,30 @@ export async function notifyAdminsSlipUploaded(bill: BillInfo, tenantName: strin
   );
   const subject = `${isAcTopup ? "🟠 " : ""}Bliss Rooms — Pending Review: ${bill.contractCode} ${typeLabel(bill.type, bill.periodMonth)} RM${bill.amountPaid.toFixed(2)}`;
   return Promise.all(admins.map((a) => send(a.email, subject, html, "SlipUploaded", bill.paymentCode, triggeredBy)));
+}
+
+/** 一起付: the tenant paid several bills with one transfer and uploaded one slip — Admins get a
+ * single email listing every item and the total to check against the slip. */
+export async function notifyAdminsCombinedSlip(
+  bills: BillInfo[],
+  contractCode: string,
+  roomCode: string,
+  tenantName: string,
+  triggeredBy: string
+) {
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const total = bills.reduce((s, b) => s + b.amountPaid, 0);
+  const lines = bills.map((b) => `<li>${b.label || typeLabel(b.type, b.periodMonth)}${b.label && b.periodMonth ? ` ${b.periodMonth}` : ""} — RM${b.amountPaid.toFixed(2)}</li>`).join("");
+  const html = wrap(
+    "Combined Transaction Slip Pending Review",
+    `<p>${tenantName} paid ${bills.length} bills with <b>one transfer</b> and uploaded one slip:</p>
+     <p><b>${contractCode}</b> · ${roomCode}</p>
+     <ul>${lines}</ul>
+     <p><b>Total: RM${total.toFixed(2)}</b> — check this against the slip.</p>
+     <p><a href="${APP_URL}/payments/review" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Go Review</a></p>`
+  );
+  const subject = `Bliss Rooms — Pending Review: ${contractCode} combined ${bills.length} bills RM${total.toFixed(2)}`;
+  return Promise.all(admins.map((a) => send(a.email, subject, html, "SlipUploaded", bills[0]?.paymentCode ?? contractCode, triggeredBy)));
 }
 
 /** Admin issues a new bill (rent due, utility bill, etc.) — tells the tenant to pay & upload proof. */
@@ -798,7 +840,7 @@ export async function sendTodoDigest(person: { name: string; email: string }, d:
   const li = (title: string, extra: string, color = "#555") => `<li style="margin:4px 0;"><b>${esc(title)}</b> <span style="color:${color};">${extra}</span></li>`;
   const block = (heading: string, color: string, items: string[]) =>
     items.length ? `<p style="margin:14px 0 4px;color:${color};font-weight:bold;">${heading}</p><ul style="margin:0;padding-left:20px;">${items.join("")}</ul>` : "";
-  const late = d.overdue.length + d.issues.filter((i) => i.daysLate > 0).length;
+  const late = d.overdue.length + d.issues.filter((i) => i.daysLate > 0).length + d.renewals.filter((r) => r.daysLate > 0).length;
   const html = wrap(
     "今天的待办",
     `<p>${esc(person.name)} 早安，</p>
@@ -824,8 +866,17 @@ export async function sendTodoDigest(person: { name: string; email: string }, d:
          )
        )
      )}
-     <p style="margin-top:16px;">做好了就在系统里打勾，明天就不会再提醒。还没办法做的，可以在系统里改期限。</p>
-     ${TODO_BTN("/todos", "打开我的待办")}`,
+     ${block(
+       `续约跟进（${d.renewals.length}）`,
+       "#0f766e",
+       d.renewals.map((r) =>
+         li(`${r.code} · ${r.title}`, `— ${esc(r.statusLabel)} · ${r.daysLate > 0 ? `迟了 ${r.daysLate} 天` : "今天要跟进"}`, r.daysLate > 0 ? "#e11d48" : "#555")
+       )
+     )}
+     <p style="margin-top:16px;">做好了就在系统里打勾，明天就不会再提醒。还没办法做的，可以在系统里改期限。${
+       d.renewals.length ? "续约跟进：问了租客之后，在「续约管理」按「跟进」记下答复或下次跟进的日期。" : ""
+     }</p>
+     ${TODO_BTN("/todos", "打开我的待办")}${d.renewals.length ? ` ${TODO_BTN("/contracts/renewal", "打开续约管理")}` : ""}`,
     "#7c3aed"
   );
   const subject = `Bliss Rooms — 今天的待办：${d.total} 项${late ? `（${late} 项已过期）` : ""}`;

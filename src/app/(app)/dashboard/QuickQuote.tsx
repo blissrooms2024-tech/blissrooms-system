@@ -240,7 +240,14 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             </Field>
             <label className="flex items-center gap-2 text-sm sm:pt-6">
               <input type="checkbox" checked={f.chargeProrata} onChange={(e) => setF((s) => ({ ...s, chargeProrata: e.target.checked }))} />
-              {t("有 Pro-rata（入住日算到月尾）", "Pro-rata (move-in day to the month end)")}
+              <span>
+                {t("有 Pro-rata（入住日算到月尾）", "Pro-rata (move-in day to the month end)")}
+                {result?.prorataNotNeeded && (
+                  <span className="block text-xs text-amber-700">
+                    {t("入住日在第一个完整的月里面，那个月已经是预付租金，不用 Pro-rata", "Move-in falls inside the first full month — that month is the advance, so no pro-rata")}
+                  </span>
+                )}
+              </span>
             </label>
           </>
         )}

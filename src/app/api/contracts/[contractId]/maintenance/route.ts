@@ -66,6 +66,11 @@ async function handlePOST(
     return NextResponse.json({ success: false, message: "请填标题" }, { status: 400 });
   }
   const d = parsed.data;
+  // Tenants must attach at least one photo of the problem (Chloe, 2 Dec 2026). Admin opening a
+  // request on a tenant's behalf (e.g. reported by phone) may not have one, so it stays optional there.
+  if (!isAdmin && d.photos.length === 0) {
+    return NextResponse.json({ success: false, message: "请拍照上传, 至少 1 张照片" }, { status: 400 });
+  }
 
   const room = await prisma.room.findUnique({ where: { id: c.roomId } });
   const requestCode = await newId("MR");

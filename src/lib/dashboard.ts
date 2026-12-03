@@ -6,6 +6,9 @@ import { getCollection } from "@/lib/collection";
 import { RULES } from "@/lib/config";
 import { signStepOf, type SignStep } from "@/lib/signStep";
 import { billingOverview, defaultBillingPeriod } from "@/lib/utilityBilling";
+import { renewalState } from "@/lib/renewalFollowUp";
+import { dueFollowUps, latestFollowUps } from "@/lib/renewalFollowUpServer";
+
 import { isBossUser } from "@/lib/roles";
 
 /** Everything the Boss/Admin home page shows, in one call. */
@@ -73,6 +76,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
         expiredDate: { gte: expiryHideBefore, lte: expiryCutoff },
       },
       select: {
+        id: true,
         contractCode: true,
         tenantName: true,
         expiredDate: true,
@@ -241,16 +245,23 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
         ).map((c) => c.renewedFromContractId)
       )
     : new Set<string | null>();
+  // 续约跟进 (docs/RULES.md 第 18 条): the newest follow-up says where each one stands.
+  const todayDay = today.toISOString().slice(0, 10);
+  const [latestFollowUp, followUpsDue] = await Promise.all([latestFollowUps(expiring.map((c) => c.id)), dueFollowUps(todayDay)]);
   const expiringList = expiring
     .filter((c) => !renewedFrom.has(c.contractCode))
-    .map((c) => ({
-      contractCode: c.contractCode,
-      roomCode: c.room.roomCode,
-      tenantName: c.tenantName,
-      expiredDate: c.expiredDate!.toISOString().slice(0, 10),
-      daysLeft: daysBetween(today, c.expiredDate!),
-      state: c.renewalRequestedAt ? "RENEW_REQUESTED" : c.moveOutNoticeDate ? "MOVING_OUT" : "UNDECIDED",
-    }));
+    .map((c) => {
+      const f = latestFollowUp.get(c.id) ?? null;
+      return {
+        contractCode: c.contractCode,
+        roomCode: c.room.roomCode,
+        tenantName: c.tenantName,
+        expiredDate: c.expiredDate!.toISOString().slice(0, 10),
+        daysLeft: daysBetween(today, c.expiredDate!),
+        state: renewalState(c, f),
+        followUpStatus: f?.status ?? null,
+      };
+    });
 
   // --- To-do -------------------------------------------------------------------------------
   const moveIns = moveInCandidates
@@ -346,6 +357,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       expiring: expiringList,
     },
     todo: {
+      renewalFollowUps: followUpsDue,
       pendingReview,
       pendingApprove,
       pendingUsers,

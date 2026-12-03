@@ -15,6 +15,9 @@ import { buildContractSteps } from "@/lib/contractSteps";
 import RoomRef from "@/components/RoomRef";
 import { monthsBetween, myDay } from "@/lib/tenure";
 import AmendmentsPanel from "./AmendmentsPanel";
+import RemoveProrataNotice from "./RemoveProrataNotice";
+import { prorataAllowed } from "@/lib/contractDefaults";
+import { FollowUpPanel } from "@/components/RenewalFollowUps";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -27,6 +30,8 @@ interface ContractDetail extends ActionableContract {
   moveOutNoticeDate: string | null;
   /** 取消 + 没收 Booking. */
   bookingForfeitedAt: string | null;
+  /** Pro-rata on the agreement (docs/RULES.md 第 3 条). */
+  prorataAmount?: number | null;
   tenureMonths: number | null;
   roomRental: number;
   carparkRental: number;
@@ -100,6 +105,8 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
   const startDay = myDay(c.commencementDate);
   const endDay = myDay(c.expiredDate);
   const tenureByDates = startDay && endDay ? monthsBetween(startDay, endDay) : 0;
+  // A Pro-rata where there's no part month before the first full month (docs/RULES.md 第 3 条).
+  const wrongProrata = role === "ADMIN" && Number(c.prorataAmount) > 0 && !prorataAllowed(startDay, myDay(c.moveInDate));
   const utils = [
     c.utilElectric && t("水电", "Electricity"),
     c.utilAircond && t("冷气", "Air-Con"),
@@ -307,7 +314,20 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
         )}
       </div>
 
+      {wrongProrata && (
+        <RemoveProrataNotice
+          contractCode={c.contractCode}
+          commencementDate={c.commencementDate}
+          moveInDate={c.moveInDate}
+          prorataAmount={Number(c.prorataAmount)}
+          onDone={load}
+        />
+      )}
+
       <AmendmentsPanel contractCode={c.contractCode} role={role} onChanged={load} />
+
+      {/* 续约跟进 (docs/RULES.md 第 18 条): the team's own notes — Boss / Admin only. */}
+      {(role === "ADMIN" || role === "BOSS") && <FollowUpPanel contractCode={c.contractCode} />}
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">👤 {t("租客资料", "Tenant Information")}</h3>
