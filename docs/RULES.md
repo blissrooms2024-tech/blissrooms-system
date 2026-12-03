@@ -168,6 +168,7 @@
 - **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin（页面和 API 都挡）
 - 屋主名字、管理费、Owner 租金、Owner 押金：只给 Boss / Admin，楼盘资料 API 给 Agent 时是空的
 - 测试单位 Agent 看不到（第 9 条）
+- 维修工单、师傅资料库（IC / passport）：只有 Boss / Admin（第 20 条）
 
 ## 14. 合同修改 — `src/lib/amendments.ts`（`rentForPeriod`、`feesForPeriod`、`describeChanges`）、`src/lib/amendmentServer.ts`（`applyAmendment`）
 
@@ -262,3 +263,36 @@
 | 抄表开单页：合同没勾的租客显示「合同没包含，公司承担」，Admin 按「改成要付」（一间或全部）就改合同，从这次开单起要付 | `POST /api/contracts/[id]/utilities` | |
 | 「设豁免」（按钮名）是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
 | 只影响还没开的单；已经开了的单不会自动改 | — | |
+
+## 20. 维修工单 — `src/lib/workOrders.ts`（规则）、`src/lib/workOrderMessages.ts`（一键生成信息）、`src/lib/workOrderServer.ts`
+
+照「Bliss Rooms 维修 SOP」（3/12/2026）做。每一单从报修到结案都在系统里：编号 M-2026-0001，只有 Boss / Admin 用。租客自己在系统报修（`MaintenanceRequest`）照旧，报修页按「开维修工单」就带过来。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 开单：Room code 从系统的房间选（不选房间 = 整个单位），不能手打；来源 = Tenant 报修 / 巡房 / 退房检查；报修日期不能是还没到的日子 | `POST /api/work-orders` | PXC250305 冷气不冷 |
+| 状态：新单 → 等批准 → 等 permit → 已派工 → 等验收 →（返工 → 等验收）→ 已结案；没结案的可以取消（要写原因）。每一步记时间和谁做的 | `moveError`、`nextSteps` | |
+| 内部维修不用报价、不用批准：新单直接去等 permit | `moveError` | |
+| **紧急（第 1 级）可以先派工**，后补 permit 和报价（当天要写完整） | `moveError` | |
+| 一单只有 1 个负责人（Boss / Admin）；Yi Xuan 没空由 Chloe 接手，改负责人有记录 | — | |
+| **批准门槛**（设定里改，默认关）：关 = 负责人批；开 = RM300 以下负责人批，以上要负责人 + Chloe，RM1,000 以上还要至少 2 个报价。数目还没定，现在是 SOP 的参考数 | `approvalNeed`、`approvalState`、`approveError`、`DEFAULT_APPROVAL` | RM500 → Yi Xuan + Chloe；RM1,500 只有 1 个报价 → 不能批 |
+| 「Chloe」= 设定里勾的人；没勾 = 主要身份是 Boss 的人 | `bigApproverIds` | |
+| 批准只算那个报价金额：报价改了要重新批（已经在等 permit 的会退回等批准） | `approvalState` | |
+| 批准齐了，等批准的单自动去等 permit | `POST …/approve` | |
+| 坏的是 owner 的家具电器：标记「需要 owner 同意」，**owner 同意之前不能派工** | `moveError` | |
+| 派工要：permit 已批准（或不需要）、开工日期和时间对 | `moveError` | |
+| **开工时间**：星期一至五 9am–5pm，星期六 9am–1pm；星期天、那栋楼的公共假期不行 | `workTimeError` | 星期六 1pm → 不行 |
+| **公共假期跟哪里**：1W、GT1 跟槟城，其他 KL；楼盘可以在设定改 | `holidayRegionOf` | |
+| 公共假期名单在设定里加 / 删（已经放了 12/2026 和 2027 年 KL、槟城的；回教节日和 cuti ganti 要对照官方公布的） | `PublicHoliday` | |
+| Permit 开工前 1 天申请：选了开工日期就提醒最迟哪天申请，来不及了变红 | `permitReminder` | 开工 8/12 → 最迟 7/12 申请 |
+| 进出规定：楼盘设定里写的；没写照 SOP（PXC 每个 unit 最多 8 张卡；GT1 一定要有卡、保安不开） | `accessRulesOf`、`mustHaveCard` | |
+| 师傅资料库：名字、IC / passport、车牌、电话、工种；开单选师傅，permit 资料自动带出来；做过工单的不能删，改停用 | `/api/contractors` | |
+| 一键生成信息：马来文派工单、中文派工单、英文 tenant 通知（SOP 第 8 部分模板），临时密码不存系统，留 ____ 自己填 | `dispatchMalay`、`dispatchChinese`、`tenantNotice` | |
+| 视频：报修 / 修前 / 修后，还有报价、收据。手机直接上传到文件存储（视频大），只有登入的人看得到 | `uploadWorkOrderFile`、`/api/blob/media` | |
+| 送验收要有修后视频 | `moveError` | |
+| **验收清单 8 项全部打勾才能结案**，还要填实际费用；没视频、没收据、tenant 付的没开账单（或没标记扣押金）→ 那一项不能打勾。返工要写原因，清单重新打 | `CHECK_ITEMS`、`checkItemBlocked` | |
+| **内部维修收费**：头 30 分钟 RM30，之后每分钟 RM1，加材料费（记开始和结束时间自动算） | `internalLabourCost`、`internalTotal` | 45 分钟 → RM45；50 分钟 + 材料 RM12.50 → RM62.50 |
+| 谁付钱：公司（正常损耗）或 Tenant（tenant 弄坏）。Tenant 付 → 「开账单给 tenant」（合同上开一张「其他」账单，跟合同页开账单一样，`issueBill`）或标记「从押金扣」 | `POST …/bill-tenant` | |
+| **付款**：结案（验收过了）才记已付款。钱照 SOP 走报销（Tan Phui Yian 转账），报销批准就记支出 → 工单只记「已付款」和报销编号，**不会再记一次支出** | `POST …/pay` | |
+| **提醒**：超过紧急程度的时限还没派工 = 逾期（第 1 级当天、第 2 级 2 天、第 3 级 7 天、第 4 级没有）；结案后第 7 天要问 tenant 有没有复发。列表、工单页、管理层首页「今日待办」都会显示 | `isOverdue`、`startDeadline`、`followUpDue` | 3/12 报修第 2 级，6/12 还没派工 → 逾期 |
+| 列表筛选：状态、楼盘、负责人、紧急程度 | — | |

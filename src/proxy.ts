@@ -35,6 +35,7 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/more", roles: ["BOSS", "ADMIN", "AGENT", "TENANT"] },
   { prefix: "/my-home", roles: ["TENANT"] },
   { prefix: "/utilities", roles: ["BOSS", "ADMIN"] },
+  { prefix: "/work-orders", roles: ["BOSS", "ADMIN"] },
   { prefix: "/meetings", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
   { prefix: "/todos", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
   { prefix: "/users", roles: ["BOSS", "ADMIN"] },

@@ -212,6 +212,7 @@ model Property {
   utilities    UtilityAccount[]
   utilityMeters UtilityMeter[]
   utilityRuns   UtilityBillRun[]
+  workOrders    WorkOrder[]
   /// The condo / apartment it's in; units in the same building share its 注意事项.
   buildingId    String?
   building      Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
@@ -265,6 +266,7 @@ model Room {
   expenses         Expense[]
   claims           ExpenseClaim[]
   accessCards      AccessCard[]
+  workOrders       WorkOrder[]
 
   createdAt DateTime @default(now())
 
@@ -1148,9 +1150,132 @@ model Building {
   /// TWO_MONTHS (Pixel City, Nikka City), TWO_MONTHS_NO_UTILITIES (Midah Ria, 1 World);
   /// null = STANDARD. Boss / Admin pick it on 楼盘 → 押金规则.
   depositPlan String?
+  /// 维修工单 (docs/RULES.md 第 20 条): whose public holidays the building follows — "KL" or
+  /// "PENANG". Null = by code (1W and GT1 follow Penang, every other building KL).
+  holidayRegion String?
+  /// 维修工单: the building's 进出规定 (access card, guard house, parking) shown on work orders and
+  /// put in the dispatch message. Null = the SOP default for that code (lib/workOrders).
+  accessRules String?
   units     Property[]
   notes     PropertyNote[]
   createdAt DateTime       @default(now())
+}
+
+/// 维修工单 — one repair job from 报修 to 结案, following the 维修 SOP (docs/RULES.md 第 20 条).
+/// Code M-2026-0001. Boss / Admin only.
+model WorkOrder {
+  id            String     @id @default(cuid())
+  code          String     @unique
+  propertyId    String
+  property      Property   @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  /// Null = the whole unit (a shared area such as the living room).
+  roomId        String?
+  room          Room?      @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  /// The tenant's 报修 this order came from (MaintenanceRequest.requestCode), if any.
+  requestCode   String?
+  /// TENANT (tenant 报修) · INSPECTION (巡房) · MOVE_OUT (退房检查)
+  source        String
+  /// YYYY-MM-DD (Malaysia date)
+  reportedDate  String
+  problem       String
+  details       String?
+  /// 1 紧急 · 2 高 · 3 一般 · 4 可等 (SOP 第 3 部分)
+  urgency       Int
+  status        String     @default("NEW")
+  /// 负责人 — one person per order (SOP 第 2 部分); Chloe takes over when Yi Xuan is away.
+  assigneeId    String
+  assigneeName  String
+  /// COMPANY · TENANT
+  payer         String     @default("COMPANY")
+  /// When the tenant pays: BILL (bill on their contract) · DEPOSIT (deduct from deposit at move-out)
+  tenantCharge  String?
+  /// The tenant bill opened for it (Payment.paymentCode).
+  billCode      String?
+  /// The broken thing is the owner's furniture / appliance: no dispatch until the owner agrees.
+  ownerConsentNeeded Boolean   @default(false)
+  ownerConsentAt     DateTime?
+  ownerConsentNote   String?
+  /// IN_HOUSE (Yi Xuan fixes it) · CONTRACTOR
+  workerType    String     @default("IN_HOUSE")
+  contractorId  String?
+  contractor    Contractor? @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  quoteAmount   Decimal?   @db.Decimal(10, 2)
+  /// Quote photos / PDFs — two needed above the 2-quote threshold.
+  quoteFiles    String[]   @default([])
+  /// [{ userId, name, at, amount }] — an approval counts only for the quote amount it was given for.
+  approvals     Json       @default("[]")
+  /// NOT_NEEDED · APPLIED · APPROVED (null = not applied yet)
+  permitStatus  String?
+  /// 开工 date YYYY-MM-DD and time HH:mm (Malaysia time)
+  startDate     String?
+  startTime     String?
+  estDuration   String?
+  /// 问题清单 on the dispatch message, one line each
+  issues        String[]   @default([])
+  method        String?
+  /// COMPANY · WORKER — who buys the materials
+  materialsBy   String?
+  parking       String?
+  videosReport  String[]   @default([])
+  videosBefore  String[]   @default([])
+  videosAfter   String[]   @default([])
+  receiptFiles  String[]   @default([])
+  /// In-house job: start / end time (labour RM30 for the first 30 minutes, then RM1 a minute)
+  workStartedAt DateTime?
+  workEndedAt   DateTime?
+  materialCost  Decimal?   @db.Decimal(10, 2)
+  actualCost    Decimal?   @db.Decimal(10, 2)
+  /// 验收清单 (SOP 8.4): { key: true }
+  checklist     Json       @default("{}")
+  /// Paid to the contractor / Yi Xuan. The money goes through 报销 (SOP 第 6 部分: Tan Phui Yian
+  /// transfers it), and approving the claim books the expense — so the order only notes which
+  /// claim, never books it a second time.
+  paidAt        DateTime?
+  claimCode     String?
+  closedAt      DateTime?
+  /// 7 days after closing, ask the tenant whether it came back.
+  followUpAt    DateTime?
+  followUpNote  String?
+  cancelReason  String?
+  /// Every status change and important step: [{ at, byId, byName, action, from?, to?, note? }]
+  history       Json       @default("[]")
+  createdById   String
+  createdByName String
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([status])
+  @@index([propertyId])
+  @@index([assigneeId])
+}
+
+/// 师傅资料库 — the contractors 维修工单 dispatch to. IC / passport only for Boss / Admin.
+model Contractor {
+  id         String      @id @default(cuid())
+  name       String
+  /// IC, or passport for a foreigner — needed for the building permit.
+  idNumber   String?
+  carPlate   String?
+  phone      String?
+  /// 工种: 冷气, 水喉, 电, 木工…
+  trade      String?
+  notes      String?
+  active     Boolean     @default(true)
+  workOrders WorkOrder[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+/// 公共假期 used by 维修工单: no work on these days in that region's buildings.
+model PublicHoliday {
+  id     String @id @default(cuid())
+  /// YYYY-MM-DD
+  date   String
+  /// KL · PENANG
+  region String
+  name   String
+
+  @@unique([date, region])
 }
 
 /// 注意事项 — one thing to keep in mind, either about one unit (propertyId) or about a whole
