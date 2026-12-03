@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { RULES } from "@/lib/config";
+import { pastExpiryGrace, todayMY } from "@/lib/tenure";
 import { notifyTenantAccountDisabledExpired, notifyAdminsTenantDisabledExpired } from "@/lib/mail";
 
 /** A TENANT whose every ACTIVE contract's expiredDate is more than RULES.LEASE_EXPIRY_GRACE_DAYS
@@ -13,9 +14,8 @@ import { notifyTenantAccountDisabledExpired, notifyAdminsTenantDisabledExpired }
  * tenant on their own contract keeps their agent login regardless of that contract's status.
  * Shared by the daily cron and an Admin-triggered manual run, so both behave identically. */
 export async function runDeactivateExpiredTenants() {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const cutoff = new Date(startOfToday.getTime() - RULES.LEASE_EXPIRY_GRACE_DAYS * 24 * 3600 * 1000);
+  // Malaysian day, whatever time the job runs (docs/RULES.md 第 12 条: switched off on day 6).
+  const today = todayMY();
 
   const tenants = await prisma.user.findMany({
     where: { role: "TENANT", status: "ACTIVE" },
@@ -32,7 +32,7 @@ export async function runDeactivateExpiredTenants() {
     if (activeContracts.length === 0) continue; // nothing to judge by — leave untouched
 
     const hasContractStillWithinGrace = activeContracts.some(
-      (c) => !c.expiredDate || c.expiredDate >= cutoff
+      (c) => !pastExpiryGrace(c.expiredDate, today, RULES.LEASE_EXPIRY_GRACE_DAYS)
     );
     if (hasContractStillWithinGrace) continue;
 

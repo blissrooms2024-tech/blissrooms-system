@@ -9,6 +9,7 @@ import { fmtMoney } from "@/lib/format";
 import { withActivity } from "@/lib/activity";
 import { computeBillBreakdown, cents, rm } from "@/lib/billBreakdown";
 import { paymentTypeLabel } from "@/lib/config";
+import { openBillsOf } from "@/lib/openBills";
 
 const schema = z.object({
   amount: z.coerce.number().positive(),
@@ -50,8 +51,13 @@ async function handlePOST(
   // routing them here too would create a confusing duplicate record. An item with a slip still
   // under review stays payable for the rest of what it owes (what's under review is taken off),
   // so tenants can still top up while the earlier slip is being checked — but can't send the
-  // same money twice.
-  const blockedTypes = new Set(allPayments.filter((p) => p.status === "PENDING" || p.status === "REJECTED").map((p) => p.type));
+  // same money twice. Only a bill still owed blocks (lib/openBills.ts): a rejected 一次付清 slip
+  // isn't a bill, and used to block its items for good.
+  const blockedTypes = new Set(
+    openBillsOf(c, allPayments, c.room.isCarpark)
+      .filter((b) => b.payment.status !== "PENDING_REVIEW")
+      .map((b) => b.payment.type)
+  );
   // Same 还欠 as every other page (docs/RULES.md 第 5 条) — this route used to keep its own copy.
   const { breakdown } = computeBillBreakdown(c, allPayments, c.room.isCarpark);
   const payable = (b: (typeof breakdown)[number]) => Math.max(cents(b.outstanding) - cents(b.reviewing), 0);

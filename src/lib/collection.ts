@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { addMonths, myDay } from "@/lib/bills";
+import { NEW_CASH_WHERE } from "@/lib/cashRows";
 
 /**
  * 收款 for one month: of the tenant bills that belong to that month, how much is already
@@ -37,6 +38,8 @@ export async function getCollection(month: string): Promise<CollectionData> {
   const rows = await prisma.payment.findMany({
     where: {
       type: { not: "CREDIT" },
+      // A renewal's carried-over deposits aren't money collected this month (lib/cashRows.ts).
+      AND: [NEW_CASH_WHERE],
       OR: [
         { periodMonth: month },
         { periodMonth: null, dueDate: { gte: start, lt: end } },
@@ -58,7 +61,8 @@ export async function getCollection(month: string): Promise<CollectionData> {
     } else if (r.status === "PENDING_REVIEW") {
       reviewing.amount += Number(r.amountDue);
       reviewing.count++;
-    } else if (r.status === "PENDING" || r.status === "REJECTED") {
+    } else if (r.dueDate && (r.status === "PENDING" || r.status === "REJECTED")) {
+      // Bills only: a rejected slip with no bill behind it is a record, not money owed.
       const owed = Math.max(Number(r.amountDue) - Number(r.amountPaid), 0);
       unpaid.amount += owed;
       unpaid.count++;

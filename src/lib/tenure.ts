@@ -94,6 +94,14 @@ export function firstFullMonth(start: string): string {
   return d.getUTCDate() === 1 ? start : isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
 }
 
+/** Is a lease past its grace period on `today`? Expiry 31/12 with 5 days' grace → still open on
+ * 5/1, past it on 6/1 (docs/RULES.md 第 12 条: the account is switched off on day 6). Login, the
+ * daily switch-off and the manual run in Users all use this. No expiry = never past. */
+export function pastExpiryGrace(expiry: Date | string | null | undefined, today: string, graceDays: number): boolean {
+  const e = myDay(expiry);
+  return !!e && today > addDays(e, graceDays);
+}
+
 /** A renewal's default dates: the day after the old expiry, for `months` months by the same
  * rule as a new contract (so it ends on a month end too). */
 export function renewalDates(oldExpiry: Date | string | null | undefined, months: number): { start: string; end: string } {

@@ -7,6 +7,8 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { FEES, COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
 import { monthsBetween, myDay } from "@/lib/tenure";
+import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { CARRY_OVER_METHOD } from "@/lib/cashRows";
 
 const schema = z.object({
   commencementDate: z.string().trim().min(1, "请选新合同的生效日期"),
@@ -135,10 +137,15 @@ async function handlePOST(
     },
   });
 
+  // Carry over what the old contract actually received for each deposit (up to the amount on
+  // it) — not the contract amount, or a deposit never paid in full would show as paid on the new
+  // contract (docs/RULES.md 第 5 条). Whatever is still unpaid stays owed on the new one.
+  const oldPayments = await prisma.payment.findMany({ where: { contractId: c.id } });
+  const oldPaid = new Map(computeBillBreakdown(c, oldPayments, c.room.isCarpark).breakdown.map((r) => [r.item, r.paid]));
   const carryOverDeposits = [
-    { type: "DEPOSIT" as const, amount: securityDeposit },
-    { type: "UTILITIES" as const, amount: utilitiesDeposit },
-    { type: "ACCESS_CARD" as const, amount: accessCardDeposit },
+    { type: "DEPOSIT" as const, amount: Math.min(securityDeposit, oldPaid.get("DEPOSIT") ?? 0) },
+    { type: "UTILITIES" as const, amount: Math.min(utilitiesDeposit, oldPaid.get("UTILITIES") ?? 0) },
+    { type: "ACCESS_CARD" as const, amount: Math.min(accessCardDeposit, oldPaid.get("ACCESS_CARD") ?? 0) },
   ].filter((x) => x.amount > 0);
 
   for (const dep of carryOverDeposits) {
@@ -154,7 +161,7 @@ async function handlePOST(
         amountPaid: dep.amount,
         status: "Paid",
         paidDate: new Date(),
-        method: "续约带过来 Carried Over",
+        method: CARRY_OVER_METHOD,
         recordedBy: user.name,
         notes: `续约带过来 (原合同 ${c.contractCode})`,
       },

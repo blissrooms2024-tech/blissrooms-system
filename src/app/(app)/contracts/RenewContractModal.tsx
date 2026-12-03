@@ -53,12 +53,14 @@ export default function RenewContractModal({
         utilitiesDeposit: Number(c.utilitiesDeposit) || 0,
         accessCardDeposit: Number(c.accessCardDeposit) || 0,
       });
-      // Day after the old expiry, 12 months, to a month end — same rule as a new contract.
-      const dates = renewalDates(c.expiredDate, 12);
+      // Day after the old expiry, for the months the tenant asked for (12 if they didn't say), to
+      // a month end — same as 续约管理 and a new contract.
+      const dates = renewalDates(c.expiredDate, c.renewalRequestedMonths || 12);
       setCommencementDate(dates.start);
       setNewDate(dates.end);
-      setRoomRental(String(c.roomRental));
-      setCarparkRental(String(c.carparkRental));
+      // The rent the lease ends on — after any signed 合同修改, not the rent it started with.
+      setRoomRental(String(c._rentAtExpiry?.room ?? c.roomRental));
+      setCarparkRental(String(c._rentAtExpiry?.carpark ?? c.carparkRental));
       setLoading(false);
     } catch {
       toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));

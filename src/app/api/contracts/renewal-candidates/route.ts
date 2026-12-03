@@ -6,6 +6,8 @@ import { myDay, todayMY } from "@/lib/tenure";
 import { daysBetween } from "@/lib/todoText";
 import { followUpDue, renewalState, showOnRenewalList } from "@/lib/renewalFollowUp";
 import { latestFollowUps, renewalOpenedFor } from "@/lib/renewalFollowUpServer";
+import { signedAmendmentsByContract } from "@/lib/amendmentServer";
+import { rentForPeriod } from "@/lib/amendments";
 
 /** Contracts Admin should be looking at for renewal right now (docs/RULES.md 第 7、12、18 条):
  * live contracts ending within 60 days or up to 10 days ago, any contract someone has followed
@@ -32,13 +34,21 @@ export async function GET() {
 
   // A renewal contract already exists for these — the old one stays ACTIVE until the new one is
   // signed, but there's nothing left to action here.
-  const [latest, opened] = await Promise.all([latestFollowUps(contracts.map((c) => c.id)), renewalOpenedFor(contracts)]);
+  const [latest, opened, amendmentsOf] = await Promise.all([
+    latestFollowUps(contracts.map((c) => c.id)),
+    renewalOpenedFor(contracts),
+    signedAmendmentsByContract(contracts.map((c) => c.id)),
+  ]);
 
   const list = contracts
     .filter((c) => !opened.has(c.id))
     .map((c) => {
       const expiredDate = myDay(c.expiredDate);
       const latestFollowUp = latest.get(c.id) ?? null;
+      // The rent the lease ends on, after any signed 合同修改 (docs/RULES.md 第 14 条).
+      const rent = expiredDate
+        ? rentForPeriod(c, amendmentsOf.get(c.id) ?? [], expiredDate.slice(0, 7))
+        : { room: Number(c.roomRental), carpark: Number(c.carparkRental) };
       return {
         contractCode: c.contractCode,
         tenantName: c.tenantName,
@@ -55,8 +65,8 @@ export async function GET() {
         due: followUpDue(latestFollowUp, today),
         // Prefills for the "续约开新合同" form — Admin usually keeps these the same, just adjusts
         // the ones that changed (e.g. a rent increase).
-        roomRental: Number(c.roomRental),
-        carparkRental: Number(c.carparkRental),
+        roomRental: rent.room,
+        carparkRental: rent.carpark,
         securityDeposit: Number(c.securityDeposit),
         utilitiesDeposit: Number(c.utilitiesDeposit),
         accessCardDeposit: Number(c.accessCardDeposit),

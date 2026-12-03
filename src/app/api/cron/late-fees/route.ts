@@ -6,7 +6,7 @@ import { notifyTenantLateFee, sendWarningLetter, notifyAdminsRentEscalation, not
 import { alreadyPaidBillIds } from "@/lib/contractMoney";
 import { tidyContractBills } from "@/lib/allocatePayment";
 import { todayMY } from "@/lib/tenure";
-import { FINE_PER_DAY, LIVE_CONTRACT_STATUSES, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { FINE_PER_DAY, LIVE_CONTRACT_STATUSES, UNPAID_BILL_STATUSES, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -34,7 +34,9 @@ export async function GET(req: NextRequest) {
 
   const overdue = await prisma.payment.findMany({
     where: {
-      status: "PENDING",
+      // A bill whose slip was rejected is still unpaid — it's fined and chased like any other
+      // (docs/RULES.md 第 8 条). The status lists are the same as the home page's overdue count.
+      status: { in: [...UNPAID_BILL_STATUSES] },
       dueDate: { lt: startOfTodayMY },
       type: { notIn: ["LATE_FEE", "CREDIT"] },
       // Nothing on a contract Admin hasn't approved yet, or one that has ended.
@@ -159,7 +161,9 @@ export async function GET(req: NextRequest) {
 
     if (bill.type !== "RENTAL") continue;
 
-    if (days === RENT_ARREARS.WARNING_LETTER_DAYS) {
+    // From day 2 on, not only on day 2: a day the job didn't run mustn't skip the letter. The
+    // check below still sends it once per overdue bill.
+    if (days >= RENT_ARREARS.WARNING_LETTER_DAYS) {
       const alreadyWarned = await prisma.warningLetter.findFirst({
         where: { contractId: bill.contractId, triggeredBy: "system-cron", createdAt: { gte: bill.dueDate! } },
         select: { id: true },

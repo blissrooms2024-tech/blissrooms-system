@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { isDepositLiabilityType } from "@/lib/config";
+import { NEW_CASH_WHERE } from "@/lib/cashRows";
 
 /**
  * Company P&L, per unit and per month.
@@ -130,7 +131,8 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     }),
     prisma.room.findMany({ select: { roomCode: true, propertyId: true, isCarpark: true } }),
     prisma.payment.findMany({
-      where: { status: "Paid", paidDate: { gte: rangeStart, lt: rangeEnd } },
+      // Real money in only: not a renewal's carried-over deposits (lib/cashRows.ts).
+      where: { status: "Paid", paidDate: { gte: rangeStart, lt: rangeEnd }, ...NEW_CASH_WHERE },
       select: { roomCode: true, type: true, amountPaid: true, paidDate: true, contract: { select: { carparkRoomId: true } } },
     }),
     prisma.expense.findMany({

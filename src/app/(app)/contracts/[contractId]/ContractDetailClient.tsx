@@ -281,7 +281,7 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
             {fmt(c._paid)}
             {c._pendingReview > 0 && (
               <span className="ml-1 text-xs font-normal text-amber-600">
-                ({t("含待审核", "incl. pending review")} {fmt(c._pendingReview)})
+                ({t("另有等审核", "plus in review")} {fmt(c._pendingReview)})
               </span>
             )}
           </Info>

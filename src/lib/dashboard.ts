@@ -10,6 +10,9 @@ import { renewalState } from "@/lib/renewalFollowUp";
 import { dueFollowUps, latestFollowUps } from "@/lib/renewalFollowUpServer";
 
 import { isBossUser } from "@/lib/roles";
+import { myDay as myDayStr } from "@/lib/tenure";
+import { sumOpen } from "@/lib/openBills";
+import { isOverdueOpen, loadOpenBills } from "@/lib/openBillsServer";
 
 /** Everything the Boss/Admin home page shows, in one call. */
 
@@ -21,8 +24,8 @@ const MOVE_IN_LATE_DAYS = 7;
 const TODO_PEEK = RULES.TODO_PEEK;
 
 const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - myDay(from).getTime()) / DAY_MS);
-/** Date-only columns hold UTC midnight of the Malaysian day. */
-const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+/** The Malaysian day of a stored date — older rows hold Malaysian midnight, newer ones UTC midnight. */
+const dayStr = (d: Date | null) => myDayStr(d);
 
 export async function getDashboardData(viewer: { id: string; role: string; alsoBoss?: boolean }) {
   // 报销 (docs/RULES.md 第 17 条): the shareholders approve and pay — their own claims too.
@@ -47,10 +50,9 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
     pendingReview,
     pendingApprove,
     pendingUsers,
-    overdueBills,
+    openBills,
     claimGroups,
     activity,
-    outstandingBills,
     signing,
     collection,
     propertyCount,
@@ -58,7 +60,6 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
     myMeetingIssues,
     todoNums,
     reviewSlips,
-    overdueRows,
     claimsToReview,
     claimsToPay,
     pendingUserRows,
@@ -126,11 +127,8 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
     prisma.payment.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.contract.count({ where: { status: "PENDING_APPROVE" } }),
     prisma.user.count({ where: { status: "PENDING" } }),
-    prisma.payment.aggregate({
-      where: { status: { in: ["PENDING", "REJECTED"] }, dueDate: { lt: today } },
-      _count: true,
-      _sum: { amountDue: true },
-    }),
+    // 未清账单 — the same list as the 未清账单 page and each contract's 还欠 (lib/openBills.ts).
+    loadOpenBills(),
     prisma.expenseClaim.groupBy({
       by: ["status"],
       where: { OR: [toReviewWhere, toPayWhere] },
@@ -138,12 +136,6 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       _sum: { amount: true },
     }),
     prisma.activityLog.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
-    // Same set as the 未清账单 page, so the number on the home tile matches what it opens.
-    prisma.payment.aggregate({
-      where: { status: { in: ["PENDING", "PENDING_REVIEW", "REJECTED"] } },
-      _count: true,
-      _sum: { amountDue: true },
-    }),
     prisma.contract.findMany({
       where: { status: { in: ["PENDING_APPROVE", "PENDING_SIGN"] } },
       select: {
@@ -179,24 +171,6 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       orderBy: { paidDate: { sort: "asc", nulls: "last" } },
       take: TODO_PEEK,
       select: { paymentCode: true, roomCode: true, tenantName: true, type: true, customLabel: true, periodMonth: true, amountPaid: true, amountDue: true, paidDate: true },
-    }),
-    // Same set as the overdue count above, oldest due date first.
-    prisma.payment.findMany({
-      where: { status: { in: ["PENDING", "REJECTED"] }, dueDate: { lt: today } },
-      orderBy: { dueDate: "asc" },
-      take: TODO_PEEK,
-      select: {
-        paymentCode: true,
-        roomCode: true,
-        tenantName: true,
-        type: true,
-        customLabel: true,
-        periodMonth: true,
-        amountDue: true,
-        dueDate: true,
-        status: true,
-        contract: { select: { contractCode: true } },
-      },
     }),
     prisma.expenseClaim.findMany({
       where: toReviewWhere,
@@ -331,6 +305,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
   });
 
   const countStatus = (...s: string[]) => openMaintenance.filter((m) => s.includes(m.status)).length;
+  const overdueOpen = openBills.filter((b) => isOverdueOpen(b, today));
 
   return {
     today: today.toISOString().slice(0, 10),
@@ -343,7 +318,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       working: countStatus("ACKNOWLEDGED", "IN_PROGRESS"),
       toCheck: countStatus("PENDING_REVIEW"),
     },
-    outstanding: { count: outstandingBills._count, amount: Number(outstandingBills._sum.amountDue ?? 0) },
+    outstanding: sumOpen(openBills),
     rooms: {
       total: rentable(rc),
       occupied: rc.OCCUPIED,
@@ -361,7 +336,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       pendingReview,
       pendingApprove,
       pendingUsers,
-      overdueBills: { count: overdueBills._count, amount: Number(overdueBills._sum.amountDue ?? 0) },
+      overdueBills: sumOpen(overdueOpen),
       moveIns,
       maintenance,
       maintenanceCount: openMaintenance.length,
@@ -396,15 +371,16 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
         amount: Number(p.amountPaid) || Number(p.amountDue),
         uploadedAt: p.paidDate && !isNaN(p.paidDate.getTime()) ? p.paidDate.toISOString() : null,
       })),
-      overdueList: overdueRows.map((p) => ({
+      // Oldest due date first.
+      overdueList: overdueOpen.slice(0, TODO_PEEK).map(({ payment: p, owed, contractCode }) => ({
         code: p.paymentCode,
-        contractCode: p.contract.contractCode,
+        contractCode,
         roomCode: p.roomCode,
         tenantName: p.tenantName,
         type: p.type as string,
         customLabel: p.customLabel,
         periodMonth: p.periodMonth,
-        amount: Number(p.amountDue),
+        amount: owed,
         rejected: p.status === "REJECTED",
         daysLate: daysBetween(p.dueDate!, today),
       })),

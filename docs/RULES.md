@@ -24,7 +24,7 @@
 | 续约：旧到期日的第二天开始，同样推到月尾 | `renewalDates` | 到期 31/12/2026 → 1/1/2027–31/12/2027 |
 | 编辑合同：改日期 → 租期自动重算；改租期 → 到期日自动重算 | 同上 | |
 | 预付租金付的是第一个完整的月 | `firstFullMonth` | 开始 2/12/2026 → 预付 1/1/2027–31/1/2027 |
-| 日期一律按马来西亚日期 | `myDay`、`todayMY`、`fmtDate`（`src/lib/format.ts`） | 数据库 2026-12-01T16:00Z = 2/12/2026 |
+| 日期一律按马来西亚日期（页面、API 送出去的日期也是，`serialize` 用 `myDay`） | `myDay`、`todayMY`（`src/lib/tenure.ts`）、`fmtDate`（`src/lib/format.ts`） | 数据库 2026-12-01T16:00Z = 2/12/2026 |
 
 合约上的「租期」= 租客签的月数（印在合约上，佣金也用它）。合同页如果发现租期跟日期算出来不一样，会出现黄色提醒，请在「编辑合同」改对。
 
@@ -70,6 +70,14 @@
 - 审核交易单时，那个项目如果已经付清（或批准了会多收），会先提醒「可能重复」
 - 例：租客自己上传了 balance（等审核），Agent 也记了同一笔 → 还欠 0；审核那张交易单时提醒重复
 - **不要用 `Contract.totalOutstanding`**：那是签约当天的快照（印在合约上），不是现在还欠多少
+- **未清账单**（管理层首页的「未清账单」「逾期」、未清账单页、楼盘概况）一律用 `openBillsOf` / `loadOpenBills`（`src/lib/openBills.ts`、`openBillsServer.ts`），跟合同的还欠对得上：
+  - 只算账单（有到期日的）。被拒绝的交易单（租客自己上传、不是账单）只是记录，不算欠，也不会挡住「一次付清」
+  - 押金到房租这 6 项：钱已经用别的收款记了的账单 = 不欠（`billsStillOwed`）；电费、冷气、其他 = 账单金额 − 已付
+  - 例：2 月房租单 RM750 没付，Agent 收款时没选那张单、记了 RM750 → 合同还欠 0，未清账单也没有它
+- **预付租金抵扣**（`Booking Fee 抵扣`）那一行是 RM0 记号：钱就是入住时收的那笔，合同月租已经算是预付的那个月。以前那一行记了一个月租金，总款、已收都多算一次（或者预付租金没收也显示付了）
+- **续约带过来的押金**（`续约带过来 Carried Over`，`src/lib/cashRows.ts`）：只带旧合同真正收到的（每项最多合同金额），没收齐的在新合同照样欠
+- **收入、收款报表不算**续约带过来的押金和预付租金抵扣（不是新收的钱，`NEW_CASH_WHERE`）；押金在手每笔只算一次：算在现在拿着它的合同（续约签了 = 新合同；还没签 = 旧合同，`holdsDeposit`）
+- **CREDIT（预收余额）不是收入**：财务总览把它跟押金放一起（要还 / 要抵扣给租客）；抵扣账单的时候，那张账单才算收入
 - **取消 + 没收 Booking**（`isBookingForfeited`、`src/lib/forfeit.ts`）：租客入住前取消，已经收到的钱没收、不退；那张合同 总款 = 已收、还欠 = 0，没付的账单一起取消（不罚迟交、不发警告信）
 
 ## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`
@@ -91,7 +99,7 @@
 |---|---|---|
 | 只能在入住前：没有 Move-in 表；续约合同、旧合同导入的不行 | `forfeitPlan` | 已经入住 → 用「终止+没收押金」或「搬出」 |
 | 一定要先收到 Booking；有交易单等审核要先审核 | `forfeitPlan` | 还没收到 → 先「收款」记下，或直接删除合同 |
-| 按之前先看：收了多少（没收）、几张没付的账单会取消、Agent 佣金多少 | `forfeitPlan` | 房租 RM750 + 车位 RM150，收了 RM750 → 没收 RM750，Agent 佣金 RM450 待发 |
+| 按之前先看：收了多少（没收）、几张没付的账单会取消（交易单被拒绝的账单也算没付，一起取消）、Agent 佣金多少 | `forfeitPlan`、`isForfeitCancelled` | 房租 RM750 + 车位 RM150，收了 RM750 → 没收 RM750，Agent 佣金 RM450 待发 |
 | 合同变「已终止」，房间放回空房；按错可以在活动记录「恢复」 | — | |
 | 寄正式通知（email）给租客和 Agent：取消日期、没收多少（引用合约的 Earnest Deposit 条款）、不用再付；Agent 那封写佣金多少。公司开的合同不寄 Agent；已经寄出的 email「恢复」也收不回来 | `notifyTenantBookingForfeited`、`notifyAgentBookingForfeited`（`src/lib/mail.ts`） | |
 
@@ -104,12 +112,13 @@
 - 每月 23 号自动开下个月的房租单（`vercel.json`），5 号到期（合约写 25 号前交、最迟 5 号）
 - 哪个月开什么 = `monthlyRentAction`（`src/lib/rentSchedule.ts`）：第一个完整的月之前不开单（那个月是 Pro-rata）；新合同的第一个完整的月已经用预付租金付了（房租 + 车位），记成已付、不开单；之后每个月照常开单
   - 例：开始 2/12/2026 → 12 月不开单，1 月记「预付租金抵扣」，2 月开始开单
+- **还没付** = 账单还没上传交易单（PENDING），或者交易单被拒绝了（REJECTED）—— 两种一样算逾期、一样罚（`UNPAID_BILL_STATUSES`）
 - **罚款只罚房租、车位**：过了到期日还没付，**每份合同每天 RM30**（合约：RM30 for each day of delayed payment），不管有几张单逾期（`billsToFine`、`FINE_PER_DAY`）
   - 例：房租和车位都逾期 → 一天还是 RM30，不是 RM60
   - 罚款单挂在那份合同最旧的一张逾期房租 / 车位单上；罚款本身不会再被罚
 - **其他逾期的单只发提醒、不罚**：押金、水电押金、门卡押金、Admin Fee、电费、干衣机、冷气、其他 —— 逾期第 1 天提醒，之后每 3 天一次（`overdueActionFor`、`remindToday`）
 - **合约结束了就不罚、不发信**：合同状态是搬走、终止、已续约、已到期，或者租客账号已经停用（到期后第 6 天，第 12 条）（`overdueJobApplies`）。还欠的钱退押金时扣（第 12 条）
-- 房租逾期第 2 天（7 号）自动发警告信；第 5 天（10 号）通知 Admin 考虑终止
+- 房租逾期第 2 天（7 号）自动发警告信（那天系统没跑到，之后补发；每张单只发一封）；第 5 天（10 号）通知 Admin 考虑终止
 - 逾期天数一律按马来西亚日期算（`daysOverdue`）
 
 ## 9. 测试单位 — `src/lib/unitStatus.ts`
@@ -157,7 +166,7 @@
 | 草稿开了 3 天还没送审批：**没收钱、没账单的** → 自动删掉，删掉之后才把房间（和车位）放回空房 | `RULES.DRAFT_AUTO_DELETE_DAYS` = 3、`staleDraftAction`（`src/lib/draftRules.ts`） | 每天自动（`auto-delete-drafts`） |
 | 草稿开了 3 天还没送审批：**已经收了 Booking（或已经有账单）的** → 不删，房间继续留给它；email 提醒那个 Agent 和所有 Admin **一次**：资料齐了就送审批，租客不租了就由 Admin 在合同页取消或删除 | 同上 | 每天自动 |
 | 到期日过了，房间自动放回空房（合同本身还是「生效中」，等续约或搬走） | — | 每天自动（`vacate-expired-rooms`） |
-| 到期后有 5 天宽限，**第 6 天自动停用租客账号**（还有别的合同没到期就不停用；重新启用只能 Admin 手动） | `RULES.LEASE_EXPIRY_GRACE_DAYS` = 5 | 每天自动（`deactivate-expired-tenants`） |
+| 到期后有 5 天宽限，**第 6 天自动停用租客账号**（还有别的合同没到期就不停用；重新启用只能 Admin 手动）。宽限内（包括到期那天）租客还可以登入。按马来西亚日期算：到期 31/12 → 1/1–5/1 还可以登入，6/1 停用 | `RULES.LEASE_EXPIRY_GRACE_DAYS` = 5、`pastExpiryGrace` | 每天自动（`deactivate-expired-tenants`） |
 | Move-out 表：合同生效中、**到期前 14 天**才开放 | `RULES.MOVE_OUT_WINDOW_DAYS` = 14 | |
 | 续约管理、管理层首页的到期名单：**到期超过 10 天就不显示**（当作已经搬走） | `RULES.RENEWAL_LIST_HIDE_AFTER_DAYS` = 10 | |
 | 退押金：交钥匙后 **30 个工作天内**，扣掉还欠的钱和损坏（合约条款）；押金不能拿来抵月租 | `RULES.DEPOSIT_REFUND_DAYS` = 30 | Admin 手动（系统还没有退押金功能） |

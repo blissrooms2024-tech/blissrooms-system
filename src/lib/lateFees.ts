@@ -19,6 +19,11 @@ export const PENALTY_TYPES: readonly string[] = ["RENTAL", "CARPARK"];
 /** Contract statuses whose bills still get fines and reminders. Anything else has ended. */
 export const LIVE_CONTRACT_STATUSES = ["PENDING_SIGN", "ACTIVE", "EXPIRING"] as const;
 
+/** A bill not paid yet: never sent a slip (PENDING), or its slip was rejected (REJECTED). Both are
+ * overdue once the due date passes — fined, reminded and counted the same (docs/RULES.md 第 8 条).
+ * A slip still waiting for review (PENDING_REVIEW) is neither. */
+export const UNPAID_BILL_STATUSES = ["PENDING", "REJECTED"] as const;
+
 /** Reminder-only bills: day 1 overdue, then every 3 days (1, 4, 7, 10 …). */
 export const REMIND_EVERY_DAYS = 3;
 

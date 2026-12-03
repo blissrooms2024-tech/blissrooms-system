@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { signStepOf } from "@/lib/signStep";
+import { RULES } from "@/lib/config";
+import { sumOpen } from "@/lib/openBills";
+import { isOverdueOpen, loadOpenBills } from "@/lib/openBillsServer";
 
 /** GET /api/properties/[propertyCode]/overview — one unit at a glance, for the top of its page:
  * who it is, how full it is, what's waiting (signatures, leases ending, bills, repairs).
@@ -31,7 +34,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ pro
   if (!p) return NextResponse.json({ success: false, message: "找不到这个楼盘" }, { status: 404 });
 
   const today = new Date(`${new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
-  const in60 = new Date(today.getTime() + 60 * 86_400_000);
+  const in60 = new Date(today.getTime() + RULES.EXPIRING_SOON_DAYS * 86_400_000);
   const inUnit = { room: { propertyId: p.id } };
 
   const [contracts, bills, repairs] = await Promise.all([
@@ -50,23 +53,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ pro
       },
       orderBy: { room: { roomCode: "asc" } },
     }),
-    // Same bills, same sums as the 未清账单 list: everything not Paid yet, slips in review
-    // included, at the billed amount — so this tile, the 账单 tab and that list never disagree.
-    manager
-      ? prisma.payment.findMany({
-          where: { contract: inUnit, status: { in: ["PENDING", "REJECTED", "PENDING_REVIEW"] } },
-          select: { status: true, amountDue: true, dueDate: true },
-        })
-      : Promise.resolve([]),
+    // Same bills, same amounts as the 未清账单 list and the home tile (lib/openBills.ts) — so
+    // they never disagree with each other or with a contract's own 还欠.
+    manager ? loadOpenBills(inUnit) : Promise.resolve([]),
     prisma.maintenanceRequest.count({ where: { contract: inUnit, status: { notIn: ["COMPLETED", "CANCELLED"] } } }),
   ]);
 
   const rooms = p.rooms.filter((r) => !r.isCarpark);
   const count = (s: string) => rooms.filter((r) => r.status === s).length;
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
-  const sum = (list: { amountDue: unknown }[]) => list.reduce((s, b) => s + Number(b.amountDue), 0);
   // Late = still on the tenant (no slip, or slip rejected) after the due date — the list's 逾期.
-  const late = bills.filter((b) => b.status !== "PENDING_REVIEW" && b.dueDate && b.dueDate < today);
+  const late = bills.filter((b) => isOverdueOpen(b, today));
 
   return NextResponse.json({
     success: true,
@@ -101,10 +98,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ pro
     money: manager
       ? {
           unpaidCount: bills.length,
-          unpaidAmount: sum(bills),
+          unpaidAmount: sumOpen(bills).amount,
           lateCount: late.length,
-          lateAmount: sum(late),
-          reviewCount: bills.filter((b) => b.status === "PENDING_REVIEW").length,
+          lateAmount: sumOpen(late).amount,
+          reviewCount: bills.filter((b) => b.payment.status === "PENDING_REVIEW").length,
         }
       : null,
     repairsOpen: repairs,

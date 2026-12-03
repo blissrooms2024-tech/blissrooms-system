@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isDepositLiabilityType } from "@/lib/config";
+import { NEW_CASH_WHERE } from "@/lib/cashRows";
 
 /** Company-wide revenue report behind the dashboard's 营业额 boxes — same idea as the
  * per-property monthly report, just rolled up across every property. */
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
     where: {
       status: "Paid",
       ...(rangeStart && rangeEnd ? { paidDate: { gte: rangeStart, lt: rangeEnd } } : {}),
+      ...NEW_CASH_WHERE, // not a renewal's carried-over deposits (lib/cashRows.ts)
     },
     select: { roomCode: true, type: true, amountPaid: true },
   });

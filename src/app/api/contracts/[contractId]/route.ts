@@ -4,13 +4,13 @@ import { getCurrentUser, type SessionPayload } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { contractEditSchema } from "@/lib/schemas/contract";
 import { RENT_ARREARS } from "@/lib/config";
-import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { cents, computeBillBreakdown, rm } from "@/lib/billBreakdown";
 import { loadCommission } from "@/lib/commissions";
 import { newId } from "@/lib/id";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
-import { describeChanges, parseChanges } from "@/lib/amendments";
-import { myDay } from "@/lib/tenure";
+import { describeChanges, parseChanges, rentForPeriod } from "@/lib/amendments";
+import { myDay, todayMY } from "@/lib/tenure";
 import { prorataAllowed } from "@/lib/contractDefaults";
 
 const PRORATA_NOTE = "Pro-rata 租金 (提前入住)";
@@ -48,18 +48,10 @@ export async function GET(
   startOfToday.setHours(0, 0, 0, 0);
   const escalationCutoff = new Date(startOfToday.getTime() - RENT_ARREARS.ESCALATION_DAYS * 24 * 3600 * 1000);
 
-  const [payments, pendingReviewAgg, escalatedBill, moveInForm, signEvidence, signedAmendments] = await Promise.all([
+  const [payments, escalatedBill, moveInForm, signEvidence, signedAmendments] = await Promise.all([
     prisma.payment.findMany({
       where: { contractId: contract.id },
       select: { type: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paymentCode: true },
-    }),
-    // Once a tenant has uploaded a slip, the ball is in Admin's court (the 交易单审核 queue) —
-    // shown as a separate footnote so Admin knows some of "还欠" is already in review, without
-    // folding it into 已收/还欠 themselves (those stay Paid-only, same definition as every other
-    // page that shows a contract's totals).
-    prisma.payment.aggregate({
-      where: { contractId: contract.id, status: "PENDING_REVIEW" },
-      _sum: { amountPaid: true },
     }),
     prisma.payment.findFirst({
       where: { contractId: contract.id, type: "RENTAL", status: "PENDING", dueDate: { lte: escalationCutoff } },
@@ -77,17 +69,24 @@ export async function GET(
     prisma.contractAmendment.findMany({
       where: { contractId: contract.id, status: "SIGNED" },
       orderBy: { signedAt: "asc" },
-      select: { amendmentCode: true, title: true, details: true, changes: true, signedAt: true, tenantSignature: true },
+      select: { amendmentCode: true, title: true, details: true, changes: true, signedAt: true, tenantSignature: true, status: true },
     }),
   ]);
-  const pendingReview = Number(pendingReviewAgg._sum.amountPaid ?? 0);
   // Staff only: the agent commission as the 佣金 page has it (automatic for new contracts).
   const commission = user.role === "TENANT" ? null : ((await loadCommission(contract.id))?.commission ?? null);
   // Single source of truth for 总款/已收/还欠 — shared with the Payments breakdown, the
   // Contracts list, the lump-sum form and the user-detail drill-down, so this page can never
   // again show a different "还欠" than those other pages do for the same contract (it used to:
   // this route alone still used the static move-in-time totalOutstanding snapshot).
-  const { totalDue, totalPaid, totalOutstanding } = computeBillBreakdown(contract, payments, contract.room.isCarpark);
+  const { totalDue, totalPaid, totalOutstanding, breakdown } = computeBillBreakdown(contract, payments, contract.room.isCarpark);
+  // Slips already uploaded for this 还欠, waiting in 交易单审核 — the breakdown's own "reviewing",
+  // so the footnote only counts the items 还欠 is made of (not an AC top-up or a utility slip).
+  const pendingReview = rm(breakdown.reduce((s, r) => s + cents(r.reviewing), 0));
+  // The rent in the lease's last month, after any signed 合同修改 — what a renewal starts from.
+  const expiryMonth = myDay(contract.expiredDate)?.slice(0, 7);
+  const rentAtExpiry = expiryMonth
+    ? rentForPeriod(contract, signedAmendments, expiryMonth)
+    : { room: Number(contract.roomRental), carpark: Number(contract.carparkRental) };
 
   const { agent, room: roomWithProperty, ...rest } = contract;
   // The page links back to the unit (楼盘 › unit › room breadcrumb) and shows the unit's
@@ -102,6 +101,7 @@ export async function GET(
       _due: totalDue,
       _paid: totalPaid,
       _pendingReview: pendingReview,
+      _rentAtExpiry: rentAtExpiry,
       _outstanding: totalOutstanding,
       _rentEscalated: !!escalatedBill,
       _moveInDone: !!moveInForm,
@@ -109,7 +109,7 @@ export async function GET(
       // Same rule as the Contracts list's "⛔ 已过期" badge — an ACTIVE contract past its own
       // expiredDate with no renewal yet, so the status badge here doesn't keep saying "生效中"
       // once the lease term is actually over.
-      _expired: contract.status === "ACTIVE" && !!contract.expiredDate && contract.expiredDate < startOfToday,
+      _expired: contract.status === "ACTIVE" && !!contract.expiredDate && myDay(contract.expiredDate)! < todayMY(),
       // Legacy-imported contracts go straight to ACTIVE with no digital signature on either
       // side — they were signed on paper before import.
       _isLegacy: contract.status === "ACTIVE" && !contract.agentSignature && !contract.tenantSignature,

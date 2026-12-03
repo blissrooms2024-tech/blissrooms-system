@@ -27,7 +27,14 @@ export interface ForfeitPayment {
   status: string;
   amountDue: unknown;
   amountPaid: unknown;
+  dueDate?: Date | string | null;
 }
+
+/** The bills that go away with it: unpaid ones, including a bill whose slip was rejected (still
+ * unpaid — same as the late-fee job). A rejected slip that isn't a bill is only a record. */
+export const isForfeitCancelled = (p: { status: string; dueDate?: Date | string | null }) =>
+  p.status === "PENDING" || (p.status === "REJECTED" && !!p.dueDate);
+export const FORFEIT_CANCELLED_WHERE = { OR: [{ status: "PENDING" }, { status: "REJECTED", dueDate: { not: null } }] };
 
 export interface ForfeitPlan {
   /** Can it be done now? `why` says what stops it. */
@@ -43,7 +50,8 @@ export interface ForfeitPlan {
 
 export function forfeitPlan(c: ForfeitContract, payments: ForfeitPayment[], movedIn: boolean): ForfeitPlan {
   const received = rm(payments.filter((p) => p.status === "Paid").reduce((s, p) => s + cents(p.amountPaid), 0));
-  const unpaid = payments.filter((p) => p.status === "PENDING");
+  // A bill whose slip was rejected is still unpaid — it goes too (same as the late-fee job).
+  const unpaid = payments.filter(isForfeitCancelled);
   const cancel = {
     count: unpaid.length,
     amount: rm(unpaid.reduce((s, p) => s + Math.max(cents(p.amountDue) - cents(p.amountPaid), 0), 0)),
