@@ -147,12 +147,14 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   // under review (tenant already paid, waiting on Admin) stays payable for the rest of what it
   // owes, so tenants can top up — what's under review is taken off, so the same money can't be
   // sent twice (same as the server: docs/RULES.md 第 5 条).
-  const blockedTypes = new Set(actionable.filter((p) => p.status === "PENDING" || p.status === "REJECTED").map((p) => p.type));
+  // Bills only (they have a due date): a rejected 一次付清 slip is a record, not a bill — it
+  // used to block its items for good (lib/openBills.ts).
+  const blockedTypes = new Set(actionable.filter((p) => p.dueDate && (p.status === "PENDING" || p.status === "REJECTED")).map((p) => p.type));
   const payableOf = (b: BreakdownRow) => Math.max(Math.round((b.outstanding - (b.reviewing ?? 0)) * 100) / 100, 0);
   const payableItems = breakdown.filter((b) => payableOf(b) > 0 && !blockedTypes.has(b.item)).map((b) => ({ ...b, outstanding: payableOf(b) }));
   const payableTotal = Math.round(payableItems.reduce((s, b) => s + b.outstanding, 0) * 100) / 100;
   // Bills still waiting for the tenant's slip (not yet uploaded, or rejected and needing a redo).
-  const waitingBills = actionable.filter((p) => (p.status === "PENDING" || p.status === "REJECTED") && p.amountDue > 0);
+  const waitingBills = actionable.filter((p) => p.dueDate && (p.status === "PENDING" || p.status === "REJECTED") && p.amountDue > 0);
   const billedOutstanding = waitingBills.length;
 
   return (

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
 import { fmtDate } from "@/lib/format";
-import { forfeitPlan } from "@/lib/forfeit";
+import { FORFEIT_CANCELLED_WHERE, forfeitPlan } from "@/lib/forfeit";
 import { roomRef } from "@/lib/roomRef";
 import { COMPANY } from "@/lib/config";
 import { notifyAgentBookingForfeited, notifyTenantBookingForfeited } from "@/lib/mail";
@@ -23,7 +23,7 @@ async function load(contractCode: string) {
   });
   if (!contract) return null;
   const [payments, moveIn] = await Promise.all([
-    prisma.payment.findMany({ where: { contractId: contract.id }, select: { id: true, status: true, amountDue: true, amountPaid: true } }),
+    prisma.payment.findMany({ where: { contractId: contract.id }, select: { id: true, status: true, amountDue: true, amountPaid: true, dueDate: true } }),
     prisma.moveInOutForm.findFirst({ where: { contractId: contract.id, type: "MOVE_IN" }, select: { id: true } }),
   ]);
   return { contract, payments, plan: forfeitPlan(contract, payments, !!moveIn), notify: notifyTo(contract) };
@@ -89,7 +89,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
   const note = `[系统] ${fmtDate(now.toISOString())} ${user.name} 取消合同（租客取消，Booking 没收 RM${plan.received.toFixed(2)}）${reason ? `，原因: ${reason}` : ""}`;
   await prisma.$transaction(async (tx) => {
     // Nothing more is owed: the unpaid bills go away (the money received stays, as kept).
-    await tx.payment.deleteMany({ where: { contractId: contract.id, status: "PENDING" } });
+    await tx.payment.deleteMany({ where: { contractId: contract.id, ...FORFEIT_CANCELLED_WHERE } });
     await tx.contract.update({
       where: { id: contract.id },
       data: {

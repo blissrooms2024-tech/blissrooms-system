@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { expenseCategoryLabel } from "@/lib/config";
 import { serialize } from "@/lib/serialize";
 import { bookedLegacyRefs } from "@/lib/pnl";
+import { NEW_CASH_WHERE } from "@/lib/cashRows";
 
 /**
  * Monthly income report for a Unit (Property): total collected, broken down by room and by
@@ -45,6 +46,7 @@ export async function GET(
             roomCode: { in: roomCodes },
             paidDate: { gte: rangeStart, lt: rangeEnd },
             status: "Paid",
+            ...NEW_CASH_WHERE, // not a renewal's carried-over deposits (lib/cashRows.ts)
           },
           orderBy: [{ roomCode: "asc" }, { paidDate: "asc" }],
         })

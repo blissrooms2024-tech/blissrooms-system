@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { paymentTypeLabel, expenseCategoryLabel } from "@/lib/config";
+import { paymentTypeLabel, expenseCategoryLabel, isDepositLiabilityType } from "@/lib/config";
 import { bookedLegacyRefs } from "@/lib/pnl";
-
-const DEPOSIT_TYPES = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
+import { DEPOSIT_ITEMS } from "@/lib/billBreakdown";
+import { NEW_CASH_WHERE, holdsDeposit } from "@/lib/cashRows";
 
 function sum(nums: (number | null | undefined)[]) {
   return nums.reduce<number>((s, n) => s + (n ?? 0), 0);
@@ -56,7 +56,8 @@ export async function GET(req: NextRequest) {
 
   const [payments, rooms, properties, paidCommissions, paidMaintenance, expenses] = await Promise.all([
     prisma.payment.findMany({
-      where: { status: "Paid", ...(rangeStart && rangeEnd ? { paidDate: { gte: rangeStart, lt: rangeEnd } } : {}) },
+      // Real money in only: not a renewal's carried-over deposits (lib/cashRows.ts).
+      where: { status: "Paid", ...(rangeStart && rangeEnd ? { paidDate: { gte: rangeStart, lt: rangeEnd } } : {}), ...NEW_CASH_WHERE },
       select: {
         type: true,
         amountPaid: true,
@@ -144,7 +145,9 @@ export async function GET(req: NextRequest) {
   for (const p of payments) {
     const amt = Number(p.amountPaid);
     if (p.type === "RENTAL") rentalIncome += amt;
-    else if ((DEPOSIT_TYPES as readonly string[]).includes(p.type)) depositIncome += amt;
+    // Deposits and CREDIT (money paid ahead) are held for the tenant, not earned — CREDIT turns
+    // into revenue when it pays a bill (a negative CREDIT row here, the bill as income).
+    else if (isDepositLiabilityType(p.type)) depositIncome += amt;
     else otherIncome += amt;
   }
   const totalIncome = rentalIncome + depositIncome + otherIncome;
@@ -225,10 +228,11 @@ export async function GET(req: NextRequest) {
 
   // --- Deposits (balance-sheet snapshot, as of now — not period-scoped) ---------------------
   const depositPayments = await prisma.payment.findMany({
-    where: { status: "Paid", type: { in: [...DEPOSIT_TYPES] } },
+    where: { status: "Paid", type: { in: [...DEPOSIT_ITEMS] } },
     select: {
       type: true,
       amountPaid: true,
+      method: true,
       roomCode: true,
       contract: { select: { status: true, contractCode: true, tenantName: true } },
     },
@@ -250,6 +254,8 @@ export async function GET(req: NextRequest) {
   const forfeitedContracts = new Set<string>();
 
   for (const p of depositPayments) {
+    // Each deposit once, on the contract holding it now — a renewal's carry-over, not both.
+    if (!holdsDeposit(p)) continue;
     const amt = Number(p.amountPaid);
     const forfeited = p.contract.status === "TERMINATED";
     tenantByType[p.type][forfeited ? "forfeited" : "held"] += amt;

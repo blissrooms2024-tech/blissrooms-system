@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadOpenBills } from "@/lib/openBillsServer";
 import { serialize } from "@/lib/serialize";
 
 /** Every bill Admin has issued that isn't Paid yet — PENDING (tenant hasn't uploaded a slip),
@@ -13,24 +13,24 @@ export async function GET() {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
 
-  const payments = await prisma.payment.findMany({
-    where: { status: { in: ["PENDING", "PENDING_REVIEW", "REJECTED"] } },
-    orderBy: [{ dueDate: "asc" }],
-    include: { contract: { select: { contractCode: true } } },
-  });
+  // The same list (and amounts) as the home page's 未清账单 tile and each contract's 还欠: a bill
+  // already covered by money recorded another way, or a rejected slip with no bill, isn't owed.
+  const open = await loadOpenBills();
 
   return NextResponse.json({
     success: true,
     payments: serialize(
-      payments.map((p) => ({
+      open.map(({ payment: p, owed, contractCode }) => ({
         id: p.id,
         paymentCode: p.paymentCode,
-        contractCode: p.contract.contractCode,
+        contractCode,
         roomCode: p.roomCode,
         tenantName: p.tenantName,
         type: p.type,
         status: p.status,
-        amountDue: p.amountDue,
+        // What's still owed on it (docs/RULES.md 第 5 条), not the bill's original amount.
+        amountDue: owed,
+        billAmount: p.amountDue,
         amountPaid: p.amountPaid,
         periodMonth: p.periodMonth,
         dueDate: p.dueDate,

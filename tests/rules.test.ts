@@ -5,7 +5,21 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay } from "@/lib/tenure";
+import { contractExpiry, firstFullMonth, monthsBetween, myDay, renewalDates, parseDay, isoDay, pastExpiryGrace } from "@/lib/tenure";
+import { UNPAID_BILL_STATUSES } from "@/lib/lateFees";
+
+test("到期宽限 5 天：到期那天和宽限内还可以登入，第 6 天停用（马来西亚日期）", () => {
+  // 31/12/2026 存成马来西亚午夜（30/12 16:00Z）
+  const expiry = "2026-12-30T16:00:00.000Z";
+  assert.equal(pastExpiryGrace(expiry, "2026-12-31", 5), false);
+  assert.equal(pastExpiryGrace(expiry, "2027-01-05", 5), false);
+  assert.equal(pastExpiryGrace(expiry, "2027-01-06", 5), true);
+  assert.equal(pastExpiryGrace(null, "2027-01-06", 5), false);
+});
+
+test("交易单被拒绝的账单 = 还没付：一样逾期、一样罚", () => {
+  assert.deepEqual([...UNPAID_BILL_STATUSES], ["PENDING", "REJECTED"]);
+});
 import { computeContractDefaults, prorataAllowed, prorataFor, CONTRACT_DEFAULT_RULES, DEPOSIT_PLANS, depositPlanOf } from "@/lib/contractDefaults";
 import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
 import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES, commissionView, forfeitCommission } from "@/lib/commission";
@@ -294,7 +308,18 @@ test("租客取消 + 没收 Booking：Agent 拿半个月租金（房租 + 车位
     false
   );
   assert.deepEqual([ok.ok, ok.received, ok.cancel.count, ok.cancel.amount, ok.commission?.amount], [true, 750, 1, 750, 375]);
-  const got = [{ status: "Paid", amountDue: 750, amountPaid: 750 }];
+  // 交易单被拒绝的账单也还没付 → 一起取消；被拒绝的交易单（不是账单）只是记录，不算
+  const withRejected = forfeitPlan(
+    { ...base, status: "PENDING_SIGN" },
+    [
+      { status: "Paid", amountDue: 750, amountPaid: 750 },
+      { status: "REJECTED", amountDue: 375, amountPaid: 0, dueDate: "2026-12-05" },
+      { status: "REJECTED", amountDue: 500, amountPaid: 500, dueDate: null },
+    ],
+    false
+  );
+  assert.deepEqual([withRejected.cancel.count, withRejected.cancel.amount], [1, 375]);
+  const got =[{ status: "Paid", amountDue: 750, amountPaid: 750 }];
   assert.match(forfeitPlan({ ...base, status: "ACTIVE", agentSignature: "x" }, got, true).why ?? "", /入住/);
   assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [], false).why ?? "", /还没有收到 Booking/);
   assert.match(forfeitPlan({ ...base, status: "PENDING_SIGN" }, [...got, { status: "PENDING_REVIEW", amountDue: 0, amountPaid: 500 }], false).why ?? "", /等审核/);

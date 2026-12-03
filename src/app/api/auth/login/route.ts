@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, setSessionCookie, clearViewAsCookie } from "@/lib/auth/session";
+import { RULES } from "@/lib/config";
+import { pastExpiryGrace, todayMY } from "@/lib/tenure";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1),
@@ -43,8 +45,10 @@ export async function POST(req: NextRequest) {
       select: { expiredDate: true },
     });
     if (contracts.length > 0) {
-      const now = new Date();
-      const allExpired = contracts.every((c) => c.expiredDate && c.expiredDate < now);
+      // Not on the expiry day itself: the tenant keeps the same grace as the daily switch-off
+      // (docs/RULES.md 第 12 条) — to pay, ask to renew or fill in the Move-out form.
+      const today = todayMY();
+      const allExpired = contracts.every((c) => pastExpiryGrace(c.expiredDate, today, RULES.LEASE_EXPIRY_GRACE_DAYS));
       if (allExpired) {
         return NextResponse.json(
           { success: false, message: "你的租约已到期，请联系 Admin 续约后才能登入" },

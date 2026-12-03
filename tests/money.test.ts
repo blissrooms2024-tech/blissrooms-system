@@ -93,7 +93,7 @@ test("房租：合同月租 = 预付的那个月，每月账单加上去；只�
   // 收 balance 时 Pro-rata 账单付清了，剩下的记在预付
   const atMoveIn = [{ ...prorata, status: "Paid", amountPaid: 774.19 }, paid("RENTAL", 25.81)];
   assert.equal(item(atMoveIn, "RENTAL").outstanding, 0);
-  const waivedJan = { ...row("RENTAL", 800, 800, "Paid", "2027-01-05"), method: "Booking Fee 抵扣" };
+  const waivedJan = { ...row("RENTAL", 0, 0, "Paid", "2027-01-05"), method: "Booking Fee 抵扣" };
   const feb = bill("RENTAL", 800, "2027-02-05");
   const rows = [...atMoveIn, waivedJan, feb];
   assert.equal(item(rows, "RENTAL").outstanding, 800);
@@ -102,6 +102,17 @@ test("房租：合同月租 = 预付的那个月，每月账单加上去；只�
   assert.equal(item([...rows, part], "RENTAL").outstanding, 300);
   assert.equal(oldOwing([...rows, part]), 800); // 以前：付了 500 还是欠 800
   assert.equal(billsStillOwed(contract, [...rows, part], false).get(feb.paymentCode), 30000);
+});
+
+test("预付租金抵扣那一行是 RM0 记号：不多算总款 / 已收，没付的预付租金照样显示还欠", () => {
+  const marker = { ...row("RENTAL", 0, 0, "Paid", "2027-01-05"), method: "Booking Fee 抵扣" };
+  // 预付租金收了：总款 800、已收 800（以前那一行记 800，变成总款 1600、已收 1600）
+  const paidAdvance = [paid("RENTAL", 800), marker];
+  assert.equal(item(paidAdvance, "RENTAL").due, 800);
+  assert.equal(item(paidAdvance, "RENTAL").paid, 800);
+  assert.equal(item(paidAdvance, "RENTAL").outstanding, 0);
+  // 预付租金还没收：还欠 800（以前那一行记 800 已付，把它盖掉了）
+  assert.equal(item([marker], "RENTAL").outstanding, 800);
 });
 
 test("Pro-rata 账单没办法一次付清（分 2 次收）→ 付清，账单可以整理掉", () => {

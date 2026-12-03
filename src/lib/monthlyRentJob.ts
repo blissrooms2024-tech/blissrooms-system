@@ -97,8 +97,11 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             tenantName: c.tenantName,
             periodMonth,
             type: "RENTAL",
-            amountDue: c.roomRental,
-            amountPaid: c.roomRental,
+            // A marker only: the money is the booking already recorded (and the contract's
+            // monthly amount already counts as the advance), so RM0 here — otherwise the month
+            // counts twice in 总款 / 已收, and as income twice (docs/RULES.md 第 5、8 条).
+            amountDue: 0,
+            amountPaid: 0,
             dueDate,
             paidDate: new Date(),
             status: "Paid",
@@ -164,8 +167,8 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             tenantName: c.tenantName,
             periodMonth,
             type: "CARPARK",
-            amountDue: c.carparkRental,
-            amountPaid: c.carparkRental,
+            amountDue: 0, // marker only, as the RENTAL one above
+            amountPaid: 0,
             dueDate,
             paidDate: new Date(),
             status: "Paid",
