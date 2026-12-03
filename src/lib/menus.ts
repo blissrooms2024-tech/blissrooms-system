@@ -55,6 +55,7 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/agent-tenants", label: "📋 Tenant 进度", labelEn: "📋 Tenant Progress" },
     { href: "/agent-commission", label: "💰 我的佣金", labelEn: "💰 My Commission" },
     { href: "/agent-payslip", label: "📑 我的 Payslip", labelEn: "📑 My Payslip" },
+    { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
     { href: "/rooms", label: "🏠 空房", labelEn: "🏠 Vacant Rooms" },
     { href: "/contracts", label: "📄 我的合同", labelEn: "📄 My Contracts" },
     { href: "/todos", label: "✅ 待办", labelEn: "✅ To-dos" },

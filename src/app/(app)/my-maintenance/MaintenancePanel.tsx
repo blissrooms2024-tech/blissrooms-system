@@ -9,6 +9,7 @@ import { maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import { CARD, CardTitle } from "@/components/PageUI";
+import FilePicker from "@/components/FilePicker";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -143,11 +144,9 @@ export default function MaintenancePanel({ contractCode }: { contractCode: strin
             <p className="mb-1.5 text-xs text-gray-500">
               {t("请拍坏掉的地方，我们看了照片比较快安排师傅。", "Photograph what's broken — it helps us send the right technician faster.")}
             </p>
-            <input
-              type="file"
+            <FilePicker
+              onFiles={(f) => f[0] && addPhoto(f[0])}
               accept="image/*"
-              onChange={(e) => e.target.files?.[0] && addPhoto(e.target.files[0])}
-              className="block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2.5 sm:file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark"
             />
             {photos.length > 0 && (
               <div className="mt-2 flex gap-2">

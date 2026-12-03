@@ -5,6 +5,7 @@ import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 
 export default function ContractPdfModal({
@@ -90,12 +91,10 @@ export default function ContractPdfModal({
             <div className="mb-3.5 text-sm text-gray-400">{t("还没上传", "Not uploaded yet")}</div>
           )}
 
-          <input
-            type="file"
+          <FilePicker
+            onFiles={(f) => f[0] && upload(f[0])}
             accept="application/pdf"
             disabled={uploading}
-            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
-            className="block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
           />
           {uploading && <span className="mt-2 block text-sm text-gray-500">{t("上传中...", "Uploading...")}</span>}
           {pdfLink && (

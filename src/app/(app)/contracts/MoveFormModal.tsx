@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { MOVE_ITEMS, MoveItem } from "@/lib/moveItems";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import { isPdfUrl } from "@/lib/format";
+import FilePicker from "@/components/FilePicker";
 
 
 type MoveType = "MoveIn" | "MoveOut";
@@ -264,12 +265,10 @@ export function MoveFormPanel({
               </div>
               {!readOnly && (
                 <>
-                  <input
-                    type="file"
+                  <FilePicker
+                    onFiles={(f) => f[0] && uploadPhoto(it, f[0])}
                     accept="image/*,application/pdf"
                     disabled={uploadingKey === it.key}
-                    onChange={(e) => e.target.files?.[0] && uploadPhoto(it, e.target.files[0])}
-                    className="block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2.5 sm:file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
                   />
                   <span className="mt-1 block text-xs text-gray-400 sm:ml-1.5 sm:mt-0 sm:inline">{uploadingKey === it.key ? t("上传中...", "Uploading...") + " · " : ""}{t(`最多${it.max}张`, `Max ${it.max} photos`)}</span>
                 </>

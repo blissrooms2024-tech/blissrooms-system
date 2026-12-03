@@ -15,6 +15,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   MaintenanceRequest: ["photos", "workerBeforePhotos", "workerAfterPhotos"],
   UtilityBillRun: ["details"],
   ContractAmendment: ["changes"],
+  ExpenseClaim: ["history"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */

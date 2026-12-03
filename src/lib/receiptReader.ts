@@ -4,7 +4,7 @@ import path from "path";
 import { get } from "@vercel/blob";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
-import { MANUAL_EXPENSE_CATEGORIES } from "@/lib/config";
+import { CLAIM_CATEGORIES, sameDaySameAmount } from "@/lib/claims";
 import { cleanReading, sameReceipt, type Reading, type ReceiptKey, type UnitRef } from "@/lib/receiptMatch";
 
 /**
@@ -64,7 +64,7 @@ const SCHEMA = {
     merchant: { type: "string" },
     receipt_no: { type: "string" },
     items: { type: "string" },
-    category: { type: "string", enum: [...MANUAL_EXPENSE_CATEGORIES] },
+    category: { type: "string", enum: [...CLAIM_CATEGORIES, "MEAL"] },
     other_label: { type: "string" },
     account_numbers: { type: "array", items: { type: "string" } },
     address: { type: "string" },
@@ -84,7 +84,7 @@ function instructions(today: string, lang: "zh" | "en") {
 - merchant: who was paid — the shop, company or person (e.g. "MR DIY", "Tenaga Nasional", "Ah Seng Plumbing"). "" if unknown.
 - receipt_no: the receipt / invoice / bill number ("Resit No", "Invoice No", "No. Bil"); never a phone or account number. "" if none.
 - items: what was bought or paid for, under 60 characters, in ${language}, keeping product names as printed (e.g. "灯泡 ×2、胶带" or "Light bulbs ×2, tape"). For a bill, what and which period (e.g. "电费 10月" or "Electricity, Oct").
-- category: WATER (water and sewerage bills: Air Selangor, PBAPP, SAJ, Indah Water), ELECTRIC (TNB), WIFI (home internet: Unifi, TIME, Maxis, CelcomDigi fibre), CLEANING (cleaning services), MAINTENANCE (repair work or labour: plumber, electrician, aircon service, locksmith), SUPPLIES (household or repair supplies: Mr DIY, Eco-Shop, hardware shops, bulbs, cleaning products, tools), FURNITURE (furniture and appliances), TRANSPORT (petrol, toll, parking, Grab rides), ADVERTISING (ads, Facebook boosts, signage), OFFICE (stationery, printing, phone bills), OTHER (anything else).
+- category: WATER (water and sewerage bills: Air Selangor, PBAPP, SAJ, Indah Water), ELECTRIC (TNB), WIFI (home internet: Unifi, TIME, Maxis, CelcomDigi fibre), CLEANING (cleaning services and cleaning products), MAINTENANCE (repair work or labour — plumber, electrician, aircon service, locksmith — and repair supplies or furniture from Mr DIY, Eco-Shop or hardware shops: bulbs, tools, parts), TRANSPORT (petrol, toll, parking, Grab rides), OFFICE (stationery, printing, phone bills), MEAL (any restaurant, cafe or food receipt — the person says themselves whether it was 招待 or a staff meal), OTHER (anything else).
 - other_label: only for OTHER, a 2–6 word name for the expense in ${language} (e.g. "灭虫费" or "Pest control"); otherwise "".
 - account_numbers: utility or internet account numbers printed (TNB "No. Akaun", water, Indah Water, internet). [] if none.
 - address: the address the receipt or bill is for (bill-to, service or delivery address, e.g. "B-12-03, Pixel City Residence"), not the shop's own address. "" if none.
@@ -142,7 +142,7 @@ export async function readReceipts(urls: string[], lang: "zh" | "en", today: str
       if (!answer || body.stop_reason === "refusal" || body.stop_reason === "max_tokens") return { ok: false, reason: body.stop_reason ?? "empty" };
       raw = JSON.parse(answer);
     }
-    return { ok: true, reading: cleanReading(raw, today, MANUAL_EXPENSE_CATEGORIES) };
+    return { ok: true, reading: cleanReading(raw, today, CLAIM_CATEGORIES) };
   } catch (e) {
     console.error("[receipt] read failed", e);
     return { ok: false, reason: (e as Error).name === "TimeoutError" ? "timeout" : "error" };
@@ -203,23 +203,49 @@ export interface SameReceiptClaim {
   status: string;
 }
 
-/** Claims (not rejected, last ~13 months) that look like this same receipt. */
-export async function findSameReceipt(key: ReceiptKey): Promise<SameReceiptClaim[]> {
-  if (!key.receiptNo && !key.merchant) return [];
+/** Claims (not rejected, last ~13 months) that look like this same receipt — or the same person
+ * claiming the same amount on the same day (docs/RULES.md 第 17 条). `exceptCode` leaves out the
+ * claim being edited. */
+export async function findSameReceipt(
+  key: ReceiptKey & { submittedById?: string; exceptCode?: string }
+): Promise<SameReceiptClaim[]> {
+  if (!key.receiptNo && !key.merchant && !key.submittedById) return [];
   const rows = await prisma.expenseClaim.findMany({
     where: {
       status: { not: "REJECTED" },
       createdAt: { gte: new Date(Date.now() - 400 * 86_400_000) },
-      OR: [{ receiptNo: { not: null } }, { merchant: { not: null } }],
+      ...(key.exceptCode ? { claimCode: { not: key.exceptCode } } : {}),
+      OR: [
+        { receiptNo: { not: null } },
+        { merchant: { not: null } },
+        ...(key.submittedById ? [{ submittedById: key.submittedById }] : []),
+      ],
     },
-    select: { claimCode: true, submittedByName: true, amount: true, expenseDate: true, merchant: true, receiptNo: true, status: true },
+    select: {
+      claimCode: true,
+      submittedById: true,
+      submittedByName: true,
+      amount: true,
+      expenseDate: true,
+      merchant: true,
+      receiptNo: true,
+      status: true,
+    },
     orderBy: { createdAt: "desc" },
     take: 1000,
   });
   return rows
-    .filter((c) =>
-      sameReceipt(key, { merchant: c.merchant, receiptNo: c.receiptNo, amount: Number(c.amount), date: c.expenseDate.toISOString().slice(0, 10) })
-    )
+    .filter((c) => {
+      const date = c.expenseDate.toISOString().slice(0, 10);
+      const amount = Number(c.amount);
+      if ((key.receiptNo || key.merchant) && sameReceipt(key, { merchant: c.merchant, receiptNo: c.receiptNo, amount, date })) return true;
+      return (
+        !!key.submittedById &&
+        key.amount != null &&
+        !!key.date &&
+        sameDaySameAmount({ submittedById: key.submittedById, amount: key.amount, date: key.date }, { submittedById: c.submittedById, amount, date })
+      );
+    })
     .slice(0, 3)
     .map((c) => ({
       claimCode: c.claimCode,

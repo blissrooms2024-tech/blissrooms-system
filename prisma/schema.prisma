@@ -108,6 +108,10 @@ enum ExpenseCategory {
   ADVERTISING
   /// Stationery, printing, phone bills and other office running costs.
   OFFICE
+  /// Meals / drinks with clients, landlords or partners (招待).
+  ENTERTAINMENT
+  /// Team meals (员工餐).
+  STAFF_MEAL
   OTHER
   /// The company's own cost of a voucher given to a tenant (reward/goodwill/compensation) —
   /// only ever created alongside the matching CREDIT Payment row the voucher itself produces
@@ -123,6 +127,9 @@ enum ExpenseCategory {
 /// paid back to the staff member (transfer date recorded for audit).
 enum ClaimStatus {
   PENDING
+  /// 退回修改: the approver sent it back with a reason; the submitter fixes it and sends it again
+  /// under the same claim code (docs/RULES.md 第 17 条).
+  RETURNED
   APPROVED
   REJECTED
   PAID
@@ -601,6 +608,16 @@ model ExpenseClaim {
   /// The total the receipt photo shows, as read when the claim was made. Never edited, so a
   /// reviewer can see when the claimed amount differs from the receipt. Null = not read.
   receiptAmount   Decimal?        @db.Decimal(10, 2)
+  /// 代报: who actually typed it in when Boss / Admin claimed for someone else. Null = the
+  /// submitter themselves.
+  createdById     String?
+  createdByName   String?
+  /// Set by the phone for each claim it sends, so pressing Submit twice on a weak signal can't
+  /// make two claims (the second send just gets the first one back).
+  clientKey       String?         @unique
+  /// Every change after submitting — edits, 退回, re-sends — with who, when, why and the values
+  /// before (docs/RULES.md 第 17 条). Newest last.
+  history         Json            @default("[]")
   status          ClaimStatus     @default(PENDING)
   reviewedById    String?
   reviewedByName  String?
@@ -615,9 +632,15 @@ model ExpenseClaim {
   paidSlip        String?
   paidById        String?
   paidByName      String?
+  /// 转账 / 现金, and which company account it came out of.
+  paidMethod      String?
+  paidFrom        String?
+  /// Claims paid back together in one transfer share this code (按人一起付款).
+  payBatch        String?
   createdAt       DateTime        @default(now())
 
   @@index([status])
+  @@index([payBatch])
   @@index([submittedById])
   @@index([propertyId])
   @@index([receiptNo])

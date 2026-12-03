@@ -7,6 +7,7 @@ import { MAINTENANCE_STATUS_LABELS } from "@/lib/config";
 import { fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef from "@/components/RoomRef";
+import FilePicker from "@/components/FilePicker";
 
 interface Job {
   requestCode: string;
@@ -60,7 +61,7 @@ export default function WorkerClient() {
     load();
   }, [load]);
 
-  async function uploadPhotos(requestCode: string, slot: "before" | "after", existingCount: number, files: FileList) {
+  async function uploadPhotos(requestCode: string, slot: "before" | "after", existingCount: number, files: File[]) {
     const room = 5 - existingCount;
     if (room <= 0) {
       toast.warning("最多只能传5张照片");
@@ -248,7 +249,7 @@ function PhotoSlot({
   uploading: boolean;
   locked: boolean;
   onZoom: (url: string) => void;
-  onUpload: (files: FileList) => void;
+  onUpload: (files: File[]) => void;
 }) {
   const atLimit = photos.length >= 5;
   return (
@@ -280,17 +281,7 @@ function PhotoSlot({
       {locked ? null : atLimit ? (
         <div className="text-xs text-gray-400">已达上限</div>
       ) : (
-        <input
-          type="file"
-          accept="image/*,application/pdf"
-          multiple
-          disabled={uploading}
-          onChange={(e) => {
-            if (e.target.files?.length) onUpload(e.target.files);
-            e.target.value = "";
-          }}
-          className="block text-xs text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50"
-        />
+        <FilePicker onFiles={(f) => onUpload(f)} accept="image/*,application/pdf" multiple disabled={uploading} size="sm" showName={false} />
       )}
       {uploading && <span className="text-xs text-gray-500">上传中...</span>}
     </div>

@@ -1,127 +1,239 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { newId } from "@/lib/id";
-import { canReviewClaims, isOwnUploadUrl } from "@/lib/claims";
+import {
+  bossEditNeedsReason,
+  canApproveClaim,
+  canApproveClaims,
+  canPayClaim,
+  canWithdraw,
+  changedFields,
+  CLAIM_CATEGORIES,
+  claimPeriodMonth,
+  isOwnClaim,
+  isOwnUploadUrl,
+  MAX_RECEIPTS_PER_CLAIM,
+  statusAfterEdit,
+  submitterCanEdit,
+  type ClaimStatus,
+} from "@/lib/claims";
+import { approveClaim, expenseFields, once, payClaim, resolveClaimInput, tellApprovers, tellOwner, withHistory } from "@/lib/claimServer";
+import { findSameReceipt } from "@/lib/receiptReader";
 import { withActivity } from "@/lib/activity";
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve") }),
+  /** 退回修改: back to the submitter to fix and send again (same claim code). */
+  z.object({ action: z.literal("return"), reason: z.string().trim().min(1).max(300) }),
   z.object({ action: z.literal("reject"), reason: z.string().trim().min(1).max(300) }),
   z.object({
     action: z.literal("pay"),
-    paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    paidAt: day,
+    paidMethod: z.string().trim().max(20).optional().default(""),
+    paidFrom: z.string().trim().max(80).optional().default(""),
     paidRef: z.string().trim().max(80).optional().default(""),
     paidSlip: z.string().optional().default(""),
   }),
-  /** Boss-only undo of a mistaken approval (before it's been paid back). */
+  /** A shareholder undoing a mistaken approval (before it's been paid back). */
   z.object({ action: z.literal("unapprove") }),
+  z.object({
+    action: z.literal("edit"),
+    propertyCode: z.string().trim().default(""),
+    roomCode: z.string().trim().default(""),
+    category: z.enum(CLAIM_CATEGORIES),
+    customLabel: z.string().trim().max(60).default(""),
+    amount: z.coerce.number().positive().max(1_000_000),
+    expenseDate: day,
+    notes: z.string().trim().max(500).default(""),
+    merchant: z.string().trim().max(80).default(""),
+    receiptNo: z.string().trim().max(40).default(""),
+    receipts: z.array(z.string().min(1)).min(1).max(MAX_RECEIPTS_PER_CLAIM),
+    /** Why — required when a shareholder changes an approved or paid claim. */
+    reason: z.string().trim().max(300).default(""),
+    allowDuplicate: z.boolean().default(false),
+  }),
 ]);
 
-function fail(message: string, status = 400) {
-  return NextResponse.json({ success: false, message }, { status });
+function fail(message: string, status = 400, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ success: false, message, ...extra }, { status });
 }
 
 /**
- * Review actions on one claim. Rules:
- *  - only Boss/Admin, and never on a claim they submitted themselves
- *  - approve: PENDING → APPROVED, books a matching Expense (unit/room/category/amount/date)
- *  - reject:  PENDING → REJECTED with a reason the submitter can see
- *  - pay:     APPROVED → PAID, with the transfer date (required) + optional ref no. / slip
- *  - unapprove (Boss only): APPROVED → PENDING, removes the booked Expense
- * Every transition is a conditional update on the current status, so two reviewers clicking
- * at the same time can't both succeed (e.g. booking the expense twice).
+ * One claim (docs/RULES.md 第 17 条):
+ *  - approve: PENDING → APPROVED, books the expense (P&L month = receipt date). Shareholders (own ones too, marked 自批).
+ *  - return:  PENDING → RETURNED (退回修改) with a reason; the submitter fixes it and it comes back PENDING.
+ *  - reject:  PENDING / RETURNED → REJECTED with a reason.
+ *  - pay:     APPROVED → PAID with date, method, account (slip optional). Any shareholder.
+ *  - unapprove: APPROVED → PENDING, the booked expense goes.
+ *  - edit: the submitter while PENDING / RETURNED; a shareholder any time (with a reason once approved).
+ * Every change is a conditional update on the status it started from, so two people pressing at
+ * once can't both succeed, and every change is in the claim's history and the activity log.
  */
 async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ claimCode: string }> }) {
   const user = await getCurrentUser();
-  if (!user || !canReviewClaims(user)) return fail("只有 Boss / Admin 可以审批报销", 403);
+  if (!user) return fail("请重新登录", 401);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return fail("资料格式不对");
+  if (!parsed.success) {
+    const missing = parsed.error.issues[0]?.path[0];
+    return fail(missing === "reason" ? "请写原因" : missing === "receipts" ? "请至少上传一张单据照片" : "资料格式不对");
+  }
   const body = parsed.data;
 
   const { claimCode } = await params;
   const claim = await prisma.expenseClaim.findUnique({ where: { claimCode } });
   if (!claim) return fail("找不到这笔报销", 404);
-  if (claim.submittedById === user.sub) return fail("不能审批或付款给自己的报销，请让 Boss 或另一位 Admin 处理", 403);
-
+  const status = claim.status as ClaimStatus;
+  const by = { sub: user.sub, name: user.name };
   const now = new Date();
 
   if (body.action === "approve") {
-    if (claim.status !== "PENDING") return fail("这笔报销已经处理过了", 409);
-    const expenseCode = await newId("EX");
-    const ok = await prisma.$transaction(async (tx) => {
-      const expense = await tx.expense.create({
-        data: {
-          expenseCode,
-          propertyId: claim.propertyId,
-          roomId: claim.roomId,
-          category: claim.category,
-          customLabel: claim.customLabel,
-          amount: claim.amount,
-          periodMonth: claim.periodMonth,
-          expenseDate: claim.expenseDate,
-          notes: [`报销 ${claim.claimCode} · ${claim.submittedByName}`, claim.merchant, claim.notes].filter(Boolean).join(" — "),
-          recordedBy: user.name,
-        },
-      });
-      const updated = await tx.expenseClaim.updateMany({
-        where: { id: claim.id, status: "PENDING" },
-        data: { status: "APPROVED", expenseId: expense.id, reviewedById: user.sub, reviewedByName: user.name, reviewedAt: now },
-      });
-      if (updated.count !== 1) throw new Error("ALREADY_HANDLED");
-      return true;
-    }).catch((e: Error) => (e.message === "ALREADY_HANDLED" ? false : Promise.reject(e)));
+    if (!canApproveClaim(user, claim)) {
+      return fail("只有股东（Boss）可以批准报销", 403);
+    }
+    if (status !== "PENDING") return fail("这笔报销已经处理过了", 409);
+    let expenseCode: string | null = null;
+    const ok = await once(async (tx) => {
+      expenseCode = await approveClaim(tx, claim, by, now);
+    });
     if (!ok) return fail("这笔报销已经处理过了", 409);
+    after(() => tellOwner(claim.submittedById, "approved", [claim], {}, user.name));
     return NextResponse.json({ success: true, message: `✅ 已批准 ${claimCode}，已记入支出 ${expenseCode}` });
   }
 
-  if (body.action === "reject") {
+  if (body.action === "return" || body.action === "reject") {
+    if (!canApproveClaim(user, claim)) return fail("只有股东（Boss）可以退回或拒绝报销", 403);
+    const from: ClaimStatus[] = body.action === "return" ? ["PENDING"] : ["PENDING", "RETURNED"];
     const updated = await prisma.expenseClaim.updateMany({
-      where: { id: claim.id, status: "PENDING" },
-      data: { status: "REJECTED", rejectReason: body.reason, reviewedById: user.sub, reviewedByName: user.name, reviewedAt: now },
+      where: { id: claim.id, status: { in: from } },
+      data: {
+        status: body.action === "return" ? "RETURNED" : "REJECTED",
+        rejectReason: body.reason,
+        reviewedById: user.sub,
+        reviewedByName: user.name,
+        reviewedAt: now,
+        history: withHistory(claim, { by: user.name, action: body.action, reason: body.reason }),
+      },
     });
     if (updated.count !== 1) return fail("这笔报销已经处理过了", 409);
-    return NextResponse.json({ success: true, message: `已拒绝 ${claimCode}` });
+    after(() => tellOwner(claim.submittedById, body.action === "return" ? "returned" : "rejected", [claim], { reason: body.reason }, user.name));
+    return NextResponse.json({ success: true, message: body.action === "return" ? `已退回 ${claimCode}，等提交人修改` : `已拒绝 ${claimCode}` });
   }
 
   if (body.action === "pay") {
+    if (!canPayClaim(user)) return fail("只有股东（Boss）可以记录付款", 403);
     const paidAt = new Date(`${body.paidAt}T00:00:00.000Z`);
-    if (isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 24 * 3600 * 1000) return fail("转账日期不能是未来");
+    if (isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 24 * 3600 * 1000) return fail("付款日期不能是未来");
     if (body.paidSlip && !isOwnUploadUrl(body.paidSlip)) return fail("转账单文件无效，请重新上传");
-    const updated = await prisma.expenseClaim.updateMany({
-      where: { id: claim.id, status: "APPROVED" },
-      data: {
-        status: "PAID",
-        paidAt,
-        paidRef: body.paidRef || null,
-        paidSlip: body.paidSlip || null,
-        paidById: user.sub,
-        paidByName: user.name,
-      },
-    });
-    if (updated.count !== 1) return fail(claim.status === "PAID" ? "这笔已经记录付款了" : "要先批准才能记录付款", 409);
+    const ok = await once((tx) => payClaim(tx, claim, by, { ...body, paidAt, payBatch: null }));
+    if (!ok) return fail(status === "PAID" ? "这笔已经记录付款了" : "要先批准才能记录付款", 409);
+    after(() => tellOwner(claim.submittedById, "paid", [claim], { paidAt: body.paidAt, paidMethod: body.paidMethod }, user.name));
     return NextResponse.json({ success: true, message: `✅ 已记录付款给 ${claim.submittedByName}（${body.paidAt}）` });
   }
 
-  // unapprove
-  if (user.role !== "BOSS") return fail("只有 Boss 可以撤销批准", 403);
-  if (claim.status !== "APPROVED") return fail(claim.status === "PAID" ? "已经付款的报销不能撤销" : "这笔报销不是已批准状态", 409);
-  const ok = await prisma.$transaction(async (tx) => {
-    const updated = await tx.expenseClaim.updateMany({
-      where: { id: claim.id, status: "APPROVED" },
-      data: { status: "PENDING", expenseId: null, reviewedById: null, reviewedByName: null, reviewedAt: null },
+  if (body.action === "unapprove") {
+    if (!canApproveClaims(user)) return fail("只有股东（Boss）可以撤销批准", 403);
+    if (status !== "APPROVED") return fail(status === "PAID" ? "已经付款的报销不能撤销" : "这笔报销不是已批准状态", 409);
+    const ok = await once(async (tx) => {
+      const updated = await tx.expenseClaim.updateMany({
+        where: { id: claim.id, status: "APPROVED" },
+        data: {
+          status: "PENDING",
+          expenseId: null,
+          reviewedById: null,
+          reviewedByName: null,
+          reviewedAt: null,
+          history: withHistory(claim, { by: user.name, action: "unapprove" }),
+        },
+      });
+      if (updated.count !== 1) throw new Error("ALREADY_HANDLED");
+      if (claim.expenseId) await tx.expense.delete({ where: { id: claim.expenseId } });
     });
-    if (updated.count !== 1) throw new Error("ALREADY_HANDLED");
-    if (claim.expenseId) await tx.expense.delete({ where: { id: claim.expenseId } });
-    return true;
-  }).catch((e: Error) => (e.message === "ALREADY_HANDLED" ? false : Promise.reject(e)));
+    if (!ok) return fail("这笔报销状态已经变了，请刷新", 409);
+    return NextResponse.json({ success: true, message: `已撤销批准，${claimCode} 回到待审批，相关支出已删除` });
+  }
+
+  // edit
+  const asSubmitter = isOwnClaim(user, claim) && submitterCanEdit(status);
+  const asBoss = canApproveClaims(user) && status !== "REJECTED";
+  if (!asSubmitter && !asBoss) {
+    return fail(submitterCanEdit(status) ? "只能改自己的报销" : "已批准的报销只有股东（Boss）可以改", 403);
+  }
+  if (!asSubmitter && bossEditNeedsReason(status) && !body.reason) return fail("改已批准 / 已付款的报销，请写修改原因");
+
+  const checked = await resolveClaimInput(body);
+  if ("error" in checked) return fail(checked.error, checked.status ?? 400);
+
+  const next = {
+    propertyId: checked.propertyId,
+    roomId: checked.roomId,
+    category: body.category,
+    customLabel: body.category === "OTHER" ? body.customLabel || null : null,
+    amount: body.amount,
+    expenseDate: body.expenseDate,
+    periodMonth: claimPeriodMonth(body.expenseDate),
+    notes: body.notes || null,
+    merchant: body.merchant || null,
+    receiptNo: body.receiptNo || null,
+    receipts: body.receipts,
+  };
+  const before = changedFields(
+    { ...claim, amount: Number(claim.amount).toFixed(2), expenseDate: claim.expenseDate.toISOString().slice(0, 10) } as Record<string, unknown>,
+    { ...next, amount: body.amount.toFixed(2) }
+  );
+  const resubmit = status === "RETURNED";
+  if (!Object.keys(before).length && !resubmit) return fail("没有改动");
+
+  if (!body.allowDuplicate && ("amount" in before || "expenseDate" in before || "merchant" in before || "receiptNo" in before)) {
+    const sameAs = await findSameReceipt({
+      merchant: next.merchant,
+      receiptNo: next.receiptNo,
+      amount: body.amount,
+      date: body.expenseDate,
+      submittedById: claim.submittedById,
+      exceptCode: claim.claimCode,
+    });
+    if (sameAs.length) return fail(`这张单据好像已经报过：${sameAs.map((c) => c.claimCode).join("、")}`, 409, { sameAs });
+  }
+
+  const newStatus = statusAfterEdit(status, "amount" in before);
+  const unbook = status === "APPROVED" && newStatus === "PENDING";
+  const ok = await once(async (tx) => {
+    const updated = await tx.expenseClaim.update({
+      where: { id: claim.id, status },
+      data: {
+        ...next,
+        expenseDate: checked.expenseDate,
+        status: newStatus,
+        ...(resubmit ? { rejectReason: null } : {}),
+        ...(unbook ? { expenseId: null, reviewedById: null, reviewedByName: null, reviewedAt: null } : {}),
+        history: withHistory(claim, {
+          by: user.name,
+          action: resubmit ? "resubmit" : "edit",
+          ...(body.reason ? { reason: body.reason } : {}),
+          before,
+        }),
+      },
+    });
+    if (unbook && claim.expenseId) await tx.expense.delete({ where: { id: claim.expenseId } });
+    // Approved / paid and still booked: keep the expense (and so the P&L) in step.
+    else if (updated.expenseId) await tx.expense.update({ where: { id: updated.expenseId }, data: expenseFields(updated) });
+  }).catch((e: { code?: string }) => (e.code === "P2025" ? false : Promise.reject(e)));
   if (!ok) return fail("这笔报销状态已经变了，请刷新", 409);
-  return NextResponse.json({ success: true, message: `已撤销批准，${claimCode} 回到待审批，相关支出已删除` });
+
+  if (resubmit || unbook) after(() => tellApprovers([claimCode], true, user.name));
+  const msg = resubmit
+    ? `✅ ${claimCode} 已改好，重新提交等审批`
+    : unbook
+      ? `已修改 ${claimCode}；金额改了，回到待审批（原本的支出已删除）`
+      : `✅ 已修改 ${claimCode}`;
+  return NextResponse.json({ success: true, message: msg });
 }
 
-/** Withdraw a claim that hasn't been approved: the submitter themselves, or Boss. */
+/** Withdraw a claim nobody has approved yet: the submitter (or whoever claimed for them), or a shareholder. */
 async function handleDELETE(_req: NextRequest, { params }: { params: Promise<{ claimCode: string }> }) {
   const user = await getCurrentUser();
   if (!user) return fail("请重新登录", 401);
@@ -129,10 +241,11 @@ async function handleDELETE(_req: NextRequest, { params }: { params: Promise<{ c
   const { claimCode } = await params;
   const claim = await prisma.expenseClaim.findUnique({ where: { claimCode } });
   if (!claim) return fail("找不到这笔报销", 404);
-  if (claim.submittedById !== user.sub && user.role !== "BOSS") return fail("只能删除自己的报销", 403);
+  if (!isOwnClaim(user, claim) && !canApproveClaims(user)) return fail("只能删除自己的报销", 403);
+  if (!canWithdraw(claim.status as ClaimStatus)) return fail("已批准或已付款的报销不能删除", 409);
 
   const deleted = await prisma.expenseClaim.deleteMany({
-    where: { id: claim.id, status: { in: ["PENDING", "REJECTED"] } },
+    where: { id: claim.id, status: { in: ["PENDING", "RETURNED", "REJECTED"] } },
   });
   if (deleted.count !== 1) return fail("已批准或已付款的报销不能删除", 409);
   return NextResponse.json({ success: true, message: `已删除 ${claimCode}` });

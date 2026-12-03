@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtMoney } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
+import FilePicker from "@/components/FilePicker";
 
 export interface WaitingBill {
   id: string;
@@ -95,16 +96,11 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
       <p className="mt-2 text-xs text-gray-600">
         {t(`请转账 ${fmtMoney(total)}，然后上传收据：`, `Transfer ${fmtMoney(total)}, then upload the slip:`)}
       </p>
-      <input
-        type="file"
+      <FilePicker
+        className="mt-1"
         accept="image/*,application/pdf"
         disabled={busy || chosen.length < 2}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) upload(f);
-        }}
-        className="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-3.5 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark disabled:opacity-50 sm:file:py-2"
+        onFiles={(f) => f[0] && upload(f[0])}
       />
       {busy && <p className="mt-1 text-xs text-gray-500">{t("上传中…", "Uploading…")}</p>}
     </div>
