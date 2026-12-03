@@ -10,6 +10,22 @@ import { renewalState } from "@/lib/renewalFollowUp";
 import { dueFollowUps, latestFollowUps } from "@/lib/renewalFollowUpServer";
 
 import { isBossUser } from "@/lib/roles";
+import { NOT_STARTED } from "@/lib/workOrders";
+import { ORDER_INCLUDE, orderRow } from "@/lib/workOrderServer";
+
+/** 维修工单 to chase today (docs/RULES.md 第 20 条): past the urgency time limit and not
+ * dispatched, or closed 7 days ago with the tenant not asked yet. */
+async function workOrderReminders() {
+  const orders = await prisma.workOrder.findMany({
+    where: { OR: [{ status: { in: NOT_STARTED } }, { status: "CLOSED", followUpAt: null }] },
+    include: ORDER_INCLUDE,
+    orderBy: { reportedDate: "asc" },
+  });
+  return orders
+    .map((o) => orderRow(o))
+    .filter((r) => r.overdue || r.followUpDue)
+    .map((r) => ({ code: r.code, roomRef: r.roomRef, problem: r.problem, assigneeName: r.assigneeName, overdue: r.overdue }));
+}
 
 /** Everything the Boss/Admin home page shows, in one call. */
 
@@ -366,6 +382,7 @@ export async function getDashboardData(viewer: { id: string; role: string; alsoB
       maintenance,
       maintenanceCount: openMaintenance.length,
       maintenanceToClose: openMaintenance.filter((m) => m.status === "PENDING_REVIEW").length,
+      workOrders: await workOrderReminders(),
       bills,
       // Units with meters whose last month hasn't been billed yet (抄表开单).
       meterBilling: {

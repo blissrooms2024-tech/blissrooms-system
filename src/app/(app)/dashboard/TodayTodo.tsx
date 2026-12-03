@@ -39,6 +39,7 @@ const KEYS = [
   "followUps",
   "expiring",
   "maintenance",
+  "workOrders",
   "bills",
   "meters",
   "claimsReview",
@@ -61,6 +62,7 @@ export function todoCountsOf(data: DashboardData, isAdmin: boolean): Record<Todo
     followUps: todo.renewalFollowUps.length,
     expiring: rooms.expiring.length,
     maintenance: todo.maintenanceCount,
+    workOrders: todo.workOrders.length,
     bills: todo.bills.length,
     meters: todo.meterBilling.units.length,
     claimsReview: claims.pending.count,
@@ -377,6 +379,28 @@ export default function TodayTodo({
         />
       )),
       more: { href: "/maintenance", label: t("去报修页", "Go to repairs") },
+    },
+    {
+      // 维修工单 reminders (docs/RULES.md 第 20 条): past the urgency time limit, or 7 days after closing.
+      key: "workOrders",
+      count: counts.workOrders,
+      label: t("张维修工单要跟进", en(counts.workOrders, "work order to chase", "work orders to chase")),
+      sub: t("超过时限还没派工，或结案满 7 天要问 tenant", "Past the time limit, or 7 days after closing"),
+      urgent: todo.workOrders.some((w) => w.overdue),
+      items: todo.workOrders.slice(0, PEEK).map((w) => (
+        <Item
+          key={w.code}
+          href={`/work-orders/${w.code}`}
+          main={
+            <>
+              <b className="font-semibold">{w.roomRef}</b> {w.problem}
+            </>
+          }
+          sub={join(w.code, w.assigneeName)}
+          right={<Pill tone={w.overdue ? "rose" : "amber"}>{w.overdue ? t("逾期", "Overdue") : t("7 天跟进", "Follow up")}</Pill>}
+        />
+      )),
+      more: { href: "/work-orders", label: t("去维修工单", "Go to work orders") },
     },
     {
       key: "bills",

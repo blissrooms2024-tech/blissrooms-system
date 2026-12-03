@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { newId } from "@/lib/id";
-import { notifyTenantBillCreated } from "@/lib/mail";
-import { tryApplyCreditToNewBill } from "@/lib/creditBalance";
+import { issueBill } from "@/lib/issueBill";
 import { withActivity } from "@/lib/activity";
 import { billsStillOwed, computeBillBreakdown, ONE_TIME_ITEMS, cents, rm } from "@/lib/billBreakdown";
 import { paymentTypeLabel } from "@/lib/config";
@@ -92,50 +90,13 @@ async function handlePOST(
     }
   }
 
-  const paymentCode = await newId("PY");
-  const payment = await prisma.payment.create({
-    data: {
-      paymentCode,
-      contractId: c.id,
-      roomCode: c.room.roomCode,
-      tenantId: c.tenantId,
-      tenantName: c.tenantName,
-      periodMonth: d.periodMonth,
-      type: d.type,
-      amountDue: d.amountDue,
-      amountPaid: 0,
-      dueDate: new Date(d.dueDate),
-      status: "PENDING",
-      recordedBy: user.name,
-      notes: d.notes,
-      customLabel: d.type === "OTHER" ? d.customLabel : null,
-    },
-  });
-
   const label = d.type === "OTHER" ? d.customLabel : d.type;
-  const settledByCredit = await tryApplyCreditToNewBill(c.id, payment.id, d.amountDue);
+  const { paymentCode, settledByCredit } = await issueBill(c, d, user.name);
   if (settledByCredit) {
-    return NextResponse.json({ success: true, message: `✅ 账单已开: ${label} RM${d.amountDue.toFixed(2)} — 已用预收余额抵扣` });
+    return NextResponse.json({ success: true, paymentCode, message: `✅ 账单已开: ${label} RM${d.amountDue.toFixed(2)} — 已用预收余额抵扣` });
   }
 
-  if (c.tenant) {
-    await notifyTenantBillCreated(
-      c.tenant,
-      {
-        paymentCode,
-        contractCode: c.contractCode,
-        roomCode: c.room.roomCode,
-        type: d.type,
-        amountDue: d.amountDue,
-        amountPaid: 0,
-        dueDate: d.dueDate,
-        periodMonth: d.periodMonth,
-      },
-      user.name
-    );
-  }
-
-  return NextResponse.json({ success: true, message: `✅ 账单已开: ${label} RM${d.amountDue.toFixed(2)}` });
+  return NextResponse.json({ success: true, paymentCode, message: `✅ 账单已开: ${label} RM${d.amountDue.toFixed(2)}` });
 }
 
 export const POST = withActivity(handlePOST);

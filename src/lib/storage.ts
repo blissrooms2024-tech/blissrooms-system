@@ -17,6 +17,10 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/heif": "heif",
   "image/gif": "gif",
   "application/pdf": "pdf",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "video/3gpp": "3gp",
 };
 
 export async function uploadDataUrl(dataUrl: string, filename: string): Promise<string> {

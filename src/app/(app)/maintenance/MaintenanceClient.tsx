@@ -648,6 +648,12 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       >
                         ✏️ {t("编辑", "Edit")}
                       </button>
+                      <Link
+                        href={`/work-orders?new=1&unit=${encodeURIComponent(unitCodeOf(r.roomCode))}&room=${encodeURIComponent(r.roomCode)}&problem=${encodeURIComponent(r.title)}&request=${encodeURIComponent(r.requestCode)}`}
+                        className="rounded-md bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand"
+                      >
+                        🛠️ {t("开维修工单", "Open work order")}
+                      </Link>
                       <button
                         onClick={() => setDeleting(r)}
                         className="rounded-md bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"

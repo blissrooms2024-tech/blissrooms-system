@@ -16,6 +16,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   UtilityBillRun: ["details"],
   ContractAmendment: ["changes"],
   ExpenseClaim: ["history"],
+  WorkOrder: ["approvals", "checklist", "history"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -63,7 +64,9 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "Contract", fk: "carparkRoomId" },
     { model: "Expense", fk: "roomId" },
     { model: "ExpenseClaim", fk: "roomId" },
+    { model: "WorkOrder", fk: "roomId" },
   ],
+  Contractor: [{ model: "WorkOrder", fk: "contractorId" }],
   User: [
     { model: "MeetingIssue", fk: "ownerId" },
     { model: "MeetingIssue", fk: "followUpId" },
@@ -91,6 +94,9 @@ export const MODEL_ORDER: readonly string[] = [
   "Expense",
   "ExpenseClaim",
   "MaintenanceRequest",
+  "Contractor",
+  "WorkOrder",
+  "PublicHoliday",
   "MoveInOutForm",
   "Voucher",
   "WarningLetter",
