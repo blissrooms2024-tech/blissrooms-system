@@ -119,7 +119,7 @@ export async function GET() {
       // The building's 押金规则 — the new-contract form works the deposits out from it.
       depositPlan: property?.building?.depositPlan ?? null,
       buildingName: property?.building?.name ?? null,
-      // 水电勾选默认值跟单位走 (docs/RULES.md 第 17 条).
+      // 水电勾选默认值跟单位走 (docs/RULES.md 第 19 条).
       utilDefaults: contractUtilDefaults(property?.building?.code, property?.info?.unitNo),
     }));
     return NextResponse.json({

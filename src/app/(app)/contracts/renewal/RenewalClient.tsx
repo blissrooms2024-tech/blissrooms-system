@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
-import { useT } from "@/components/LanguageProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { PageTitle, PillSwitch } from "@/components/PageUI";
+import { FollowUpModal, followUpLine, NextFollowUp, RenewalStatePill, type FollowUpRow } from "@/components/RenewalFollowUps";
 import { fmtDate } from "@/lib/format";
 import { FEES, RULES } from "@/lib/config";
 import { renewalDates } from "@/lib/tenure";
 import { waNumber } from "@/lib/quote";
+import { defaultNextOn, type RenewalState } from "@/lib/renewalFollowUp";
 import RoomRef from "@/components/RoomRef";
 
 interface Candidate {
@@ -21,6 +24,11 @@ interface Candidate {
   daysToExpiry: number | null;
   renewalRequestedAt: string | null;
   renewalRequestedMonths: number | null;
+  moveOutNoticeDate: string | null;
+  /** Where it stands and the newest follow-up (docs/RULES.md 第 18 条). */
+  state: RenewalState;
+  latestFollowUp: FollowUpRow | null;
+  due: { daysLate: number } | null;
   roomRental: number;
   carparkRental: number;
   securityDeposit: number;
@@ -45,10 +53,27 @@ function toWhatsAppLink(phone: string | null, tenantName: string) {
   return `https://wa.me/${wa}?text=${encodeURIComponent(renewalWhatsAppText(tenantName))}`;
 }
 
+type Filter = "all" | "due" | "none" | "following" | "renewing" | "leaving";
+const FILTERS: { key: Filter; zh: string; en: string; test: (c: Candidate) => boolean }[] = [
+  { key: "all", zh: "全部", en: "All", test: () => true },
+  { key: "due", zh: "要跟进", en: "Follow up now", test: (c) => !!c.due },
+  { key: "none", zh: "未联系", en: "Not contacted", test: (c) => c.state === "UNDECIDED" },
+  { key: "following", zh: "跟进中", en: "Following up", test: (c) => c.state === "FOLLOWING_UP" },
+  { key: "renewing", zh: "要续约", en: "Renewing", test: (c) => c.state === "RENEW_REQUESTED" },
+  { key: "leaving", zh: "不续约", en: "Not renewing", test: (c) => c.state === "MOVING_OUT" },
+];
+
 export default function RenewalClient() {
   const toast = useToast();
-  const t = useT();
+  const { locale, t } = useLanguage();
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const [today, setToday] = useState("");
+  const [me, setMe] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [followUp, setFollowUp] = useState<Candidate | null>(null);
+  /** Just opened WhatsApp for this contract — ask whether it was really sent before recording it. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [commencementDate, setCommencementDate] = useState("");
@@ -70,6 +95,8 @@ export default function RenewalClient() {
         return;
       }
       setCandidates(data.contracts);
+      setToday(data.today);
+      setMe(data.me);
     } catch {
       setError(t("出错，请稍后再试", "Something went wrong — please try again later"));
     }
@@ -80,6 +107,40 @@ export default function RenewalClient() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  const shown = useMemo(() => {
+    const f = FILTERS.find((x) => x.key === filter) ?? FILTERS[0];
+    return (candidates ?? []).filter(f.test);
+  }, [candidates, filter]);
+
+  /** 发了 → recorded as 等回复, follow up again in 3 days, same 负责人 as before (or me). */
+  async function recordSent(c: Candidate) {
+    setRecording(true);
+    try {
+      const res = await fetch(`/api/contracts/${c.contractCode}/follow-ups`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "WAITING",
+          method: "WHATSAPP",
+          contactedOn: today,
+          nextOn: defaultNextOn(today),
+          ownerId: c.latestFollowUp?.ownerId ?? me,
+        }),
+      }).then((r) => r.json());
+      if (res.success) {
+        toast.success(res.message);
+        setAsked(null);
+        load();
+      } else {
+        toast.danger(res.message);
+      }
+    } catch {
+      toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
+    } finally {
+      setRecording(false);
+    }
+  }
 
   function openRow(c: Candidate) {
     setOpenId(c.contractCode);
@@ -144,35 +205,59 @@ export default function RenewalClient() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <div className="mb-3.5 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-brand">🔄 {t("续约管理", "Renewals")}</h3>
+      <PageTitle
+        title={t("续约管理", "Renewals")}
+        count={candidates?.length}
+        subtitle={t(
+          `${RULES.EXPIRING_SOON_DAYS} 天内到期、过期 ${RULES.RENEWAL_LIST_HIDE_AFTER_DAYS} 天内的合同，和还在跟进的`,
+          `Contracts ending within ${RULES.EXPIRING_SOON_DAYS} days or up to ${RULES.RENEWAL_LIST_HIDE_AFTER_DAYS} days ago, and any still being followed up`
+        )}
+        action={
           <Link href="/contracts" className="text-sm text-gray-500 hover:underline">
-            ← {t("返回合同清单", "Back to Contracts")}
+            ← {t("合同", "Contracts")}
           </Link>
-        </div>
-        <div className="mb-3.5 rounded-lg bg-brand-light/40 p-3.5 text-sm text-gray-600">
-          {t(
-            `这里列出 ${RULES.EXPIRING_SOON_DAYS} 天内到期或已经到期的生效中合同。租客要续约的话请他们直接联系 Admin，确认后在这里帮他们开一份新合同 (可以改房租等细节)，系统会开一笔 RM${FEES.RENEWAL.toFixed(2)} 续约行政费账单，押金直接带过去不用重新交，Agent 和租客要重新签名新合同才会生效。`,
-            `This lists active contracts ending within ${RULES.EXPIRING_SOON_DAYS} days or already expired. If a tenant wants to renew, have them contact Admin directly — once confirmed, open a fresh contract here (you can adjust the rent and other details). The system creates a RM${FEES.RENEWAL.toFixed(2)} renewal admin fee bill, deposits carry over without being re-collected, and the Agent and tenant both need to sign the new contract before it takes effect.`
-          )}
-        </div>
-
-        {error && <div className="text-sm text-red-600">{error}</div>}
-        {!candidates && !error && <div className="text-sm text-gray-500">{t("载入中...", "Loading...")}</div>}
-        {candidates && candidates.length === 0 && (
-          <div className="py-6 text-center text-sm text-gray-400">{t("目前没有快到期或已到期的合同", "No contracts expiring soon or already expired")}</div>
+        }
+      />
+      <p className="text-xs leading-relaxed text-gray-500">
+        {t(
+          `先 WhatsApp 问租客要不要续约，按「跟进」记下答复和下次跟进的日期，跟进日到了首页「今日待办」和负责人的早上 email 会提醒。要续约就按「续约（开新合同）」：系统开一笔 RM${FEES.RENEWAL.toFixed(2)} 续约行政费，押金带过去不用重新交，Agent 和租客签了新合同才生效。`,
+          `WhatsApp the tenant first, then press "Follow up" to note the answer and when to follow up next — on that day 今日待办 and the owner's morning email remind you. To renew, press "Renew": a RM${FEES.RENEWAL.toFixed(2)} renewal fee bill is opened, deposits carry over, and the new contract takes effect once the Agent and tenant sign it.`
         )}
+      </p>
 
-        {candidates && candidates.length > 0 && (
-          <div className="mb-2 text-xs text-gray-500">{t(`共 ${candidates.length} 份合同`, `${candidates.length} contracts total`)}</div>
-        )}
-        {candidates && candidates.length > 0 && (
-          <div className="space-y-2.5">
-            {candidates.map((c) => (
-              <div key={c.contractCode} className="rounded-lg border border-gray-200 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div>
+      {candidates && candidates.length > 0 && (
+        <PillSwitch
+          label={t("筛选", "Filter")}
+          value={filter}
+          onChange={setFilter}
+          items={FILTERS.map((f) => ({
+            key: f.key,
+            label: (
+              <>
+                {locale === "en" ? f.en : f.zh} <span className="opacity-70">{candidates.filter(f.test).length}</span>
+              </>
+            ),
+          }))}
+        />
+      )}
+
+      {error && <div className="text-sm text-red-600">{error}</div>}
+      {!candidates && !error && <div className="text-sm text-gray-500">{t("载入中...", "Loading...")}</div>}
+      {candidates && shown.length === 0 && (
+        <div className="card py-6 text-center text-sm text-gray-400">
+          {candidates.length === 0 ? t("目前没有快到期或已到期的合同", "No contracts expiring soon or already expired") : t("这一栏没有合同", "Nothing here")}
+        </div>
+      )}
+
+      {shown.length > 0 && (
+        <div className="space-y-2.5">
+          {shown.map((c) => {
+            const wa = toWhatsAppLink(c.contactNumber, c.tenantName);
+            const f = c.latestFollowUp;
+            return (
+              <div key={c.contractCode} className="card">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="min-w-0">
                     <Link href={`/contracts/${c.contractCode}`} className="font-semibold text-brand hover:underline">
                       {c.contractCode}
                     </Link>{" "}
@@ -184,32 +269,42 @@ export default function RenewalClient() {
                           ({t(`已过期 ${Math.abs(c.daysToExpiry)} 天`, `${Math.abs(c.daysToExpiry)} days overdue`)})
                         </span>
                       ) : (
-                        <span className="font-semibold text-amber-600">
-                          ({t(`还剩 ${c.daysToExpiry} 天`, `${c.daysToExpiry} days left`)})
-                        </span>
+                        c.daysToExpiry !== null && (
+                          <span className="font-semibold text-amber-600">({t(`还剩 ${c.daysToExpiry} 天`, `${c.daysToExpiry} days left`)})</span>
+                        )
                       )}
                     </div>
-                    {c.renewalRequestedAt && (
-                      <div className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700">
-                        🔄{" "}
-                        {t(
-                          `租客已申请续约 ${c.renewalRequestedMonths} 个月 (${fmtDate(c.renewalRequestedAt)})`,
-                          `Tenant requested a ${c.renewalRequestedMonths}-month renewal (${fmtDate(c.renewalRequestedAt)})`
-                        )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+                      <RenewalStatePill state={c.state} latest={f} tenantAsked={!!c.renewalRequestedAt} />
+                      {f ? (
+                        <span>{followUpLine(f, locale)}</span>
+                      ) : c.renewalRequestedAt ? (
+                        <span>
+                          {t(
+                            `租客已申请续约 ${c.renewalRequestedMonths} 个月 (${fmtDate(c.renewalRequestedAt)})`,
+                            `Tenant requested a ${c.renewalRequestedMonths}-month renewal (${fmtDate(c.renewalRequestedAt)})`
+                          )}
+                        </span>
+                      ) : c.moveOutNoticeDate ? (
+                        <span>{t(`租客登记 ${fmtDate(c.moveOutNoticeDate)} 搬出`, `Tenant moving out ${fmtDate(c.moveOutNoticeDate)}`)}</span>
+                      ) : null}
+                    </div>
+                    {f?.note && <p className="mt-1 line-clamp-2 text-sm text-gray-700">{f.note}</p>}
+                    {f && (
+                      <div className="mt-0.5 text-xs">
+                        <NextFollowUp f={f} due={c.due} />
                       </div>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {toWhatsAppLink(c.contactNumber, c.tenantName) && (
-                      <a
-                        href={toWhatsAppLink(c.contactNumber, c.tenantName)!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-soft text-sm"
-                      >
+                    {wa && (
+                      <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-soft text-sm" onClick={() => setAsked(c.contractCode)}>
                         📱 WhatsApp
                       </a>
                     )}
+                    <button onClick={() => setFollowUp(c)} className="btn-soft text-sm">
+                      📝 {t("跟进", "Follow up")}
+                    </button>
                     {openId !== c.contractCode && (
                       <button onClick={() => openRow(c)} className="btn-primary text-sm">
                         🔄 {t("续约 (开新合同)", "Renew (New Contract)")}
@@ -223,6 +318,20 @@ export default function RenewalClient() {
                     </button>
                   </div>
                 </div>
+
+                {asked === c.contractCode && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2.5 text-sm">
+                    <span className="font-medium text-amber-900">{t("WhatsApp 发了吗？", "Did the WhatsApp go out?")}</span>
+                    <button type="button" className="btn-primary text-sm" disabled={recording} onClick={() => recordSent(c)}>
+                      {recording
+                        ? t("记录中...", "Saving...")
+                        : t(`发了，记「等回复」，${fmtDate(defaultNextOn(today))} 提醒`, `Sent — mark "waiting", remind me ${fmtDate(defaultNextOn(today))}`)}
+                    </button>
+                    <button type="button" className="btn-soft text-sm" onClick={() => setAsked(null)}>
+                      {t("没发", "Not sent")}
+                    </button>
+                  </div>
+                )}
 
                 {openId === c.contractCode && (
                   <div className="mt-3 space-y-2.5 border-t border-gray-100 pt-3">
@@ -280,10 +389,19 @@ export default function RenewalClient() {
                   </div>
                 )}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </div>
+      )}
+
+      {followUp && (
+        <FollowUpModal
+          contractCode={followUp.contractCode}
+          heading={`${followUp.tenantName} · ${followUp.roomCode}`}
+          onClose={() => setFollowUp(null)}
+          onSaved={load}
+        />
+      )}
 
       <ConfirmDialog
         open={confirming}

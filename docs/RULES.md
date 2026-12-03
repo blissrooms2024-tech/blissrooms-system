@@ -211,7 +211,24 @@
 | 「股东」= `isBossUser` 说是的人（Boss 首页的汇总、报销付款这些） | `isBossUser` | |
 | 改了身份或打勾，下一个动作就生效，不用重新登入 | `getRealUser`、`proxy.ts` | |
 
-## 17. 水电项目（电费、冷气、洗衣烘干）谁付 — `src/lib/utilityDefaults.ts`（`contractUtilDefaults`、`CONTRACT_UTIL_FLAG`）
+## 18. 续约跟进 — `src/lib/renewalFollowUp.ts`（`renewalState`、`followUpDue`、`showOnRenewalList`、`agentSeesExpiring`、`followUpError`）
+
+问租客要不要续约，每联系一次就记一条（在「续约管理」按「跟进」，或者合同页的「续约跟进」）；**最新的那一条就是现在的状况**。（第 17 条留给报销。）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 结果 6 种：等回复、考虑中、要续约（几个月）、不续约、公司不续、联系不到（Chloe 2/12/2026 定） | `FOLLOW_UP_STATUSES` | |
+| 等回复、考虑中、联系不到 = 还在等，一定要填下次跟进的日期（考虑中 = 租客说几号回复），不能是过去的日子；默认 3 天后。联系日期不能是还没到的日子 | `followUpError`、`NEXT_FOLLOW_UP_DAYS` | 2/12 WhatsApp，等回复 → 5/12 再跟进 |
+| 下次跟进的日期在合约到期之后：可以存，但会提醒 | `followUpWarning` | |
+| 按「📱 WhatsApp」后先问「发了吗？」，按「发了」才记一条「等回复」（3 天后跟进，负责人照上一条或自己） | — | |
+| 每条有负责人（Boss / Admin，默认是上一条的负责人或自己）：跟进日到了（或过了）还在等，首页「今日待办」会显示，负责人早上 8 点的 email 也会列出来；过了日期变红 | `followUpDue`、`dueFollowUps` | |
+| 租客自己在系统按「我要续约」或交搬出表，也自动记成一条（方式 =「租客在系统登记」），不能改、不能删；要更正就再记一条新的 | `recordTenantAnswer` | |
+| 现在的状况看最新那一条：要续约 → 要续约；不续约 / 公司不续 → 要搬走；等回复、考虑中、联系不到 → 跟进中；没有记录 → 未联系（以前租客在系统按的照旧算）；已经开了续约合同 = 要续约 | `renewalState` | |
+| 「续约管理」列出：到期前 60 天到过期 10 天的，加上有跟进记录的。过期超过 10 天，还在等答复、或者要续约但还没开新合同的，**留到有结果为止** | `showOnRenewalList` | |
+| Agent「空房」的「快到期」：60 天内到期的房，**租客要续约的不显示**；不续约、公司不续、租客交了搬出表的，不到 60 天也会显示 | `agentSeesExpiring` | |
+| 跟进记录是公司内部的：只有 Boss / Admin 看得到，租客和 Agent 看不到 | `canFollowUp` | |
+
+## 19. 水电项目（电费、冷气、洗衣烘干）谁付 — `src/lib/utilityDefaults.ts`（`contractUtilDefaults`、`CONTRACT_UTIL_FLAG`）
 
 | 规则 | 函数 | 例子 |
 |---|---|---|

@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { notifyAdminsMoveOutNotice } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { recordTenantAnswer } from "@/lib/renewalFollowUpServer";
+import { fmtDate } from "@/lib/format";
 
 const schema = z.object({ date: z.string().trim().min(1, "请选日期") });
 
@@ -35,6 +37,8 @@ async function handlePOST(
   }
 
   await prisma.contract.update({ where: { id: c.id }, data: { moveOutNoticeDate: date } });
+  // 续约跟进 (docs/RULES.md 第 18 条): the tenant's own answer goes in the follow-up history too.
+  await recordTenantAnswer(c, user, { status: "NOT_RENEWING", note: `租客在系统登记搬出，预计 ${fmtDate(parsed.data.date)} 搬` });
 
   await notifyAdminsMoveOutNotice(c.contractCode, c.room.roomCode, c.tenantName, parsed.data.date, user.name);
 

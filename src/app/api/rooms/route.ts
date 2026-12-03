@@ -7,24 +7,36 @@ import { withActivity } from "@/lib/activity";
 import { isCheckedUnit, roomRefOf } from "@/lib/codeCheck";
 import { clashesAfter, loadCodeUnit } from "@/lib/codeCheckServer";
 import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
+import { myDay, todayMY } from "@/lib/tenure";
+import { agentSeesExpiring, renewalState } from "@/lib/renewalFollowUp";
+import { latestFollowUps, renewalOpenedFor } from "@/lib/renewalFollowUpServer";
 
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ success: false, message: "请重新登录" }, { status: 401 });
 
   // Agents need a heads-up before a room actually frees up, so they can start re-marketing
-  // it ahead of time — not just once it's already VACANT.
+  // it ahead of time — not just once it's already VACANT. 快到期 = 60 天内 (RULES.EXPIRING_SOON_DAYS),
+  // but not when the tenant is renewing, and earlier once the tenant (or the company) has said
+  // they won't renew (docs/RULES.md 第 18 条, agentSeesExpiring).
   const expiringDateByRoomId = new Map<string, Date>();
   if (user.role === "AGENT") {
-    const now = new Date();
-    // 快到期 = 60 天内, the same window as everywhere else (RULES.EXPIRING_SOON_DAYS).
-    const soon = new Date(now.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
-    const expiringContracts = await prisma.contract.findMany({
-      where: { status: "ACTIVE", expiredDate: { gte: now, lte: soon } },
-      select: { roomId: true, expiredDate: true },
+    const today = todayMY();
+    const soon = new Date(Date.parse(`${today}T00:00:00+08:00`) + (RULES.EXPIRING_SOON_DAYS + 1) * 24 * 3600 * 1000);
+    const live = await prisma.contract.findMany({
+      where: {
+        status: "ACTIVE",
+        expiredDate: { gte: new Date(Date.parse(`${today}T00:00:00+08:00`) - 24 * 3600 * 1000) },
+        OR: [{ expiredDate: { lt: soon } }, { renewalFollowUps: { some: {} } }, { moveOutNoticeDate: { not: null } }],
+      },
+      select: { id: true, contractCode: true, roomId: true, expiredDate: true, renewalRequestedAt: true, moveOutNoticeDate: true },
     });
-    for (const c of expiringContracts) {
-      if (c.expiredDate) expiringDateByRoomId.set(c.roomId, c.expiredDate);
+    const [latest, opened] = await Promise.all([latestFollowUps(live.map((c) => c.id)), renewalOpenedFor(live)]);
+    for (const c of live) {
+      const day = myDay(c.expiredDate);
+      if (!c.expiredDate || !day) continue;
+      const state = renewalState({ ...c, renewalOpened: opened.has(c.id) }, latest.get(c.id) ?? null);
+      if (agentSeesExpiring(day, state, today)) expiringDateByRoomId.set(c.roomId, c.expiredDate);
     }
   }
 

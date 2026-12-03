@@ -17,6 +17,7 @@ import { monthsBetween, myDay } from "@/lib/tenure";
 import AmendmentsPanel from "./AmendmentsPanel";
 import RemoveProrataNotice from "./RemoveProrataNotice";
 import { prorataAllowed } from "@/lib/contractDefaults";
+import { FollowUpPanel } from "@/components/RenewalFollowUps";
 
 interface ContractDetail extends ActionableContract {
   room: { roomCode: string; propertyCode: string | null; propertyName: string };
@@ -324,6 +325,9 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
       )}
 
       <AmendmentsPanel contractCode={c.contractCode} role={role} onChanged={load} />
+
+      {/* 续约跟进 (docs/RULES.md 第 18 条): the team's own notes — Boss / Admin only. */}
+      {(role === "ADMIN" || role === "BOSS") && <FollowUpPanel contractCode={c.contractCode} />}
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h3 className="mb-3.5 text-base font-semibold text-brand">👤 {t("租客资料", "Tenant Information")}</h3>
