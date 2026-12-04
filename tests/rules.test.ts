@@ -14,7 +14,7 @@ import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBre
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
-import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
@@ -656,4 +656,51 @@ test("报修：空房、整个单位、公共区域", async () => {
   assert.equal(m.maintenanceAreaLabel("COMMON", t), "公共区域");
   assert.equal(m.maintenanceAreaLabel("UNIT", t), "整个单位");
   assert.equal(m.maintenanceAreaLabel(null, t), null);
+});
+
+// ── 第 22 条：共用电表怎么分 ──────────────────────────────────────────────────
+test("共用电表：一间房一份；同一间房换了租客只算一份，算住得久的", async () => {
+  const u = await import("@/lib/utilitySplit");
+  const tn = (id: string, roomId: string, days?: number, occupants = 1) => ({
+    contractId: id, contractCode: id, roomId, roomCode: roomId, tenantName: id, occupants, days,
+    pays: { ELECTRIC: true, LAUNDRY: true, AC: true }, exempt: {},
+  });
+  const laundry = { meterId: "L", kind: "LAUNDRY" as const, roomId: null, roomCode: null, label: null, usage: 127.89, rate: 0.5 };
+  // 6 间房，06 号房 11 月换了租客：旧的住 10 天、新的住 21 天 → 6 份，不是 7 份
+  const ts = [...["01", "02", "03", "04", "05"].map((r) => tn(r, r)), tn("06-old", "06", 10), tn("06-new", "06", 21)];
+  const r = u.splitUsage([laundry], ts, "ROOM");
+  assert.equal(r.rooms, 6);
+  assert.equal(r.meters[0].shareTotal, 6);
+  const amt = (id: string) => r.tenants.find((b) => b.tenancy.contractId === id)!.total;
+  assert.equal(amt("01"), 10.66);
+  assert.equal(amt("06-new"), 10.66);
+  assert.equal(amt("06-old"), 0);
+  assert.equal(r.sharedPayer["06-old"].contractId, "06-new");
+  // 住一样久 → 算后面搬进来的那位
+  assert.equal(u.sharedPayers([tn("a", "06", 15), tn("b", "06", 15)])[0].contractId, "b");
+  // 旧的住比较久 → 算旧的
+  assert.equal(u.sharedPayers([tn("a", "06", 20), tn("b", "06", 11)])[0].contractId, "a");
+  // 按人数分电费也一样：那间房只算一位租客的人数
+  const elec = { ...laundry, meterId: "E", kind: "ELECTRIC" as const };
+  const p = u.splitUsage([elec], [tn("x", "01", 30, 2), tn("y", "02", 5, 1), tn("z", "02", 26, 3)], "PEOPLE");
+  assert.equal(p.meters[0].shareTotal, 5);
+  // 房间自己的冷气电表：两位都住过，照旧平分
+  const ac = { meterId: "A", kind: "AC" as const, roomId: "02", roomCode: "02", label: null, usage: 100, rate: 0.75 };
+  const q = u.splitUsage([ac], [tn("y", "02", 5), tn("z", "02", 26)], "ROOM");
+  assert.equal(q.tenants.find((b) => b.tenancy.contractId === "y")!.total, 37.5);
+});
+
+// ── 第 8 条：到期提醒 ─────────────────────────────────────────────────────────
+test("到期提醒：前 3 天早上、当天早上 10 点、当天晚上 10 点最后提醒", () => {
+  assert.equal(DUE_SOON_DAYS, 3);
+  // 5/12 到期：2/12 早上提醒
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-02"), "MORNING"), "SOON");
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-02"), "NIGHT"), null);
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-03"), "MORNING"), null);
+  // 5/12 当天：早上 + 晚上最后提醒
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-05"), "MORNING"), "TODAY");
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-05"), "NIGHT"), "FINAL");
+  // 6/12 开始罚，不再发到期提醒（逾期的由罚款那边处理）
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-06"), "MORNING"), null);
+  assert.equal(dueReminderFor(null, "MORNING"), null);
 });

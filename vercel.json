@@ -9,6 +9,14 @@
       "schedule": "0 4 * * *"
     },
     {
+      "path": "/api/cron/due-reminders?slot=morning",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/due-reminders?slot=night",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/cron/monthly-rent",
       "schedule": "0 5 23 * *"
     },
