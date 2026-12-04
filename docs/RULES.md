@@ -218,6 +218,7 @@
 | **租客身份跟合同走**：谁成为合同的租客（开合同、续约），账号自动加上租客身份 | `ensureTenantRole`（`src/lib/tenantRole.ts`） | Agent 自己租一间房 → 他的账号多了「租客」，切换到租客看租约、账单 |
 | 租客到期停用（第 12 条）、搬走：只有租客身份的账号 → 停用；还有别的身份 → 只拿掉租客身份，其他照用 | `runDeactivateExpiredTenants`、`move-out` | |
 | 改了身份，下一个动作就生效，不用重新登入；正在用的身份被拿掉 → 只剩一个就用它，还剩几个就回去「选身份」 | `withAccountRoles`、`proxy.ts` | |
+| **合并账号**：同一个人有两个账号（例如旧的 Worker 账号），Boss / Admin 在旧账号的用户资料按「合并到另一个账号」：先列出会搬什么，确定了才搬。维修工作（和算出来的薪水）、报销、待办、会议、续约跟进、合同、账单、佣金全部搬过去；身份加上旧账号的身份；新账号没有银行资料就抄旧的。活动记录（谁做了什么）不改。旧账号留着不删，之后再决定；按错可以在活动记录「恢复」 | `mergeUsers`（`src/lib/mergeUsers.ts`） | 旧 Worker yixuanlai666 → yixuanlai1：身份变成 Boss + Admin + Agent + Worker |
 | 切换视角（Boss / Admin 看 Agent、租客、Worker 的画面）照旧；看几个身份的人时，看的是选的那个身份 | `resolveViewAs` | |
 
 ## 17. 报销 — `src/lib/claims.ts`（权限、状态、类别、重复），`src/lib/claimServer.ts`（批准记支出、付款、email）

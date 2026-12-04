@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { ROLE_LABELS, userStatusLabel, contractStatusLabel, paymentTypeLabelLocale, maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import RoomRef from "@/components/RoomRef";
+import MergeUserModal from "./MergeUserModal";
 
 interface UserInfo {
   /** Admin who also works as an Agent. */
@@ -73,6 +74,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
     agentStats: { tenantCount: number; roomCount: number; commissionPaid: number; commissionPending: number } | null;
   } | null>(null);
   const [error, setError] = useState("");
+  const [merging, setMerging] = useState(false);
 
   useEffect(() => {
     fetch(`/api/users/${userId}/detail`)
@@ -99,10 +101,18 @@ export default function UserDetailClient({ userId }: { userId: string }) {
           <h3 className="text-base font-semibold text-brand">
             👤 {user.name} <span className="text-sm font-normal text-gray-400">({user.userCode})</span>
           </h3>
-          <Link href="/users" className="text-sm text-gray-500 hover:underline">
-            ← {t("返回用户清单", "Back to Users")}
-          </Link>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setMerging(true)} className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200">
+              {t("合并到另一个账号", "Merge into another account")}
+            </button>
+            <Link href="/users" className="text-sm text-gray-500 hover:underline">
+              ← {t("返回用户清单", "Back to Users")}
+            </Link>
+          </div>
         </div>
+        {merging && (
+          <MergeUserModal from={{ userCode: user.userCode, name: user.name, email: user.email }} onClose={() => setMerging(false)} onDone={() => window.location.reload()} />
+        )}
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
           <Info label={t("身份", "Roles")}>{(user.roles?.length ? user.roles : [user.role]).map((r) => ROLE_LABELS[r] ?? r).join(" + ")}</Info>
           <Info label={t("状态", "Status")}>{userStatusLabel(user.status, locale)}</Info>
