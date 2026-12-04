@@ -9,7 +9,7 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
   if (session.role !== "BOSS" && session.role !== "ADMIN") redirect("/rooms");
 
-  const [data, quoteOptions] = await Promise.all([getDashboardData({ id: session.sub, role: session.role, alsoBoss: session.alsoBoss }), getQuoteOptions()]);
+  const [data, quoteOptions] = await Promise.all([getDashboardData({ id: session.sub, role: session.role }), getQuoteOptions()]);
   // Malaysia is UTC+8 all year, so the greeting's hour is worked out here rather than in the
   // browser — the server and the phone then render the same greeting.
   const hour = (new Date().getUTCHours() + 8) % 24;

@@ -5,7 +5,7 @@
  */
 import { isBossUser } from "./roles";
 
-type Who = { sub: string; role: string; alsoBoss?: boolean | null };
+type Who = { sub: string; role: string };
 
 export type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PAID";
 export const CLAIM_STATUSES: readonly ClaimStatus[] = ["PENDING", "RETURNED", "APPROVED", "REJECTED", "PAID"];
@@ -23,7 +23,7 @@ export function canSeeAllClaims(user: { role: string } | null): boolean {
 }
 export const canClaimForOthers = canSeeAllClaims;
 
-/** Approve / 退回修改 / reject, and record the pay-back: the shareholders (isBossUser). */
+/** Approve / 退回修改 / reject, and record the pay-back: the shareholders, working as Boss (isBossUser). */
 export function canApproveClaims(user: Who | null): boolean {
   return !!user && isBossUser(user);
 }

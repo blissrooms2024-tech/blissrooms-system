@@ -174,7 +174,7 @@ interface BillInfo {
 
 /** Fires whenever a tenant uploads a slip — every ACTIVE Admin gets pinged to go review it. */
 export async function notifyAdminsSlipUploaded(bill: BillInfo, tenantName: string, triggeredBy: string) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/payments/review`;
   // Aircon top-ups block the tenant's AC immediately, so flag these orange to catch Admin's
   // eye in the inbox and get handled faster than an ordinary slip review.
@@ -200,7 +200,7 @@ export async function notifyAdminsCombinedSlip(
   tenantName: string,
   triggeredBy: string
 ) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const total = bills.reduce((s, b) => s + b.amountPaid, 0);
   const lines = bills.map((b) => `<li>${b.label || typeLabel(b.type, b.periodMonth)}${b.label && b.periodMonth ? ` ${b.periodMonth}` : ""} — RM${b.amountPaid.toFixed(2)}</li>`).join("");
   const html = wrap(
@@ -373,7 +373,7 @@ interface MaintenanceInfo {
 
 /** Tenant submits a repair/maintenance request — every ACTIVE Admin gets pinged to review it. */
 export async function notifyAdminsMaintenanceSubmitted(req: MaintenanceInfo, tenantName: string, triggeredBy: string) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/maintenance`;
   const html = wrap(
     "New Maintenance Request",
@@ -389,7 +389,7 @@ export async function notifyAdminsMaintenanceSubmitted(req: MaintenanceInfo, ten
 /** In-house worker submits their after-photos as done — every ACTIVE Admin gets pinged to check
  * the work and close it out with a cost. */
 export async function notifyAdminsMaintenanceWorkerSubmitted(req: MaintenanceInfo, workerName: string, triggeredBy: string) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/maintenance`;
   const html = wrap(
     "Maintenance Job Submitted for Review",
@@ -445,7 +445,7 @@ export async function notifyAdminsRentEscalation(
   tenantName: string,
   daysOverdue: number
 ) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/contracts`;
   const html = wrap(
     "Rent Arrears — Action Needed",
@@ -510,7 +510,7 @@ export async function notifyTenantAccountDisabledExpired(tenant: { name: string;
 /** Same event, to every ACTIVE Admin — so it's visible and reversible (via the Users page's
  * 启用/停用 toggle) if it was premature, e.g. a renewal that hasn't been entered yet. */
 export async function notifyAdminsTenantDisabledExpired(tenant: { name: string; userCode: string }, contractCodes: string[]) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/users`;
   const html = wrap(
     "Tenant Account Auto-Disabled — Lease Expired",
@@ -532,7 +532,7 @@ export async function notifyAdminsMoveOutNotice(
   moveOutDate: string,
   triggeredBy: string
 ) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/contracts/${contractCode}`;
   const html = wrap(
     "Tenant Won't Renew — Move-Out Notice",
@@ -568,7 +568,7 @@ export async function notifyAdminsRenewalRequested(
   months: number,
   triggeredBy: string
 ) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/contracts/renewal`;
   const waNumber = toWhatsAppNumber(tenantPhone);
   const waText = encodeURIComponent(
@@ -729,7 +729,7 @@ export async function notifyTenantAmendmentCancelled(tenant: { name: string; ema
 }
 
 async function activeAdmins() {
-  return prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  return prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
 }
 
 /** The tenant signed: what the system changed, and anything Admin still has to sort out. Staff email, in Chinese. */
@@ -764,7 +764,7 @@ export async function notifyAdminsAmendmentQuestion(a: AmendmentMailInfo, questi
 /** An Agent self-registers — every ACTIVE Admin gets pinged to review and approve the account
  * before it can log in. */
 export async function notifyAdminsAgentSignup(agent: { userCode: string; name: string; email: string }, triggeredBy: string) {
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } });
   const link = `${APP_URL}/users`;
   const html = wrap(
     "New Agent Signup Pending Approval",

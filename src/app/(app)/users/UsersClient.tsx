@@ -11,8 +11,7 @@ import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface UserRow {
   /** Admin who also works as an Agent. */
-  alsoAgent?: boolean;
-  alsoBoss?: boolean;
+  roles?: string[];
   userCode: string;
   name: string;
   email: string;
@@ -140,7 +139,7 @@ export default function UsersClient() {
   const keyword = q.trim().toLowerCase();
   const filtered =
     users?.filter((u) => {
-      if (roleFilter && u.role !== roleFilter) return false;
+      if (roleFilter && !(u.roles?.length ? u.roles : [u.role]).includes(roleFilter)) return false;
       if (!keyword) return true;
       return (
         u.name.toLowerCase().includes(keyword) ||
@@ -236,9 +235,11 @@ export default function UsersClient() {
                       </Link>
                     </Td>
                     <Td>
-                      {ROLE_LABELS[u.role] ?? u.role}
-                      {u.alsoBoss && <span className="ml-1 rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">+ Boss</span>}
-                      {u.alsoAgent && <span className="ml-1 rounded bg-teal-50 px-1.5 py-0.5 text-xs text-teal-700">+ Agent</span>}
+                      {(u.roles?.length ? u.roles : [u.role]).map((r, i) => (
+                        <span key={r} className={i ? "ml-1 rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700" : ""}>
+                          {i ? `+ ${ROLE_LABELS[r] ?? r}` : (ROLE_LABELS[r] ?? r)}
+                        </span>
+                      ))}
                     </Td>
                     <Td>
                       {u.roomCode ? (

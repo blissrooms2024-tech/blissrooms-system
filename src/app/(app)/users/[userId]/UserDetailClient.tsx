@@ -9,8 +9,7 @@ import RoomRef from "@/components/RoomRef";
 
 interface UserInfo {
   /** Admin who also works as an Agent. */
-  alsoAgent?: boolean;
-  alsoBoss?: boolean;
+  roles?: string[];
   userCode: string;
   name: string;
   email: string;
@@ -105,22 +104,18 @@ export default function UserDetailClient({ userId }: { userId: string }) {
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
-          <Info label={t("角色", "Role")}>
-            {ROLE_LABELS[user.role] ?? user.role}
-            {user.alsoBoss && <span className="ml-1 text-violet-700">+ {t("也是 Boss", "also Boss")}</span>}
-            {user.alsoAgent && <span className="ml-1 text-teal-700">+ {t("也做 Agent", "also Agent")}</span>}
-          </Info>
+          <Info label={t("身份", "Roles")}>{(user.roles?.length ? user.roles : [user.role]).map((r) => ROLE_LABELS[r] ?? r).join(" + ")}</Info>
           <Info label={t("状态", "Status")}>{userStatusLabel(user.status, locale)}</Info>
           <Info label={t("Email", "Email")}>{user.email}</Info>
           <Info label={t("电话", "Phone")}>{user.phone || "-"}</Info>
           <Info label="IC">{user.ic || "-"}</Info>
           <Info label={t("验证", "Verified")}>{user.verified ? t("已验证", "Verified") : t("未验证", "Not Verified")}</Info>
-          {(user.role === "AGENT" || user.alsoAgent) && <Info label={t("佣金", "Commission")}>{t("合约月数 ÷ 12 × 月租（房租 + 车位）", "Contract months ÷ 12 × monthly rent (room + carpark)")}</Info>}
+          {(user.roles ?? [user.role]).includes("AGENT") && <Info label={t("佣金", "Commission")}>{t("合约月数 ÷ 12 × 月租（房租 + 车位）", "Contract months ÷ 12 × monthly rent (room + carpark)")}</Info>}
           <Info label={t("注册日期", "Registered")}>{fmtDate(user.createdAt)}</Info>
         </div>
       </div>
 
-      {agentStats && (user.role === "AGENT" || user.alsoAgent || agentContracts.length > 0) && (
+      {agentStats && ((user.roles ?? [user.role]).includes("AGENT") || agentContracts.length > 0) && (
         <div className="rounded-xl bg-white p-5 shadow-sm">
           <h3 className="mb-3.5 text-base font-semibold text-brand">
             💼 {t("Agent 业绩", "Agent Performance")} ({agentContracts.length})

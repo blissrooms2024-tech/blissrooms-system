@@ -21,7 +21,7 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 /** Staff who can be added to a meeting or given an issue. */
 export async function meetingPeople() {
   const users = await prisma.user.findMany({
-    where: { role: { in: [...MEETING_ROLES] }, status: "ACTIVE" },
+    where: { roles: { hasSome: [...MEETING_ROLES] }, status: "ACTIVE" },
     select: { id: true, name: true, role: true },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });

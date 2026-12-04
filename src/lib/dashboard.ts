@@ -24,7 +24,7 @@ const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - 
 /** Date-only columns hold UTC midnight of the Malaysian day. */
 const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
-export async function getDashboardData(viewer: { id: string; role: string; alsoBoss?: boolean }) {
+export async function getDashboardData(viewer: { id: string; role: string }) {
   // 报销 (docs/RULES.md 第 17 条): the shareholders approve and pay — their own claims too.
   const approver = isBossUser(viewer);
   const toReviewWhere = approver ? { status: "PENDING" as const } : { id: "-" };

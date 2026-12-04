@@ -24,7 +24,6 @@ export async function GET() {
   const expiringSoonCutoff = new Date(startOfToday.getTime() + RULES.EXPIRING_SOON_DAYS * 24 * 3600 * 1000);
 
   try {
-    const me = await prisma.user.findUnique({ where: { id: user.sub }, select: { userCode: true } });
     const [contracts, allPayments, vacantRooms, agents, escalatedRentBills] = await Promise.all([
       prisma.contract.findMany({
         where,
@@ -131,9 +130,9 @@ export async function GET() {
       vacant: vacantNums,
       vacantCarparks: vacantNums.filter((r) => r.isCarpark),
       agents,
-      // An Admin who also works as an Agent (「也做 Agent」) is the 负责 Agent on their own new
-      // contract unless they pick someone else.
-      myAgentCode: user.role === "ADMIN" ? (agents.find((a) => a.userCode === me?.userCode)?.userCode ?? null) : null,
+      // Working as Admin, a new contract starts as the company's (no commission) — to take one
+      // as its Agent, switch to the Agent identity (docs/RULES.md 第 16 条), or pick the Agent.
+      myAgentCode: null,
     });
   } catch (e) {
     console.error("[contracts/page-data]", e);

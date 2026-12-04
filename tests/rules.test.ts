@@ -238,25 +238,46 @@ test("到期、搬走、退押金的天数", () => {
   assert.equal(RULES.DEPOSIT_REFUND_DAYS, 30);
 });
 
-test("谁可以当负责 Agent：Agent，或打勾「也做 Agent」的 Admin", async () => {
+test("谁可以当负责 Agent：账号有 Agent 身份的人（不管现在用哪个身份）", async () => {
   const { isAgentUser, AGENT_USERS_WHERE } = await import("@/lib/agents");
   assert.equal(isAgentUser({ role: "AGENT" }), true);
-  assert.equal(isAgentUser({ role: "ADMIN", alsoAgent: true }), true);
-  assert.equal(isAgentUser({ role: "ADMIN", alsoAgent: false }), false);
-  assert.equal(isAgentUser({ role: "BOSS", alsoAgent: true }), false);
-  assert.equal(isAgentUser({ role: "TENANT", alsoAgent: true }), false);
-  assert.deepEqual(AGENT_USERS_WHERE.OR, [{ role: "AGENT" }, { role: "ADMIN", alsoAgent: true }]);
+  assert.equal(isAgentUser({ role: "ADMIN", roles: ["ADMIN", "AGENT"] }), true);
+  assert.equal(isAgentUser({ role: "ADMIN", roles: ["ADMIN"] }), false);
+  assert.equal(isAgentUser({ role: "TENANT", roles: ["TENANT"] }), false);
+  assert.deepEqual(AGENT_USERS_WHERE, { roles: { has: "AGENT" } });
 });
 
-test("身份：Admin 可以再「也是 Boss」「也做 Agent」；只有 Boss 的事用 isBossUser", async () => {
-  const { isBossUser, BOSS_USERS_WHERE, roleNames } = await import("@/lib/roles");
+test("身份：一个账号可以有几个身份；登入后选一个，只能做那个身份的事", async () => {
+  const { isBossUser, BOSS_USERS_WHERE, roleNames, rolesOf, hasRole, normaliseRoles } = await import("@/lib/roles");
+  // 现在用哪个身份 = session 的 role：用 Admin 身份时没有 Boss 的权力，要切换到 Boss
   assert.equal(isBossUser({ role: "BOSS" }), true);
-  assert.equal(isBossUser({ role: "ADMIN", alsoBoss: true }), true);
   assert.equal(isBossUser({ role: "ADMIN" }), false);
-  assert.equal(isBossUser({ role: "AGENT", alsoBoss: true }), false);
-  assert.deepEqual(BOSS_USERS_WHERE.OR, [{ role: "BOSS" }, { role: "ADMIN", alsoBoss: true }]);
-  // Lai Yi Xuan / Tan Phui Yian
-  assert.deepEqual(roleNames({ role: "ADMIN", alsoBoss: true, alsoAgent: true }, { ADMIN: "Admin", BOSS: "Boss", AGENT: "Agent" }), ["Admin", "Boss", "Agent"]);
+  // 账号有哪些身份
+  const lai = { role: "ADMIN", roles: ["ADMIN", "BOSS", "AGENT"] };
+  assert.deepEqual(rolesOf(lai), ["BOSS", "ADMIN", "AGENT"]);
+  assert.equal(hasRole(lai, "BOSS"), true);
+  assert.equal(hasRole(lai, "WORKER"), false);
+  assert.deepEqual(rolesOf({ role: "TENANT" }), ["TENANT"]); // 旧账号只有 role
+  assert.deepEqual(BOSS_USERS_WHERE, { roles: { has: "BOSS" } });
+  assert.deepEqual(roleNames(lai, { ADMIN: "Admin", BOSS: "Boss", AGENT: "Agent" }), ["Boss", "Admin", "Agent"]);
+  // 存的时候：主要身份排第一，不认识的不要，空的不行
+  assert.deepEqual(normaliseRoles(["AGENT", "ADMIN", "X"], "ADMIN"), { role: "ADMIN", roles: ["ADMIN", "AGENT"] });
+  assert.deepEqual(normaliseRoles(["WORKER", "TENANT"]), { role: "TENANT", roles: ["TENANT", "WORKER"] });
+  assert.equal(normaliseRoles([]), null);
+});
+
+test("身份：登入时只有一个身份直接进；几个身份先选；被拿掉的身份退回去重选", async () => {
+  process.env.AUTH_SECRET ??= "test-secret";
+  const { signInRole, withAccountRoles } = await import("@/lib/auth/session");
+  assert.deepEqual(signInRole({ role: "AGENT", roles: ["AGENT"] }), { role: "AGENT", roles: ["AGENT"], pickRole: false });
+  assert.deepEqual(signInRole({ role: "ADMIN", roles: ["ADMIN", "WORKER"] }), { role: "ADMIN", roles: ["ADMIN", "WORKER"], pickRole: true });
+  const s = { sub: "u1", userCode: "U1", name: "A", email: "a@x", verified: true };
+  // 用 Worker 身份中，账号还有 Worker → 照用
+  assert.deepEqual(withAccountRoles({ ...s, role: "WORKER" }, { role: "ADMIN", roles: ["ADMIN", "WORKER"] }), { ...s, role: "WORKER", roles: ["ADMIN", "WORKER"], pickRole: false });
+  // Admin 把 Worker 拿掉了 → 只剩一个就用它
+  assert.equal(withAccountRoles({ ...s, role: "WORKER" }, { role: "ADMIN", roles: ["ADMIN"] }).role, "ADMIN");
+  // 还剩几个 → 重新选
+  assert.equal(withAccountRoles({ ...s, role: "WORKER" }, { role: "ADMIN", roles: ["ADMIN", "AGENT"] }).pickRole, true);
 });
 
 test("租客取消 + 没收 Booking：Agent 拿半个月租金（房租 + 车位），马上待发；这张合同还欠 = 0", () => {
@@ -526,7 +547,9 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   const c = await import("@/lib/claims");
   const boss = { sub: "u1", role: "BOSS" };
-  const yx = { sub: "u2", role: "ADMIN", alsoBoss: true };
+  // Lai Yi Xuan（Admin + Boss + Agent）用 Boss 身份时才可以批；用 Admin 身份就不行
+  const yx = { sub: "u2", role: "BOSS" };
+  const yxAsAdmin = { sub: "u2", role: "ADMIN" };
   const admin = { sub: "u3", role: "ADMIN" };
   const agent = { sub: "u4", role: "AGENT" };
   assert.equal(c.canSubmitClaims(agent), true);
@@ -539,6 +562,7 @@ test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(boss, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(admin, { submittedById: "u4" }), false);
+  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u4" }), false);
   // 付款：股东都可以，包括自己的
   assert.equal(c.canPayClaim(yx), true);
   assert.equal(c.canPayClaim(admin), false);

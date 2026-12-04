@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth/password";
-import { createSessionToken, setSessionCookie, clearViewAsCookie } from "@/lib/auth/session";
+import { createSessionToken, setSessionCookie, clearViewAsCookie, signInRole } from "@/lib/auth/session";
+import { ROLE_HOME } from "@/lib/roleHome";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().min(1),
@@ -37,7 +38,8 @@ export async function POST(req: NextRequest) {
   // logging into their own account just because they also happen to be the tenant on a
   // contract of their own, and not a Tenant who's never had a contract yet (a fresh signup
   // still needs to be able to log in and see the "还没有租约" empty state).
-  if (user.role === "TENANT") {
+  const start = signInRole(user);
+  if (start.roles.length === 1 && start.role === "TENANT") {
     const contracts = await prisma.contract.findMany({
       where: { tenantId: user.id },
       select: { expiredDate: true },
@@ -59,7 +61,8 @@ export async function POST(req: NextRequest) {
     userCode: user.userCode,
     name: user.name,
     email: user.email,
-    role: user.role,
+    role: start.role,
+    pickRole: start.pickRole,
     verified: user.verified,
   });
   await setSessionCookie(token);
@@ -68,11 +71,14 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     success: true,
+    // Several identities → pick one first (docs/RULES.md 第 16 条); otherwise straight home.
+    home: start.pickRole ? "/choose-role" : (ROLE_HOME[start.role] ?? "/"),
     user: {
       userCode: user.userCode,
       name: user.name,
       email: user.email,
-      role: user.role,
+      role: start.role,
+      roles: start.roles,
       verified: user.verified,
     },
   });

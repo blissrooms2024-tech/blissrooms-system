@@ -7,7 +7,7 @@ import ActionTile from "@/components/ActionTile";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
-import { IconBank, IconBook, IconChevronRight, IconCopy, IconEye, IconGlobe, IconLock, IconLogout, IconUser } from "@/components/icons";
+import { IconBank, IconBook, IconChevronRight, IconCopy, IconEye, IconGlobe, IconLock, IconLogout, IconUser, IconUsers } from "@/components/icons";
 import { OPEN_VIEW_AS } from "@/components/ViewAsSheet";
 import { AGENT_MORE_GROUPS, NAV_GROUPS, TENANT_NAV_GROUPS, navMeta, plainLabel, TONE_CLASS, type NavIcon } from "@/components/navMeta";
 import { startWelcomeTour } from "@/components/AgentTour";
@@ -15,22 +15,18 @@ import { SupportList } from "@/components/SupportContact";
 import { MENUS } from "@/lib/menus";
 import { COMPANY, ROLE_LABELS } from "@/lib/config";
 import { ROLE_HOME } from "@/lib/roleHome";
+import { OPEN_ROLE_SWITCH, roleName } from "@/components/RoleSwitch";
 
 type Group = { key: string; zh: string; en: string; hrefs: string[] };
 
 /** 更多's groups for a role: Boss / Admin by page area, tenants by 租约 / 付款 / 居住服务, Agents by
- * 租房 / 佣金 / 团队 (plus the tenant groups when they also rent a room). Anything left over goes
- * under 其他, so no page is ever missing. */
-function moreGroups(role: string, hrefs: string[], alsoTenant: boolean): Group[] {
+ * 租房 / 佣金 / 团队. Anything left over goes under 其他, so no page is ever missing. */
+function moreGroups(role: string, hrefs: string[]): Group[] {
   const byMeta = (defs: { key: string; zh: string; en: string }[]) =>
     defs.map((g) => ({ ...g, hrefs: hrefs.filter((h) => navMeta(h).group === g.key) }));
-  const tenantHrefs = new Set(MENUS.TENANT.map((m) => m.href));
   const groups: Group[] =
     role === "AGENT"
-      ? [
-          ...AGENT_MORE_GROUPS.map((g) => ({ ...g, hrefs: g.hrefs.filter((h) => hrefs.includes(h)) })),
-          ...(alsoTenant ? byMeta(TENANT_NAV_GROUPS).map((g) => ({ ...g, hrefs: g.hrefs.filter((h) => tenantHrefs.has(h)) })) : []),
-        ]
+      ? AGENT_MORE_GROUPS.map((g) => ({ ...g, hrefs: g.hrefs.filter((h) => hrefs.includes(h)) }))
       : byMeta(role === "TENANT" ? TENANT_NAV_GROUPS : NAV_GROUPS);
   const used = new Set(groups.flatMap((g) => g.hrefs));
   const rest = hrefs.filter((h) => !used.has(h));
@@ -65,7 +61,7 @@ function Row({ icon: Icon, label, href, onClick, right }: { icon: NavIcon; label
   return <div className={cls}>{body}</div>;
 }
 
-export default function MoreClient({ user, isAlsoTenant = false, viewing = false }: { user: User; isAlsoTenant?: boolean; viewing?: boolean }) {
+export default function MoreClient({ user, canSwitchRole = false, viewing = false }: { user: User; canSwitchRole?: boolean; viewing?: boolean }) {
   const { t, locale, setLocale } = useLanguage();
   const toast = useToast();
   const router = useRouter();
@@ -73,7 +69,7 @@ export default function MoreClient({ user, isAlsoTenant = false, viewing = false
   const [badges, setBadges] = useState<Record<string, number>>({});
 
   const manager = user.role === "BOSS" || user.role === "ADMIN";
-  const tenantPages = user.role === "TENANT" || isAlsoTenant;
+  const tenantPages = user.role === "TENANT";
 
   useEffect(() => {
     let live = true;
@@ -116,9 +112,9 @@ export default function MoreClient({ user, isAlsoTenant = false, viewing = false
 
   // The bottom bar's 首页 isn't repeated here.
   const home = user.role === "AGENT" ? "/agent-dashboard" : (ROLE_HOME[user.role] ?? "/dashboard");
-  const menu = [...(MENUS[user.role] ?? []), ...(isAlsoTenant ? MENUS.TENANT : [])].filter((m, i, all) => m.href !== home && m.href !== "/my-home" && all.findIndex((x) => x.href === m.href) === i);
+  const menu = (MENUS[user.role] ?? []).filter((m) => m.href !== home && m.href !== "/my-home");
   const labelOf = new Map(menu.map((m) => [m.href, m]));
-  const groups = moreGroups(user.role, menu.map((m) => m.href), isAlsoTenant);
+  const groups = moreGroups(user.role, menu.map((m) => m.href));
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -186,6 +182,13 @@ export default function MoreClient({ user, isAlsoTenant = false, viewing = false
       <section>
         <h2 className="mb-1.5 px-1 text-sm font-semibold text-gray-500">{t("设置", "Settings")}</h2>
         <div className="divide-y divide-gray-100 overflow-hidden rounded-3xl bg-white shadow-sm">
+          {canSwitchRole && (
+            <Row
+              icon={IconUsers}
+              label={t(`切换身份（现在：${roleName(user.role, t)}）`, `Switch role (now: ${roleName(user.role, t)})`)}
+              onClick={() => window.dispatchEvent(new Event(OPEN_ROLE_SWITCH))}
+            />
+          )}
           {(manager || viewing) && (
             <Row
               icon={IconEye}

@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     // 代报: who Boss / Admin can claim for.
     forOthers
       ? prisma.user.findMany({
-          where: { status: "ACTIVE", role: { in: [...CLAIM_SUBMIT_ROLES] } },
+          where: { status: "ACTIVE", roles: { hasSome: [...CLAIM_SUBMIT_ROLES] } },
           select: { userCode: true, name: true },
           orderBy: { name: "asc" },
         })

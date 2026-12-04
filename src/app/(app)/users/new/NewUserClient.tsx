@@ -3,14 +3,14 @@
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ROLE_LABELS } from "@/lib/config";
+import RolePicker from "@/components/RolePicker";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 
 const emptyForm = {
   name: "",
   email: "",
-  role: "AGENT",
+  roles: ["AGENT"] as string[],
   phone: "",
   ic: "",
   password: "1234",
@@ -33,12 +33,16 @@ export default function NewUserClient() {
       toast.warning(t("姓名和 Email 一定要填", "Name and Email are required"));
       return;
     }
+    if (!form.roles.length) {
+      toast.warning(t("最少要选一个身份", "Pick at least one role"));
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, role: form.roles[0] }),
       });
       const data = await res.json();
       if (data.success) {
@@ -90,16 +94,11 @@ export default function NewUserClient() {
 
           <section>
             <h4 className="mb-2.5 text-sm font-semibold text-gray-500">{t("角色与登入", "Role & Login")}</h4>
+            <div className="mb-3">
+              <label className="mb-1.5 block text-sm text-gray-600">{t("身份（可以选几个）", "Roles (pick one or more)")}</label>
+              <RolePicker value={form.roles} onChange={(roles) => setForm({ ...form, roles })} />
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Field label={t("角色", "Role")}>
-                <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                  {Object.entries(ROLE_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
               <Field label={t("初始密码", "Initial Password")}>
                 <input
                   className="input"
@@ -107,7 +106,7 @@ export default function NewUserClient() {
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                 />
               </Field>
-              {form.role === "AGENT" && (
+              {form.roles.includes("AGENT") && (
                 <p className="w-full text-xs text-gray-500">
                   {t(
                     "Agent 佣金不用设：新合同自动算（合约月数 ÷ 12 × 月租，房租 + 车位），特别情况在「Agent 佣金」改金额。",

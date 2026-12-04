@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       email: d.email,
       passwordHash: await hashPassword(d.password),
       role: "AGENT",
+      roles: ["AGENT"],
       phone: d.phone,
       ic: d.ic,
       status: "PENDING",

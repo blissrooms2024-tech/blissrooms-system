@@ -35,6 +35,7 @@ async function main() {
         email: u.email,
         passwordHash: hash,
         role: u.role,
+        roles: [u.role],
         commRate: u.role === "AGENT" ? 0.5 : null,
         status: "ACTIVE",
         verified: true,

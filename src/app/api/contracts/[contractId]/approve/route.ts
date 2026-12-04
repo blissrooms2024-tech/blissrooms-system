@@ -17,7 +17,7 @@ async function handlePOST(
   const { contractId } = await params;
   const contract = await prisma.contract.findUnique({
     where: { contractCode: contractId },
-    include: { agent: { select: { role: true, alsoAgent: true } } },
+    include: { agent: { select: { role: true, roles: true } } },
   });
   if (!contract) return NextResponse.json({ success: false, message: "找不到合同" }, { status: 404 });
   if (contract.status !== "PENDING_APPROVE") {
@@ -29,9 +29,11 @@ async function handlePOST(
   // contract whose agentName hasn't been through the 补正公司 Agent backfill yet. Admin opened
   // it directly with no one entitled to commission, so there's no one to actually sign that
   // step — it's marked done automatically right here instead of leaving the flow stuck.
-  // An Admin who ticks 也做 Agent is a real agent (docs/RULES.md 第 6 条): their name stays, they
-  // sign the Agent step and earn the commission.
-  const isCompanyAgent = !isAgentUser(contract.agent);
+  // Anyone whose account has the Agent identity is a real agent (docs/RULES.md 第 6、16 条): their
+  // name stays, they sign the Agent step and earn the commission.
+  // 「公司（没有佣金）」picked on the form also means the company, even when the Admin who opened
+  // it has an Agent identity of their own.
+  const isCompanyAgent = contract.agentName === COMPANY.NAME || !isAgentUser(contract.agent);
 
   await prisma.contract.update({
     where: { contractCode: contractId },

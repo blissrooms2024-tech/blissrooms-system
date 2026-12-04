@@ -6,6 +6,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { newId } from "@/lib/id";
 import { RULES } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
+import { ALL_ROLES, normaliseRoles, rolesOf } from "@/lib/roles";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -71,8 +72,7 @@ export async function GET() {
         name: u.name,
         email: u.email,
         role: u.role,
-        alsoAgent: u.alsoAgent,
-        alsoBoss: u.alsoBoss,
+        roles: rolesOf(u),
         phone: u.phone,
         status: u.status,
         verified: u.verified,
@@ -88,7 +88,9 @@ export async function GET() {
 const createSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().toLowerCase().email(),
-  role: z.enum(["BOSS", "ADMIN", "AGENT", "TENANT", "WORKER"]),
+  /** 身份 — one or more (docs/RULES.md 第 16 条). `role` alone still works (one identity). */
+  role: z.enum(ALL_ROLES).optional(),
+  roles: z.array(z.enum(ALL_ROLES)).optional(),
   phone: z.string().trim().optional().default(""),
   ic: z.string().trim().optional().default(""),
   password: z.string().trim().optional().default("1234"),
@@ -108,6 +110,8 @@ async function handlePOST(req: NextRequest) {
     return NextResponse.json({ success: false, message: "姓名/Email/角色一定要填" }, { status: 400 });
   }
   const d = parsed.data;
+  const ids = normaliseRoles(d.roles?.length ? d.roles : d.role ? [d.role] : [], d.role);
+  if (!ids) return NextResponse.json({ success: false, message: "最少要选一个身份" }, { status: 400 });
 
   const existing = await prisma.user.findUnique({ where: { email: d.email } });
   if (existing) {
@@ -121,10 +125,14 @@ async function handlePOST(req: NextRequest) {
       name: d.name,
       email: d.email,
       passwordHash: await hashPassword(pw),
-      role: d.role,
+      role: ids.role,
+      roles: ids.roles,
+      // Old columns kept in step until the version before 多重身份 is gone (same database).
+      alsoBoss: ids.role === "ADMIN" && ids.roles.includes("BOSS"),
+      alsoAgent: ids.role === "ADMIN" && ids.roles.includes("AGENT"),
       phone: d.phone,
       ic: d.ic,
-      commRate: d.role === "AGENT" ? d.commRate || RULES.DEFAULT_COMM_RATE : null,
+      commRate: ids.roles.includes("AGENT") ? d.commRate || RULES.DEFAULT_COMM_RATE : null,
       bankName: d.bankName || null,
       bankAccountName: d.bankAccountName || null,
       bankAccountNumber: d.bankAccountNumber || null,

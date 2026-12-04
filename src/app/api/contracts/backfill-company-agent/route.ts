@@ -10,7 +10,7 @@ import { isAgentUser } from "@/lib/agents";
  * open them (e.g. "Admin (Quick Access)") instead of the company, and if still sitting in
  * PENDING_SIGN they're stuck waiting on an "Agent signature" that was never going to happen
  * (no real external Agent to sign it). Finds every contract whose assigned agent isn't an
- * agent (an AGENT-role user, or an Admin who ticked 也做 Agent — lib/agents isAgentUser) (the only way to be assigned one through the normal contract form is
+ * agent (an AGENT-role user, or any account with the Agent identity — lib/agents isAgentUser) (the only way to be assigned one through the normal contract form is
  * to pick from that role's list — anything else means Admin opened it directly) and isn't
  * already fixed, renames it to COMPANY.NAME, and auto-completes the Agent-sign step the same
  * way /approve and /renew do going forward if it's still waiting on it. */
@@ -22,14 +22,14 @@ async function handlePOST() {
 
   const contracts = await prisma.contract.findMany({
     where: { agentName: { not: COMPANY.NAME } },
-    include: { agent: { select: { role: true, alsoAgent: true } } },
+    include: { agent: { select: { role: true, roles: true } } },
   });
   // A renewal is always company-signed, no matter who the carried-over agentId actually belongs
   // to (even a real AGENT-role user) — Admin processes renewals directly, not the original
   // referring Agent, who already earned their commission on the first signing. Older renewals
   // created before that rule was unconditional can still be sitting stuck on a real Agent's
   // signature that was never going to happen, same symptom as a fresh Admin-opened contract.
-  // An Admin who also works as an Agent (也做 Agent) is a real agent — leave those alone.
+  // An account with the Agent identity is a real agent — leave those alone.
   const toFix = contracts.filter((c) => !isAgentUser(c.agent) || !!c.renewedFromContractId);
 
   let renamed = 0;
