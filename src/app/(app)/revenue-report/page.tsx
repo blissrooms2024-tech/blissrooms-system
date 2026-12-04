@@ -5,7 +5,7 @@ import RevenueReportClient from "./RevenueReportClient";
 export default async function RevenueReportPage() {
   const session = await getCurrentUser();
   if (!session) redirect("/login");
-  if (session.role !== "BOSS" && session.role !== "ADMIN") redirect("/dashboard");
+  if (!["BOSS", "ADMIN", "ACCOUNTANT"].includes(session.role)) redirect("/dashboard");
 
   return <RevenueReportClient />;
 }

@@ -166,7 +166,7 @@
 ## 13. 谁看到什么（权限）
 
 - 楼盘里面的分页（`HUB_TABS`，`src/app/(app)/units/[propertyCode]/tabs.ts`）：Boss / Admin 全部看到；Agent 只看到 **概况、房间、合同**
-- **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin（页面和 API 都挡）
+- **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin，还有会计（只能看，第 20 条）（页面和 API 都挡）
 - 屋主名字、管理费、Owner 租金、Owner 押金：只给 Boss / Admin，楼盘资料 API 给 Agent 时是空的
 - 测试单位 Agent 看不到（第 9 条）
 
@@ -191,7 +191,7 @@
 | 规则 | 在哪里 |
 |---|---|
 | **顶部**：每个身份都一样 —— 左边 🏠 Bliss Rooms（按了回自己的首页），右边语言；改密码、登出只在电脑版顶部，手机在「更多」 | `AppShell` |
-| **手机底部**：4 个常用页 + 「更多」。管理层：首页 · 楼盘 · 租务 · 收款；Agent：首页 · 空房 · 合同 · 佣金；租客：首页 · 账单 · 报修 · 租约 | `MobileTabBar`、`AgentTabBar`、`TenantTabBar` |
+| **手机底部**：4 个常用页 + 「更多」。管理层：首页 · 楼盘 · 租务 · 收款；Agent：首页 · 空房 · 合同 · 佣金；租客：首页 · 账单 · 报修 · 租约；会计：首页 · 导出 · P&L · 报销 | `MobileTabBar`、`AgentTabBar`（`ACCOUNTANT_TABS`）、`TenantTabBar` |
 | **「更多」是同一个页面**（`/more`）：分组的功能 + 我的资料、改密码、语言、公司户口、登出；Agent、租客还有新手导览、联系客服；Boss / Admin 有切换视角 | `MoreClient` |
 | **页面标题**：标题 + 数量 + 一行说明，不用 emoji | `PageTitle`（`src/components/PageUI.tsx`） |
 | **卡片**：白色圆角、淡阴影，跟首页一样；卡片里的小标题不用 emoji、不用紫色字 | `.card`（`globals.css`）、`CardTitle` |
@@ -208,7 +208,7 @@
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| 身份有 5 种：Boss / Admin / Agent / 租客 / Worker。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
+| 身份有 6 种：Boss / Admin / 会计 Accountant / Agent / 租客 / Worker。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
 | 谁设身份：Boss / Admin 在「用户」→ 编辑用户 / 加新用户，勾几个都可以（最少一个）。不能拿掉自己正在用的身份 | `normaliseRoles` | |
 | 登入：只有一个身份 → 直接进那个身份的首页；几个身份 → 先到「选身份」页（`/choose-role`），选了才进 | `signInRole` | |
 | **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批报销，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
@@ -227,7 +227,7 @@
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| 可以报销：Boss、Admin、Agent、Worker（租客不行）；报销人 = 登入的人 | `canSubmitClaims` | |
+| 可以报销：Boss、Admin、会计、Agent、Worker（租客不行）；报销人 = 登入的人。会计看得到全部报销，但只能改自己的、不能代报 | `canSubmitClaims`、`canSeeAllClaims` | |
 | **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
 | **批准 / 退回修改 / 拒绝**：用 Boss 身份的人（`isBossUser`，第 16 条），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
 | **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
@@ -272,3 +272,33 @@
 | 抄表开单页：合同没勾的租客显示「合同没包含，公司承担」，Admin 按「改成要付」（一间或全部）就改合同，从这次开单起要付 | `POST /api/contracts/[id]/utilities` | |
 | 「设豁免」（按钮名）是另外一回事：合同要付，但 Admin 决定这个租客一段时间不用付（要写原因），显示青色「豁免…」 | `ExemptionSheet` | |
 | 只影响还没开的单；已经开了的单不会自动改 | — | |
+
+## 20. 会计 Accountant — `src/lib/accounting.ts`（规则）、`src/lib/accountingExport.ts`（Excel）
+
+会计是公司自己的员工，**只做账、报账：看和导出，不改任何资料**（只能改自己的报销）。公司现在是 Enterprise（报税用 Form B / P，按公历年）。Chloe 4/12/2026 定。
+
+| 规则 | 函数 / 在哪里 | 例子 |
+|---|---|---|
+| 会计登入后的首页 = 财务总览；看得到：财务总览、会计导出、P&L、收入报表、未清账单、水电报表、Agent 佣金、报销、收据 | `MENUS.ACCOUNTANT`、`ROLE_HOME` | |
+| **只能看**：会计身份送出的改资料请求（POST / PATCH / DELETE）一律挡掉；只有自己的报销（和撤回）、我的资料、登入 / 登出 / 切换身份可以 | `proxy.ts`（`ACCOUNTANT_WRITE_PATHS`） | 未清账单页没有删除按钮；要改请切换到 Admin |
+| 看不到：合同、楼盘、开账单、批交易单、维修、用户、活动记录 | `proxy.ts`、各页面 | |
+| **会计导出**（`/accounting`）：一个 Excel，选全年（默认）或一个月；跟 P&L 用一样的月份界线，收入、支出、净利跟 P&L 页一样 | `accountingRange`、`rangeBounds` | 2026 → 1/1/2026–31/12/2026 |
+| 收款分 3 类：收入；押金、水电押金、门卡押金 = **押金（负债，欠租客的钱，不是收入）**；多付的钱 = 预收 | `receiptClass` | |
+| 押金负债（期末）：还拿着 / 合约已结束要确认退了没有（系统还没有退押金功能，第 12 条）/ 续约带到新合同（不重复算）/ 没收 Booking（不用退，要算收入，P&L 还没算进去） | `depositState`、`depositOwed` | |
+| Agent 佣金：每个 Agent 全年拿多少（按发放日期），给 CP58 用（3 月 31 日前给 Agent）；全年超过 RM100,000 → 明年付他的佣金要扣 2%（107D），导出会标出来 | `needsWht107D`、`WHT_107D_THRESHOLD` | RM100,000 → 不用；RM100,000.01 → 要 |
+| 维修工钱：按付款日期，自己的师傅和外包，每人合计 | — | |
+| SST：住宅出租不用收服务税；e-Invoice：年营业额 RM300 万以下不强制（2026 年 9 月 1 日起）。最后以 LHDN 为准 | — | |
+| 还没做（以后再说）：印花税记录、关账 | — | |
+
+## 21. 报修在哪里 — `src/lib/maintenanceArea.ts`（`maintenanceTarget`）、`src/lib/maintenanceServer.ts`（`locateMaintenance`）
+
+Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 房间那栏列出**全部房间（空房也有）**，加上「整个单位」「公共区域（客厅、厨房、厕所）」；车位不列 | `maintenanceTarget`、`COMMON_AREA_CHOICE` | |
+| 选了有租客的房间 → 报修单挂那份合同（租客在「报修」看得到） | `locateMaintenance` | |
+| 选空房、整个单位、公共区域 → **不挂任何合同**（不会再自动挂到 01 号房），只记单位（和房间） | `locateMaintenance` | 以前选「整个单位」会挂到第一间有人住的房 |
+| 「编辑」可以改报修在哪里（以前挂错房间的可以改回「整个单位」或「公共区域」）；改了就跟着新的房间重新找合同 | `PATCH /api/maintenance/[id]` 的 `location` | |
+| 租客自己报修照旧：一定是自己合同的房间 | — | |
+| 维修费照旧记在那个单位的支出（第 20 条的维修工钱也一样） | — | |

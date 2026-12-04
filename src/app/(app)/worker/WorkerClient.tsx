@@ -7,11 +7,17 @@ import { MAINTENANCE_STATUS_LABELS } from "@/lib/config";
 import { fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef from "@/components/RoomRef";
+import { maintenanceAreaLabel } from "@/lib/maintenanceArea";
+
+/** 整个单位 / 公共区域 jobs say so; a room job shows the tenant (or 空房). */
+const whoText = (j: { area?: string | null; tenantName: string | null }) =>
+  maintenanceAreaLabel(j.area, (zh) => zh) ?? j.tenantName ?? "空房";
 import FilePicker from "@/components/FilePicker";
 
 interface Job {
   requestCode: string;
   roomCode: string;
+  area?: string | null;
   tenantName: string | null;
   title: string;
   description: string | null;
@@ -135,7 +141,7 @@ export default function WorkerClient() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="text-sm text-gray-500">
-                    🏠 {j.roomCode} <RoomRef roomCode={j.roomCode} /> · {j.tenantName}
+                    🏠 {j.roomCode} <RoomRef roomCode={j.roomCode} /> · {whoText(j)}
                   </div>
                   <b className="text-sm">{j.title}</b>
                   {j.description && <div className="text-xs text-gray-500">{j.description}</div>}

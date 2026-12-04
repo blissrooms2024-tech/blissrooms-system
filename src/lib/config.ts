@@ -83,6 +83,7 @@ export const COMPANY_AUTO_SIGNATURE = "COMPANY_AUTO_SIGNED";
 export const ROLE_LABELS: Record<string, string> = {
   BOSS: "老板 Boss",
   ADMIN: "Admin",
+  ACCOUNTANT: "会计 Accountant",
   AGENT: "Agent",
   TENANT: "租客 Tenant",
   WORKER: "维修工人 Worker",

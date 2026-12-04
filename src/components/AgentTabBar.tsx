@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
-import { IconBed, IconContract, IconGrid, IconHome, IconWallet } from "./icons";
+import { IconBed, IconChart, IconContract, IconGrid, IconHome, IconReceipt, IconTrend, IconWallet } from "./icons";
 
 type Tab = { href: string; zh: string; en: string; icon: typeof IconHome; also?: string[] };
 
@@ -15,15 +15,23 @@ export const AGENT_TABS: Tab[] = [
   { href: "/agent-commission", zh: "佣金", en: "Commission", icon: IconWallet, also: ["/agent-payslip"] },
 ];
 
+/** 会计's everyday pages (docs/RULES.md 第 15、20 条): 首页 · 导出 · P&L · 报销 · 更多. */
+export const ACCOUNTANT_TABS: Tab[] = [
+  { href: "/finance", zh: "首页", en: "Home", icon: IconHome },
+  { href: "/accounting", zh: "导出", en: "Export", icon: IconChart },
+  { href: "/pnl", zh: "P&L", en: "P&L", icon: IconTrend },
+  { href: "/claims", zh: "报销", en: "Claims", icon: IconReceipt },
+];
+
 /**
- * Phone-only bottom navigation for Agents: 首页 · 空房 · 合同 · 佣金 · 更多.
+ * Phone-only bottom navigation for Agents (and, with `tabs`, 会计): 首页 · 空房 · 合同 · 佣金 · 更多.
  * 更多 opens the 更多 page (/more) — the same page every role has (docs/RULES.md 第 15 条).
  */
-export default function AgentTabBar() {
+export default function AgentTabBar({ tabs = AGENT_TABS }: { tabs?: Tab[] }) {
   const pathname = usePathname();
   const { t } = useLanguage();
   const hit = (href: string) => pathname === href || pathname.startsWith(href + "/");
-  const active = AGENT_TABS.find((tab) => hit(tab.href) || tab.also?.some(hit));
+  const active = tabs.find((tab) => hit(tab.href) || tab.also?.some(hit));
 
   const cell = (selected: boolean, Icon: typeof IconHome, label: string) => (
     <>
@@ -41,7 +49,7 @@ export default function AgentTabBar() {
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="mx-auto grid max-w-lg grid-cols-5">
-        {AGENT_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const selected = tab === active;
           return (
             <Link

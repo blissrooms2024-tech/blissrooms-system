@@ -9,7 +9,7 @@ import { serialize } from "@/lib/serialize";
  * someone opens that one tenant's contract — Admin can't spot it to follow up otherwise. */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || !["ADMIN", "BOSS"].includes(user.role)) {
+  if (!user || !["ADMIN", "BOSS", "ACCOUNTANT"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
 

@@ -54,7 +54,10 @@ export const CASCADES: Record<string, readonly { model: string; fk: string }[]> 
  * every optional relation that doesn't say otherwise). */
 export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]> = {
   Building: [{ model: "Property", fk: "buildingId" }],
-  Property: [{ model: "Room", fk: "propertyId" }],
+  Property: [
+    { model: "Room", fk: "propertyId" },
+    { model: "MaintenanceRequest", fk: "propertyId" },
+  ],
   UtilityBillRun: [{ model: "Payment", fk: "utilityRunId" }],
   Expense: [{ model: "ExpenseClaim", fk: "expenseId" }],
   Room: [
@@ -63,6 +66,7 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "Contract", fk: "carparkRoomId" },
     { model: "Expense", fk: "roomId" },
     { model: "ExpenseClaim", fk: "roomId" },
+    { model: "MaintenanceRequest", fk: "roomId" },
   ],
   User: [
     { model: "MeetingIssue", fk: "ownerId" },

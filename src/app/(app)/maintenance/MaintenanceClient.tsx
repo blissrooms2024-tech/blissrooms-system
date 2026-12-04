@@ -12,12 +12,16 @@ import UnitRoomSelect, { EMPTY_PICK, pickOf, roomLabel, useUnitTree, type PickRo
 import { maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
-import RoomRef, { useCodeText } from "@/components/RoomRef";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
+import { COMMON_AREA_CHOICE, maintenanceAreaLabel } from "@/lib/maintenanceArea";
 import FilePicker from "@/components/FilePicker";
 
 interface MaintenanceRow {
   requestCode: string;
-  contractCode: string;
+  /** Null for a vacant room, the whole unit or its common area (docs/RULES.md 第 21 条). */
+  contractCode: string | null;
+  propertyCode: string | null;
+  area: string | null;
   roomCode: string;
   tenantName: string | null;
   title: string;
@@ -43,12 +47,6 @@ interface Worker {
   name: string;
 }
 
-interface OccupiedContract {
-  contractCode: string;
-  roomCode: string;
-  tenantName: string;
-}
-
 const FLOW = ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "PENDING_REVIEW", "COMPLETED"];
 
 const NEXT_ACTION: Record<string, { status: string; labelZh: string; labelEn: string; color: string } | undefined> = {
@@ -72,15 +70,11 @@ function buildSteps(r: MaintenanceRow, locale: "zh" | "en", t: (zh: string, en: 
 }
 
 
-// Room codes follow a "{unit}-{room number}" convention (e.g. "TLA-A0616-01" is room 01 of
-// unit TLA-A0616) — grouping by that prefix lets Admin spot every room sharing a unit at a
-// glance, needed when the issue is actually for a shared area (e.g. the living room) rather
-// than one specific tenant's own room.
-function unitCodeOf(roomCode: string): string {
-  const i = roomCode.lastIndexOf("-");
-  return i > 0 ? roomCode.slice(0, i) : roomCode;
-}
 
+
+const notCarpark = (r: PickRoom) => !r.isCarpark;
+/** The 房间 dropdown's value for a request: its room, "" = 整个单位, or 公共区域. */
+const placeOf = (r: MaintenanceRow) => (r.area === "COMMON" ? COMMON_AREA_CHOICE : r.area ? "" : r.roomCode);
 
 interface AssignDraft {
   workerType: "IN_HOUSE" | "OUTSOURCED";
@@ -102,16 +96,17 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, AssignDraft>>({});
   const [creating, setCreating] = useState(false);
-  const [occupied, setOccupied] = useState<OccupiedContract[]>([]);
-  // 楼盘 → 单位号码 → 房间 (rooms with a tenant; no room = the whole unit / common area).
+  // 楼盘 → 单位号码 → 房间: every room, vacant ones too, plus 整个单位 / 公共区域
+  // (docs/RULES.md 第 21 条). Only a room with a tenant links to their contract.
   const tree = useUnitTree();
   const [mtcePick, setMtcePick] = useState<UnitRoomValue>(EMPTY_PICK);
-  const occByRoom = useMemo(() => new Map(occupied.map((o) => [o.roomCode, o])), [occupied]);
-  const isOccupied = useCallback((r: PickRoom) => occByRoom.has(r.roomCode), [occByRoom]);
-  // "room:{contractCode}" for a specific room, or "unit:{unitCode}" for a shared-area issue
-  // (e.g. the living room) — resolved to an actual contractCode only at submit time, since the
-  // API still needs one room to attach the request to even when Admin picked the whole unit.
-  const [createForm, setCreateForm] = useState({ selection: "", title: "", description: "" });
+  const [createForm, setCreateForm] = useState({ title: "", description: "" });
+  const [editPick, setEditPick] = useState<UnitRoomValue>(EMPTY_PICK);
+  const extraRooms = useMemo(() => [{ value: COMMON_AREA_CHOICE, label: t("公共区域（客厅、厨房、厕所）", "Common area (living room, kitchen…)") }], [t]);
+  const roomText = useCallback(
+    (r: PickRoom, u: { propertyCode: string }) => `${roomLabel(r.roomCode, u.propertyCode)} · ${r.tenant?.name ?? t("空房", "Vacant")}`,
+    [t]
+  );
   const [createPhotos, setCreatePhotos] = useState<string[]>([]);
   const [createSaving, setCreateSaving] = useState(false);
   const [deleting, setDeleting] = useState<MaintenanceRow | null>(null);
@@ -133,14 +128,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
         setError(data.message);
         return;
       }
-      setItems(
-        data.requests
-          .map((r: MaintenanceRow & { contract: { contractCode: string } }) => ({
-            ...r,
-            contractCode: r.contract.contractCode,
-          }))
-          .filter((r: MaintenanceRow) => !propertyCode || unitCodeOf(r.roomCode) === propertyCode)
-      );
+      setItems((data.requests as MaintenanceRow[]).filter((r) => !propertyCode || r.propertyCode === propertyCode));
     } catch {
       setError(t("出错，请稍后再试", "Something went wrong — please try again later"));
     }
@@ -157,32 +145,10 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     }
   }, [load, canAct]);
 
-  async function openCreate() {
+  function openCreate() {
     setCreating(true);
     // On a unit's page, start on that unit.
-    if (propertyCode && tree) {
-      setMtcePick(pickOf(tree, propertyCode));
-      setCreateForm((f) => ({ ...f, selection: `unit:${propertyCode}` }));
-    }
-    try {
-      const res = await fetch("/api/contracts/page-data");
-      const data = await res.json();
-      if (!data.success) {
-        toast.danger(data.message);
-        return;
-      }
-      const list: OccupiedContract[] = data.contracts
-        .filter((c: { status: string; room?: { roomCode: string } }) => c.status === "ACTIVE" && (!propertyCode || unitCodeOf(c.room?.roomCode ?? "") === propertyCode))
-        .map((c: { contractCode: string; tenantName: string; room?: { roomCode: string } }) => ({
-          contractCode: c.contractCode,
-          roomCode: c.room?.roomCode ?? "",
-          tenantName: c.tenantName,
-        }))
-        .sort((a: OccupiedContract, b: OccupiedContract) => a.roomCode.localeCompare(b.roomCode));
-      setOccupied(list);
-    } catch {
-      toast.danger(t("网络连接失败，请检查网络后重试", "Network connection failed — please check your connection and try again"));
-    }
+    if (propertyCode && tree) setMtcePick(pickOf(tree, propertyCode));
   }
 
   async function addCreatePhoto(file: File) {
@@ -199,41 +165,32 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   }
 
   async function submitCreate() {
-    if (!createForm.selection) {
-      toast.warning(t("请选单位或房间", "Please select a unit or room"));
+    if (!mtcePick.unit) {
+      toast.warning(t("请选单位", "Please select a unit"));
       return;
     }
     if (!createForm.title.trim()) {
       toast.warning(t("请填标题, 简单说一下什么坏了", "Please enter a title — briefly describe what's broken"));
       return;
     }
-    let contractCode: string | undefined;
-    if (createForm.selection.startsWith("room:")) {
-      contractCode = createForm.selection.slice("room:".length);
-    } else {
-      // Whole-unit selection — attach to that unit's first room (sorted by roomCode), since
-      // the API still needs one actual contract to hang the request off.
-      const unit = createForm.selection.slice("unit:".length);
-      contractCode = occupied
-        .filter((o) => unitCodeOf(o.roomCode) === unit)
-        .sort((a, b) => a.roomCode.localeCompare(b.roomCode))[0]?.contractCode;
-    }
-    if (!contractCode) {
-      toast.danger(t("找不到这个单位底下的房间", "Couldn't find a room under that unit"));
-      return;
-    }
     setCreateSaving(true);
     try {
-      const res = await fetch(`/api/contracts/${contractCode}/maintenance`, {
+      const res = await fetch("/api/maintenance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: createForm.title.trim(), description: createForm.description.trim(), photos: createPhotos }),
+        body: JSON.stringify({
+          propertyCode: mtcePick.unit,
+          room: mtcePick.room,
+          title: createForm.title.trim(),
+          description: createForm.description.trim(),
+          photos: createPhotos,
+        }),
       });
       const data = await res.json();
       if (data.success) {
         toast.success(data.message);
         setCreating(false);
-        setCreateForm({ selection: "", title: "", description: "" });
+        setCreateForm({ title: "", description: "" });
         setCreatePhotos([]);
         setMtcePick(EMPTY_PICK);
         load();
@@ -322,6 +279,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
 
   function openEdit(r: MaintenanceRow) {
     setEditForm({ title: r.title, description: r.description ?? "", cost: r.cost != null ? String(r.cost) : "" });
+    setEditPick(r.propertyCode && tree ? pickOf(tree, r.propertyCode, placeOf(r)) : EMPTY_PICK);
     setEditing(r);
   }
 
@@ -334,6 +292,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     setEditSaving(true);
     try {
       const costChanged = editForm.cost !== (editing.cost != null ? String(editing.cost) : "");
+      const moved = !!editPick.unit && (editPick.unit !== editing.propertyCode || editPick.room !== placeOf(editing));
       const res = await fetch(`/api/maintenance/${editing.requestCode}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -341,6 +300,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           title: editForm.title.trim(),
           description: editForm.description.trim(),
           ...(costChanged && editForm.cost.trim() ? { cost: Number(editForm.cost) } : {}),
+          ...(moved ? { location: { propertyCode: editPick.unit, room: editPick.room } } : {}),
         }),
       });
       const data = await res.json();
@@ -389,7 +349,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     if (!closedQ) return true;
     return (
       r.requestCode.toLowerCase().includes(closedQ) ||
-      r.contractCode.toLowerCase().includes(closedQ) ||
+      (r.contractCode ?? "").toLowerCase().includes(closedQ) ||
       r.roomCode.toLowerCase().includes(closedQ) ||
       codeText.room(r.roomCode).toLowerCase().includes(closedQ) ||
       r.title.toLowerCase().includes(closedQ) ||
@@ -427,10 +387,15 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       🧾 {r.requestCode} · {t("收到日期", "Received")} {fmtDate(r.createdAt)}
                     </div>
                     <div className="text-sm font-semibold">
-                      <Link href={`/contracts/${r.contractCode}`} className="text-brand hover:underline">
-                        {r.contractCode}
-                      </Link>{" "}
-                      · {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName}
+                      {r.contractCode && (
+                        <>
+                          <Link href={`/contracts/${r.contractCode}`} className="text-brand hover:underline">
+                            {r.contractCode}
+                          </Link>{" "}
+                          ·{" "}
+                        </>
+                      )}
+                      <Where r={r} />
                     </div>
                     <div className="mt-0.5 text-sm">
                       <b>{r.title}</b>
@@ -725,7 +690,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                 <div key={r.requestCode} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-50 py-2 text-sm last:border-none">
                   <div>
                     <span className="text-gray-400">{r.requestCode} · </span>
-                    <b>{r.contractCode}</b> · {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.title}
+                    {r.contractCode && <b>{r.contractCode} · </b>}
+                    <Where r={r} /> · {r.title}
                     {r.assignedTo && <span className="text-gray-400"> · {r.assignedTo}</span>}
                     {r.cost != null && (
                       <span className={costUnpaid ? "font-semibold text-amber-600" : "text-gray-500"}>
@@ -785,21 +751,17 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
               <UnitRoomSelect
                 units={tree ?? []}
                 value={mtcePick}
-                onChange={(v) => {
-                  setMtcePick(v);
-                  const o = v.room ? occByRoom.get(v.room) : undefined;
-                  setCreateForm({ ...createForm, selection: o ? `room:${o.contractCode}` : v.unit ? `unit:${v.unit}` : "" });
-                }}
+                onChange={setMtcePick}
                 rooms="optional"
-                roomFilter={isOccupied}
-                hideEmpty
-                roomLabelText={t("房间（不选 = 整个单位）", "Room (blank = whole unit)")}
-                roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)} · ${occByRoom.get(r.roomCode)?.tenantName ?? ""}`}
+                roomFilter={notCarpark}
+                extraRooms={extraRooms}
+                roomLabelText={t("房间 / 区域", "Room / area")}
+                roomText={roomText}
               />
               <p className="mt-1 text-xs text-gray-400">
                 {t(
-                  "修客厅等共用区域就不用选房间；修某间房自己的问题才选那间房",
-                  "Leave the room blank for a shared area like the living room; pick a room for an issue in that room itself"
+                  "客厅、厨房、厕所选「公共区域」；整个单位的问题（例如总水管）选「整个单位」；空房坏东西也可以选那间房",
+                  "Living room, kitchen, toilet → 公共区域; a whole-unit problem (e.g. the main pipe) → 整个单位; a vacant room can be picked too"
                 )}
               </p>
             </div>
@@ -857,6 +819,16 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
         <Modal onClose={() => setEditing(null)}>
           <h3 className="mb-3.5 text-lg font-bold text-brand">✏️ {t("编辑报修单", "Edit Maintenance Request")}</h3>
           <div className="space-y-3">
+            <UnitRoomSelect
+              units={tree ?? []}
+              value={editPick}
+              onChange={setEditPick}
+              rooms="optional"
+              roomFilter={notCarpark}
+              extraRooms={extraRooms}
+              roomLabelText={t("房间 / 区域", "Room / area")}
+              roomText={roomText}
+            />
             <div>
               <label className="mb-1.5 block text-sm text-gray-600">{t("标题", "Title")}</label>
               <input
@@ -913,5 +885,23 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
         onCancel={() => setDeleting(null)}
       />
     </div>
+  );
+}
+
+/** Where the repair is: a room (and who lives there, or 空房), or a unit's 整个单位 / 公共区域. */
+function Where({ r }: { r: MaintenanceRow }) {
+  const { t } = useLanguage();
+  const area = maintenanceAreaLabel(r.area, t);
+  if (area) {
+    return (
+      <>
+        {r.propertyCode ?? r.roomCode} <UnitRef propertyCode={r.propertyCode} /> · <span className="font-semibold text-amber-700">{area}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName ?? (r.contractCode ? "" : <span className="text-gray-500">{t("空房", "Vacant")}</span>)}
+    </>
   );
 }
