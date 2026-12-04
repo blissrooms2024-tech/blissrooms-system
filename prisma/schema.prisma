@@ -153,6 +153,10 @@ model User {
   /// Admin, Agent, 租客 and Worker at once; after signing in it picks one and works as that one
   /// only, and can switch at any time.
   roles        Role[]     @default([])
+  /// Old 「也是 Boss」/「也做 Agent」 — kept only so the version before 多重身份 keeps working while
+  /// both run on the same database. Nothing reads them any more; `roles` is the truth.
+  alsoBoss     Boolean    @default(false)
+  alsoAgent    Boolean    @default(false)
   phone        String?
   ic           String?
   commRate     Decimal?   @db.Decimal(6, 4)
