@@ -330,6 +330,58 @@ export async function notifyTenantBillOverdue(tenant: { name: string; email: str
   );
 }
 
+/** Reminder to pay, one email per tenant listing their unpaid bills: before the due date
+ * (SOON), on it (TODAY at 10am, FINAL at 10pm), or sent by Admin from 未清账单 (MANUAL). */
+export async function notifyTenantPaymentReminder(
+  tenant: { name: string; email: string },
+  bills: (BillInfo & { dueDate: string | null })[],
+  kind: "SOON" | "TODAY" | "FINAL" | "MANUAL",
+  relatedId: string,
+  triggeredBy: string
+) {
+  const open: typeof bills = [];
+  for (const b of bills) if (!(await contractAwaitingApproval(b.contractCode))) open.push(b);
+  if (!open.length) return null;
+  const fined = open.some((b) => finedDaily(b.type));
+  const total = open.reduce((s, b) => s + b.amountDue - b.amountPaid, 0);
+  const due = open.map((b) => b.dueDate).filter((d): d is string => !!d).sort()[0] ?? null;
+  const dueText = due ? fmtDate(due) : "";
+  const intro =
+    kind === "SOON"
+      ? `This is a friendly reminder that the following bill${open.length > 1 ? "s are" : " is"} due on <b>${dueText}</b>:`
+      : kind === "TODAY"
+        ? `Today (<b>${dueText}</b>) is the last day to pay the following bill${open.length > 1 ? "s" : ""}:`
+        : kind === "FINAL"
+          ? `<b>Final reminder:</b> today (<b>${dueText}</b>) is the last day to pay. We have not received payment for:`
+          : `This is a reminder to pay the following bill${open.length > 1 ? "s" : ""}:`;
+  const rows = open
+    .map((b) => `<li><b>${b.label || typeLabel(b.type, b.periodMonth)}</b>${b.periodMonth ? ` (${b.periodMonth})` : ""} · ${b.roomCode} · RM${(b.amountDue - b.amountPaid).toFixed(2)}${b.dueDate ? ` · due ${fmtDate(b.dueDate)}` : ""}</li>`)
+    .join("");
+  const html = wrap(
+    kind === "FINAL" ? "Final Payment Reminder" : "Payment Reminder",
+    `<p>Hi ${tenant.name},</p>
+     <p>${intro}</p>
+     <ul>${rows}</ul>
+     <p>Total: <b>RM${total.toFixed(2)}</b></p>
+     ${
+       fined
+         ? `<p style="color:#c0392b;">Under your tenancy agreement, a late payment penalty of RM${FINE_PER_DAY.toFixed(2)} is charged for each day the rent / car park bill stays unpaid after the due date.</p>`
+         : ""
+     }
+     <p>Already paid? Please upload your transaction slip in the system so we can record it.</p>
+     <p><a href="${APP_URL}/my-bills" style="background:${kind === "FINAL" ? "#c0392b" : "#0b5394"};color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Pay &amp; Upload Slip</a></p>`,
+    kind === "FINAL" ? "#c0392b" : undefined
+  );
+  const subject =
+    kind === "FINAL"
+      ? `Bliss Rooms — Final Reminder: pay today (${dueText}) RM${total.toFixed(2)}`
+      : kind === "TODAY"
+        ? `Bliss Rooms — Due Today (${dueText}): RM${total.toFixed(2)}`
+        : `Bliss Rooms — Payment Reminder: RM${total.toFixed(2)}${dueText ? ` due ${dueText}` : ""}`;
+  const type = { SOON: "DueSoon", TODAY: "DueToday", FINAL: "DueFinal", MANUAL: "PaymentReminder" }[kind];
+  return send(tenant.email, subject, html, type, relatedId, triggeredBy);
+}
+
 /** Daily cron: today's RM30 fine for a contract with rent / carpark overdue — one a day per
  * contract however many of those bills are late (docs/RULES.md 第 8 条). */
 export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, lateTypes: string | string[]) {

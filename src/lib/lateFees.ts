@@ -75,3 +75,21 @@ export function billsToFine<T extends FinableBill>(overdue: T[]): T[] {
   }
   return [...pick.values()].map((p) => p.bill);
 }
+
+// ── 到期提醒（还没逾期）── docs/RULES.md 第 8 条 ─────────────────────────────────
+/** Reminders before the fines start: 3 days before the due date (10am), on the due date at 10am,
+ * and a last one on the due date at 10pm. Times are Malaysian (vercel.json runs the job at
+ * 02:00 and 14:00 UTC). */
+export const DUE_SOON_DAYS = 3;
+export type ReminderSlot = "MORNING" | "NIGHT";
+export type DueReminder = "SOON" | "TODAY" | "FINAL";
+
+/** Which reminder a still-unpaid bill gets in this run; `days` = daysOverdue (negative = not due yet). */
+export function dueReminderFor(days: number | null, slot: ReminderSlot): DueReminder | null {
+  if (days === null) return null;
+  if (slot === "MORNING") return days === -DUE_SOON_DAYS ? "SOON" : days === 0 ? "TODAY" : null;
+  return days === 0 ? "FINAL" : null;
+}
+
+/** Bill statuses still waiting for the tenant's money (a rejected slip still needs paying). */
+export const AWAITING_TENANT_STATUSES = ["PENDING", "REJECTED"] as const;

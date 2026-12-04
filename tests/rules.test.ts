@@ -14,7 +14,7 @@ import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBre
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
-import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
@@ -688,4 +688,19 @@ test("共用电表：一间房一份；同一间房换了租客只算一份，�
   const ac = { meterId: "A", kind: "AC" as const, roomId: "02", roomCode: "02", label: null, usage: 100, rate: 0.75 };
   const q = u.splitUsage([ac], [tn("y", "02", 5), tn("z", "02", 26)], "ROOM");
   assert.equal(q.tenants.find((b) => b.tenancy.contractId === "y")!.total, 37.5);
+});
+
+// ── 第 8 条：到期提醒 ─────────────────────────────────────────────────────────
+test("到期提醒：前 3 天早上、当天早上 10 点、当天晚上 10 点最后提醒", () => {
+  assert.equal(DUE_SOON_DAYS, 3);
+  // 5/12 到期：2/12 早上提醒
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-02"), "MORNING"), "SOON");
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-02"), "NIGHT"), null);
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-03"), "MORNING"), null);
+  // 5/12 当天：早上 + 晚上最后提醒
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-05"), "MORNING"), "TODAY");
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-05"), "NIGHT"), "FINAL");
+  // 6/12 开始罚，不再发到期提醒（逾期的由罚款那边处理）
+  assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-06"), "MORNING"), null);
+  assert.equal(dueReminderFor(null, "MORNING"), null);
 });

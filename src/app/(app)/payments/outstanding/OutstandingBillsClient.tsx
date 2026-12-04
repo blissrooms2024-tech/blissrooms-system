@@ -115,6 +115,26 @@ export default function OutstandingBillsClient({
     });
   }
 
+  // 「一键提醒」: email the picked bills' tenants now (docs/RULES.md 第 8 条).
+  const [reminding, setReminding] = useState(false);
+  async function remindSelected() {
+    setReminding(true);
+    try {
+      const d = await fetch("/api/payments/remind", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      }).then((r) => r.json());
+      if (d.success && d.sent) toast.success(d.message);
+      else toast.danger(d.message);
+      if (d.success) setSelectedIds(new Set());
+    } catch {
+      toast.danger(t("发送失败，请再试一次", "Couldn't send — please try again"));
+    } finally {
+      setReminding(false);
+    }
+  }
+
   async function bulkDelete() {
     setBulkDeleting(true);
     try {
@@ -316,6 +336,14 @@ export default function OutstandingBillsClient({
               )}
               <button type="button" onClick={() => setSelectedIds(new Set())} className="h-8 rounded-lg bg-white/70 px-2.5 text-xs font-semibold text-gray-600 hover:bg-white">
                 {t("取消", "Clear")}
+              </button>
+              <button
+                type="button"
+                disabled={reminding}
+                onClick={remindSelected}
+                className="flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {reminding ? t("发送中...", "Sending...") : t("一键提醒（email）", "Remind (email)")}
               </button>
               <button
                 type="button"
