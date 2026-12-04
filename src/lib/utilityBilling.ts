@@ -181,6 +181,18 @@ export async function getTenancies(roomIds: string[], period: string): Promise<T
     return !out || out >= start;
   });
 
+  // Days in the room this month, by Malaysian date: from moving in (or the 1st) to moving out
+  // (or the month's end). Stored dates are MY midnight (16:00Z the day before), so shift +8h.
+  const DAY = 86_400_000;
+  const myDayNo = (d: Date) => Math.floor((d.getTime() + 8 * 3600_000) / DAY);
+  const daysLived = (c: (typeof contracts)[number]) => {
+    const inDate = movedIn(c);
+    const from = Math.max(Math.floor(start.getTime() / DAY), inDate ? myDayNo(inDate) : 0);
+    const out = (LIVE as readonly string[]).includes(c.status) ? null : (c.moveForms[0]?.formDate ?? c.moveForms[0]?.submittedAt ?? c.expiredDate);
+    const to = Math.min(Math.floor(last.getTime() / DAY), out ? myDayNo(out) : Infinity);
+    return Math.max(1, to - from + 1);
+  };
+
   const keyOf = (c: (typeof contracts)[number]) => `${c.roomId}|${c.tenantId ?? c.tenantName.trim().toLowerCase()}`;
   const startMs = (c: (typeof contracts)[number]) => movedIn(c)?.getTime() ?? 0;
   const kept = new Map<string, (typeof contracts)[number]>();
@@ -221,6 +233,7 @@ export async function getTenancies(roomIds: string[], period: string): Promise<T
         contactNumber: c.contactNumber,
         expiredDate: day(c.expiredDate),
         status: c.status,
+        days: daysLived(c),
         occupants: c.occupants,
         pays: { ELECTRIC: c.utilElectric, LAUNDRY: c.utilDryer, AC: c.utilAircond },
         exempt,

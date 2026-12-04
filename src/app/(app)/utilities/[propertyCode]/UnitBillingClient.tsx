@@ -286,19 +286,24 @@ export default function UnitBillingClient({
   const sharedOf = (k: UtilityKind) => calc?.result.meters.find((m) => !m.meter.roomId && m.meter.kind === k);
   const elecShared = sharedOf("ELECTRIC");
   const laundryShared = sharedOf("LAUNDRY");
-  const rooms = calc?.result.tenants.length ?? 0;
+  const rooms = calc?.result.rooms ?? 0;
   const byPeople = splitBy === "PEOPLE" && !!elecShared;
   const splitHint = !elecShared && !laundryShared
     ? t("这个单位没有共用的电表，每间房只付自己的冷气电表。", "No shared meters here — each room pays its own aircon meter.")
     : byPeople
       ? t(
-          `电费按人数分，一共 ${elecShared.shareTotal} 人${laundryShared ? `；洗衣烘干照样 ${rooms} 间房平分` : ""}。空房不算，月中入住或搬走也算一整份。`,
-          `Electricity is split by headcount: ${elecShared.shareTotal} people${laundryShared ? `; washer & dryer stays split across ${rooms} rooms` : ""}. Empty rooms don't count; mid-month moves count as a full share.`
+          `电费按人数分，一共 ${elecShared.shareTotal} 人${laundryShared ? `；洗衣烘干照样 ${rooms} 间房平分` : ""}。空房不算，月中入住或搬走也算一整份；同一间房这个月换了租客只算一份，算住得比较久的那位。`,
+          `Electricity is split by headcount: ${elecShared.shareTotal} people${laundryShared ? `; washer & dryer stays split across ${rooms} rooms` : ""}. Empty rooms don't count; mid-month moves count as a full share; a room that changed tenant counts once, billed to whoever stayed longer.`
         )
       : t(
-          `${elecShared && laundryShared ? "电费和洗衣烘干" : elecShared ? "电费" : "洗衣烘干"}由 ${rooms} 间有人住的房平分；空房不算，月中入住或搬走也算一整份。`,
-          `${elecShared && laundryShared ? "Electricity and washer & dryer are" : elecShared ? "Electricity is" : "Washer & dryer is"} split across ${rooms} occupied rooms; empty rooms don't count, mid-month moves count as a full share.`
+          `${elecShared && laundryShared ? "电费和洗衣烘干" : elecShared ? "电费" : "洗衣烘干"}由 ${rooms} 间有人住的房平分；空房不算，月中入住或搬走也算一整份；同一间房这个月换了租客只算一份，算住得比较久的那位。`,
+          `${elecShared && laundryShared ? "Electricity and washer & dryer are" : elecShared ? "Electricity is" : "Washer & dryer is"} split across ${rooms} occupied rooms; empty rooms don't count, mid-month moves count as a full share; a room that changed tenant counts once, billed to whoever stayed longer.`
         );
+
+  // Which shared meters a tenant who shares a room this month doesn't pay ("电费、洗衣烘干").
+  const sharedKinds = kinds.filter((k) => calc?.result.meters.some((m) => !m.meter.roomId && m.meter.kind === k));
+  const sharedNames = sharedKinds.map((k) => KIND_LABELS[k].zh).join("、");
+  const sharedNamesEn = sharedKinds.length ? `${sharedKinds.map((k) => KIND_LABELS[k].en).join(", ")} ` : "";
 
   const preview =
     data && calc
@@ -614,6 +619,14 @@ export default function UnitBillingClient({
                               {t(`${KIND_LABELS[k].zh}预付余额 ${fmtMoney(tn.credit[k]!)}`, `${KIND_LABELS[k].en} prepaid ${fmtMoney(tn.credit[k]!)}`)}
                             </Pill>
                           ))}
+                          {calc.result.sharedPayer[tn.contractId] && (
+                            <Pill>
+                              {t(
+                                `同一间房：${sharedNames}这个月算 ${calc.result.sharedPayer[tn.contractId].tenantName} 的`,
+                                `Same room: ${sharedNamesEn}this month goes to ${calc.result.sharedPayer[tn.contractId].tenantName}`
+                              )}
+                            </Pill>
+                          )}
                           {!["ACTIVE", "EXPIRING"].includes(tn.status) && <Pill>{t("已搬走 / 已结束", "Moved out / ended")}</Pill>}
                           {Object.keys(calc.ov).some((k) => k.startsWith(`${tn.contractId}:`)) && (
                             <button

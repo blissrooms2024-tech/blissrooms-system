@@ -8,6 +8,9 @@
  *    tenants living in the unit that month, one share per room. Electricity can instead be split
  *    by headcount; washer + dryer is always per room. Empty rooms don't count as a share.
  *    Someone who moved in or out mid-month still counts as a full share.
+ *  - A room counts once even when it changed tenant that month (one moved out, the next moved
+ *    in): the share goes to whoever lived there more days that month (a tie → the one who moved
+ *    in later), the other pays nothing for the shared meters (`sharedPayer`).
  *  - A tenant who is exempt, or whose contract doesn't include that charge, still counts as a
  *    share — the company pays that share, so nobody else's bill goes up.
  *  - Amounts are rounded to the sen per tenant; any rounding leftover is the company's.
@@ -55,6 +58,20 @@ export interface Tenancy {
   pays: Record<UtilityKind, boolean>;
   /** Exemptions covering this billing month, by kind. */
   exempt: Partial<Record<UtilityKind, { reason: string; until: string | null }>>;
+  /** Days lived in the room this billing month (decides who takes the room's share of the
+   * shared meters when the room changed tenant). Missing = the whole month. */
+  days?: number;
+}
+
+/** For each room, the one tenancy that takes the room's share of the shared meters: whoever lived
+ * there more days that month; a tie → the later one in the list (moved in later). */
+export function sharedPayers(tenancies: Tenancy[]): Tenancy[] {
+  const byRoom = new Map<string, Tenancy>();
+  for (const t of tenancies) {
+    const prev = byRoom.get(t.roomId);
+    if (!prev || (t.days ?? 31) >= (prev.days ?? 31)) byRoom.set(t.roomId, t);
+  }
+  return tenancies.filter((t) => byRoom.get(t.roomId) === t);
 }
 
 /** BILL: charged to the tenant. EXEMPT / NOT_IN_CONTRACT: the company pays this share. */
@@ -97,6 +114,11 @@ export interface SplitResult {
   billed: number;
   /** total − billed: exempt shares, shares not in a contract, empty rooms, rounding */
   company: number;
+  /** Tenancies that share a room with whoever takes that room's share of the shared meters:
+   * contractId → the payer's tenancy. */
+  sharedPayer: Record<string, Tenancy>;
+  /** Rooms splitting the shared meters (occupied rooms, each counted once). */
+  rooms: number;
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -104,10 +126,17 @@ export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 10
 export function splitUsage(meters: MeterUsage[], tenancies: Tenancy[], splitBy: SplitBy): SplitResult {
   const bills = new Map<string, TenantBill>(tenancies.map((t) => [t.contractId, { tenancy: t, lines: [], total: 0 }]));
   const meterResults: MeterResult[] = [];
+  const payers = sharedPayers(tenancies);
+  const sharedPayer: Record<string, Tenancy> = {};
+  for (const t of tenancies) {
+    const p = payers.find((x) => x.roomId === t.roomId)!;
+    if (p !== t) sharedPayer[t.contractId] = p;
+  }
 
   for (const m of meters) {
     const amount = round2(m.usage * m.rate);
-    const group = m.roomId ? tenancies.filter((t) => t.roomId === m.roomId) : tenancies;
+    // A room's own meter: everyone who lived in it. A shared meter: one share per room.
+    const group = m.roomId ? tenancies.filter((t) => t.roomId === m.roomId) : payers;
     // A room's own meter is shared equally only in the rare month two tenancies overlap in it;
     // the unit's electricity meter follows the chosen split; washer + dryer is per room.
     const byPeople = splitsByPeople(m.kind, m.roomId, splitBy);
@@ -133,7 +162,7 @@ export function splitUsage(meters: MeterUsage[], tenancies: Tenancy[], splitBy: 
   for (const b of tenants) b.total = round2(b.lines.filter((l) => l.status === "BILL").reduce((s, l) => s + l.amount, 0));
   const total = round2(meterResults.reduce((s, r) => s + r.amount, 0));
   const billed = round2(tenants.reduce((s, b) => s + b.total, 0));
-  return { meters: meterResults, tenants, total, billed, company: round2(total - billed) };
+  return { meters: meterResults, tenants, total, billed, company: round2(total - billed), sharedPayer, rooms: payers.length };
 }
 
 /** Manual changes keyed `${contractId}:${kind}`: a number replaces that tenant's amount for the
