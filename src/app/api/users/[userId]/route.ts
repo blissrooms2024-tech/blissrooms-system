@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { hashPassword } from "@/lib/auth/password";
 import { notifyAgentApproved } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { ALL_ROLES, normaliseRoles, rolesOf, type AppRole } from "@/lib/roles";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -37,8 +38,7 @@ export async function GET(
       bankAccountName: u.bankAccountName,
       bankAccountNumber: u.bankAccountNumber,
       status: u.status,
-      alsoAgent: u.alsoAgent,
-      alsoBoss: u.alsoBoss,
+      roles: rolesOf(u),
     },
   });
 }
@@ -48,16 +48,15 @@ const editSchema = z.object({
   email: z.string().trim().toLowerCase().email().optional(),
   phone: z.string().trim().optional(),
   ic: z.string().trim().optional(),
-  role: z.enum(["BOSS", "ADMIN", "AGENT", "TENANT", "WORKER"]).optional(),
+  /** 主要身份 (first) — and 身份, every identity the account has (docs/RULES.md 第 16 条). */
+  role: z.enum(ALL_ROLES).optional(),
+  roles: z.array(z.enum(ALL_ROLES)).optional(),
   status: z.enum(["ACTIVE", "DISABLED", "PENDING"]).optional(),
   commRate: z.coerce.number().optional(),
   bankName: z.string().trim().optional(),
   bankAccountName: z.string().trim().optional(),
   bankAccountNumber: z.string().trim().optional(),
   newPassword: z.string().trim().min(4).optional().or(z.literal("")),
-  /** 「也做 Agent」/「也是 Boss」— only for an Admin (docs/RULES.md 第 16 条). */
-  alsoAgent: z.boolean().optional(),
-  alsoBoss: z.boolean().optional(),
 });
 
 async function handlePATCH(
@@ -82,17 +81,24 @@ async function handlePATCH(
     return NextResponse.json({ success: false, message: "不能停用自己的账号" }, { status: 400 });
   }
 
+  // 身份: Admin / Boss can give anyone any identities, several at once (docs/RULES.md 第 16 条).
+  const ids = normaliseRoles(d.roles ?? (d.role ? [d.role] : rolesOf(u)), d.role ?? u.role);
+  if (!ids) return NextResponse.json({ success: false, message: "最少要选一个身份" }, { status: 400 });
+  if (u.id === admin.sub && !ids.roles.includes(admin.role as AppRole)) {
+    return NextResponse.json(
+      { success: false, message: "不能拿掉你自己现在正在用的身份。请先切换到别的身份，或请另一位 Admin 改" },
+      { status: 400 }
+    );
+  }
+
   const data: Record<string, unknown> = {
     name: d.name ?? u.name,
     phone: d.phone ?? u.phone,
     ic: d.ic ?? u.ic,
-    role: d.role ?? u.role,
+    role: ids.role,
+    roles: ids.roles,
     status: d.status ?? u.status,
   };
-  // 「也做 Agent」only means something for an Admin; any other role clears it.
-  const finalRole = (data.role as string) ?? u.role;
-  data.alsoAgent = finalRole === "ADMIN" ? (d.alsoAgent ?? u.alsoAgent) : false;
-  data.alsoBoss = finalRole === "ADMIN" ? (d.alsoBoss ?? u.alsoBoss) : false;
   if (d.commRate !== undefined) data.commRate = d.commRate;
   if (d.bankName !== undefined) data.bankName = d.bankName || null;
   if (d.bankAccountName !== undefined) data.bankAccountName = d.bankAccountName || null;

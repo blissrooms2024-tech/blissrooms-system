@@ -85,7 +85,7 @@ export default function ContractActions({
 }: {
   contract: ActionableContract;
   role: string;
-  /** Who is looking — an Admin who also works as an Agent (也做 Agent) signs their own contracts. */
+  /** Who is looking — an Admin whose account also has the Agent identity signs their own contracts. */
   userId?: string;
   onChanged: () => void;
   variant?: "compact" | "full" | "card";
@@ -297,7 +297,7 @@ export default function ContractActions({
   // only happens once both signatures already exist, so an ACTIVE contract with no
   // agentSignature is a legacy-imported one (signed on paper before import) — it doesn't
   // need a digital signature, only a fresh renewal contract would go through PENDING_SIGN.
-  // The contract's own agent signs — an Agent, or an Admin who also works as an Agent (也做 Agent).
+  // The contract's own agent signs — an Agent, or an Admin whose account also has the Agent identity.
   if ((role === "AGENT" || (!!userId && c.agentId === userId)) && !c.agentSignature && c.status === "PENDING_SIGN") {
     items.push({ key: "sign", label: `✍️ ${t("签名", "Sign")}`, color: "bg-pink-600", onClick: () => setSigning(true), primary: true });
   }

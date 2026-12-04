@@ -12,6 +12,7 @@ import {
 import { ROLE_HOME } from "@/lib/roleHome";
 import { withActivity } from "@/lib/activity";
 import type { Role } from "@/generated/prisma/enums";
+import { rolesOf } from "@/lib/roles";
 
 /**
  * 切换视角 — Boss / Admin see the system exactly as an Agent, tenant or worker does, to check
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   if (!role || !VIEW_AS_ROLES.includes(role)) return NextResponse.json({ success: false, message: "身份不对" }, { status: 400 });
 
   const users = await prisma.user.findMany({
-    where: { role, status: "ACTIVE" },
+    where: { roles: { has: role }, status: "ACTIVE" },
     orderBy: { name: "asc" },
     take: 500,
     select: {
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-const schema = z.object({ userCode: z.string().trim().min(1) });
+const schema = z.object({ userCode: z.string().trim().min(1), role: z.enum(["AGENT", "TENANT", "WORKER"]).optional() });
 
 async function handlePOST(req: NextRequest) {
   const real = await getRealUser();
@@ -68,15 +69,18 @@ async function handlePOST(req: NextRequest) {
 
   const target = await prisma.user.findUnique({
     where: { userCode: parsed.data.userCode },
-    select: { id: true, name: true, role: true, status: true },
+    select: { id: true, name: true, role: true, roles: true, status: true },
   });
   if (!target || target.status !== "ACTIVE") return NextResponse.json({ success: false, message: "找不到这个用户，或已停用" }, { status: 404 });
-  if (!VIEW_AS_ROLES.includes(target.role)) {
+  // Someone with several identities is seen as the one picked (or their first Agent / 租客 / Worker one).
+  const theirs = rolesOf(target).filter((r): r is Role => VIEW_AS_ROLES.includes(r as Role));
+  const asRole = parsed.data.role && theirs.includes(parsed.data.role) ? parsed.data.role : theirs[0];
+  if (!asRole) {
     return NextResponse.json({ success: false, message: "只能切换成 Agent、租客或员工的视角" }, { status: 400 });
   }
 
-  await setViewAsCookie(await createViewAsToken(real.sub, target.id));
-  return NextResponse.json({ success: true, home: ROLE_HOME[target.role] ?? "/", message: `👁 现在用 ${target.name} 的视角看` });
+  await setViewAsCookie(await createViewAsToken(real.sub, target.id, asRole));
+  return NextResponse.json({ success: true, home: ROLE_HOME[asRole] ?? "/", message: `👁 现在用 ${target.name} 的视角看` });
 }
 
 async function handleDELETE() {

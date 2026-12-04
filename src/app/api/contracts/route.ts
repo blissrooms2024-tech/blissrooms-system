@@ -15,6 +15,7 @@ import { loadContractMoney } from "@/lib/contractMoney";
 import { isAgentUser } from "@/lib/agents";
 import { prorataAllowed } from "@/lib/contractDefaults";
 import { myDay } from "@/lib/tenure";
+import { ensureTenantRole } from "@/lib/tenantRole";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -92,7 +93,8 @@ async function handlePOST(req: NextRequest) {
   }
 
   const tenant = await prisma.user.findUnique({ where: { userCode: d.tenantCode } });
-  if (!tenant || tenant.role !== "TENANT") {
+  // Anyone's account can be the tenant (an Agent renting a room too); they get the 租客 identity.
+  if (!tenant || tenant.status === "PENDING") {
     return NextResponse.json({ success: false, message: "找不到这个租客资料，请先建租客资料再选" }, { status: 404 });
   }
 
@@ -123,7 +125,7 @@ async function handlePOST(req: NextRequest) {
   let agentName = user.name;
   if (user.role === "ADMIN") {
     const a = d.agentId ? await prisma.user.findUnique({ where: { userCode: d.agentId } }) : null;
-    // Only an Agent, or an Admin who also works as one (「也做 Agent」), can be the 负责 Agent.
+    // Only an account with the Agent identity (docs/RULES.md 第 16 条) can be the 负责 Agent.
     if (a && !isAgentUser(a)) {
       return NextResponse.json({ success: false, message: `${a.name} 不是 Agent，不能当负责 Agent` }, { status: 400 });
     }
@@ -157,6 +159,7 @@ async function handlePOST(req: NextRequest) {
   const now = new Date();
   const autoDeleteAt = new Date(now.getTime() + RULES.DRAFT_AUTO_DELETE_DAYS * 24 * 60 * 60 * 1000);
 
+  await ensureTenantRole(tenant.id);
   const contract = await prisma.contract.create({
     data: {
       contractCode: await newId("CT"),

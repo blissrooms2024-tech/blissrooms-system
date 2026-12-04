@@ -21,6 +21,7 @@ import SupportButton from "./SupportContact";
 import TenantTabBar from "./TenantTabBar";
 import TenantTour from "./TenantTour";
 import { tenantSetupPending, type SetupCard } from "./TenantSetup";
+import { OPEN_ROLE_SWITCH, RoleSwitchSheet } from "@/components/RoleSwitch";
 
 const MAINTENANCE_SEEN_KEY = "mtce_seen_resolved_at";
 /** Short role names for the 切换视角 bar (zh, en). */
@@ -38,11 +39,12 @@ export interface CurrentUser {
 
 export default function AppShell({
   user,
-  isAlsoTenant = false,
+  roles = [],
   children,
 }: {
   user: CurrentUser;
-  isAlsoTenant?: boolean;
+  /** Every identity the account has — more than one shows 切换身份 (docs/RULES.md 第 16 条). */
+  roles?: string[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -55,6 +57,9 @@ export default function AppShell({
   const [warningCount, setWarningCount] = useState(0);
   const [sidebarAlerts, setSidebarAlerts] = useState<Record<string, number>>({});
   const [viewAsOpen, setViewAsOpen] = useState(false);
+  const [roleSwitchOpen, setRoleSwitchOpen] = useState(false);
+  // 切换身份: only for the person's own account (not while 切换视角).
+  const canSwitchRole = roles.length > 1 && !user.viewAsBy;
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -65,8 +70,13 @@ export default function AppShell({
   // 切换视角 can be opened from anywhere (header, 更多, the bar itself).
   useEffect(() => {
     const open = () => setViewAsOpen(true);
+    const openRoles = () => setRoleSwitchOpen(true);
     window.addEventListener(OPEN_VIEW_AS, open);
-    return () => window.removeEventListener(OPEN_VIEW_AS, open);
+    window.addEventListener(OPEN_ROLE_SWITCH, openRoles);
+    return () => {
+      window.removeEventListener(OPEN_VIEW_AS, open);
+      window.removeEventListener(OPEN_ROLE_SWITCH, openRoles);
+    };
   }, []);
 
   async function exitViewAs() {
@@ -118,13 +128,13 @@ export default function AppShell({
   }, [user.role, pathname, mtceHref]);
 
   useEffect(() => {
-    if (user.role !== "TENANT" && !isAlsoTenant) return;
+    if (user.role !== "TENANT") return;
     fetch("/api/contracts/warning-summary")
       .then((r) => r.json())
       .then((data) => {
         if (data.success) setWarningCount(data.count);
       });
-  }, [user.role, isAlsoTenant, pathname]);
+  }, [user.role, pathname]);
 
   useEffect(() => {
     if (user.role !== "ADMIN" && user.role !== "BOSS") return;
@@ -159,10 +169,9 @@ export default function AppShell({
       .catch(() => {});
   }, [user.role, pathname]);
 
+  // Only the pages of the identity in use — the others are a 切换身份 away (docs/RULES.md 第 16 条).
   const menu = MENUS[user.role] ?? [];
-  // An Agent who also rents a room gets the tenant pages, but not the tenant home.
-  const menuWithTenant = isAlsoTenant ? [...menu, ...MENUS.TENANT.filter((m) => m.href !== "/my-home")] : menu;
-  const menuWithProfile = [...menuWithTenant, { href: "/profile", label: "👤 我的资料", labelEn: "👤 My Profile" }];
+  const menuWithProfile = [...menu, { href: "/profile", label: "👤 我的资料", labelEn: "👤 My Profile" }];
 
   const sidebarLinks = menuWithProfile.map((m) => {
     const active = pathname === m.href || pathname.startsWith(m.href + "/");
@@ -287,9 +296,22 @@ export default function AppShell({
           <span className="hidden truncate md:inline">
             {t("你好", "Hi")}, {user.name}
           </span>
-          <span className="hidden rounded-full bg-white/20 px-2.5 py-0.5 text-xs sm:inline">
-            {ROLE_LABELS[user.role] ?? user.role}
-          </span>
+          {canSwitchRole ? (
+            <button
+              type="button"
+              onClick={() => setRoleSwitchOpen(true)}
+              title={t("切换身份", "Switch role")}
+              className="flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold hover:bg-white/30"
+            >
+              {ROLE_LABELS[user.role] ?? user.role}
+              <span aria-hidden>⇄</span>
+              <span className="hidden md:inline">{t("切换身份", "Switch")}</span>
+            </button>
+          ) : (
+            <span className="hidden rounded-full bg-white/20 px-2.5 py-0.5 text-xs sm:inline">
+              {ROLE_LABELS[user.role] ?? user.role}
+            </span>
+          )}
           <LanguageToggle />
           {appNav && !user.viewAsBy && (
             <button
@@ -397,8 +419,9 @@ export default function AppShell({
       {tenantNav && <TenantTour userCode={user.userCode} autoStart={!user.viewAsBy && tenantSetupDone} />}
       {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
       {(appNav || user.viewAsBy) && <ViewAsSheet open={viewAsOpen} onClose={() => setViewAsOpen(false)} />}
+      {canSwitchRole && <RoleSwitchSheet open={roleSwitchOpen} onClose={() => setRoleSwitchOpen(false)} roles={roles} current={user.role} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
-      {(user.role === "TENANT" || isAlsoTenant) && <LeaseExpiryReminder />}
+      {user.role === "TENANT" && <LeaseExpiryReminder />}
     </div>
   );
 }

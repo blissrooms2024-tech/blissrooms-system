@@ -146,16 +146,16 @@ model User {
   name         String
   email        String     @unique
   passwordHash String
+  /// 主要身份 — the account's first identity, also always in `roles`. Most checks never read
+  /// it: pages and APIs go by the identity chosen at login (the session's role).
   role         Role
+  /// 身份 — every identity this account has (docs/RULES.md 第 16 条). One account can be Boss,
+  /// Admin, Agent, 租客 and Worker at once; after signing in it picks one and works as that one
+  /// only, and can switch at any time.
+  roles        Role[]     @default([])
   phone        String?
   ic           String?
   commRate     Decimal?   @db.Decimal(6, 4)
-  /// An Admin who also works as an Agent: can be a contract's 负责 Agent and gets commission like
-  /// one (「也做 Agent」on the user — docs/RULES.md 第 6 条). Only meaningful for ADMIN.
-  alsoAgent    Boolean    @default(false)
-  /// An Admin who is also a Boss (shareholder): everything a Boss can do on top of Admin's work
-  /// (「也是 Boss」on the user — docs/RULES.md 第 16 条). Only meaningful for ADMIN.
-  alsoBoss     Boolean    @default(false)
   /// Bank details for paying out commissions (agents) or wages (in-house workers).
   bankName          String?
   bankAccountName   String?

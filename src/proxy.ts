@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
-import { resolveViewAs, SESSION_COOKIE, VIEW_AS_COOKIE, type SessionPayload } from "@/lib/auth/session";
+import { resolveViewAs, SESSION_COOKIE, VIEW_AS_COOKIE, withAccountRoles, type SessionPayload } from "@/lib/auth/session";
 import { ROLE_HOME } from "@/lib/roleHome";
 import { prisma } from "@/lib/prisma";
 
@@ -24,6 +24,13 @@ const PUBLIC_API_PATHS = [
 const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
 const VIEW_AS_PATH = "/api/auth/view-as";
 
+// 切换身份 (docs/RULES.md 第 16 条): someone with several identities picks one on this page first;
+// until then only it, the switch API and signing out work.
+const CHOOSE_ROLE_PAGE = "/choose-role";
+const SWITCH_ROLE_PATH = "/api/auth/switch-role";
+const whileChoosing = (p: string) =>
+  p === CHOOSE_ROLE_PAGE || p === SWITCH_ROLE_PATH;
+
 // Allowed without a session, but redirected away from if a valid session exists.
 const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
 
@@ -40,12 +47,12 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/users", roles: ["BOSS", "ADMIN"] },
   { prefix: "/danger-zone", roles: ["ADMIN"] },
   // AGENT included: an Agent can also be the tenant on their own contract.
-  { prefix: "/my-tenancy", roles: ["TENANT", "AGENT"] },
-  { prefix: "/my-bills", roles: ["TENANT", "AGENT"] },
-  { prefix: "/my-aircon", roles: ["TENANT", "AGENT"] },
-  { prefix: "/my-maintenance", roles: ["TENANT", "AGENT"] },
-  { prefix: "/my-movein", roles: ["TENANT", "AGENT"] },
-  { prefix: "/my-moveout", roles: ["TENANT", "AGENT"] },
+  { prefix: "/my-tenancy", roles: ["TENANT"] },
+  { prefix: "/my-bills", roles: ["TENANT"] },
+  { prefix: "/my-aircon", roles: ["TENANT"] },
+  { prefix: "/my-maintenance", roles: ["TENANT"] },
+  { prefix: "/my-movein", roles: ["TENANT"] },
+  { prefix: "/my-moveout", roles: ["TENANT"] },
   { prefix: "/worker", roles: ["WORKER"] },
   { prefix: "/claims", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN"] },
@@ -65,11 +72,11 @@ async function verify(token: string): Promise<SessionPayload | null> {
     // ACTIVE, otherwise a deleted/disabled user (including one wiped via the danger-zone
     // reset) keeps browsing for the rest of their 6-hour token lifetime. Proxy runs on the
     // Node.js runtime by default in Next.js 16, so a real Prisma query here is fine.
-    const user = await prisma.user.findUnique({ where: { id: session.sub }, select: { status: true, role: true, alsoBoss: true, alsoAgent: true } });
+    const user = await prisma.user.findUnique({ where: { id: session.sub }, select: { status: true, role: true, roles: true } });
     if (!user || user.status !== "ACTIVE") return null;
 
-    // The role as the account has it now (same as getRealUser), so a role change applies at once.
-    return { ...session, role: user.role, alsoBoss: user.alsoBoss, alsoAgent: user.alsoAgent };
+    // The identities as the account has them now (same as getRealUser), so a change applies at once.
+    return withAccountRoles(session, user);
   } catch {
     return null;
   }
@@ -100,7 +107,7 @@ export async function proxy(req: NextRequest) {
   const viewAsToken = req.cookies.get(VIEW_AS_COOKIE)?.value;
   const session = real && viewAsToken ? await resolveViewAs(real, viewAsToken) : real;
 
-  if (session?.viewAsBy && !READ_METHODS.includes(req.method) && !(pathname === VIEW_AS_PATH || pathname.startsWith(VIEW_AS_PATH + "/"))) {
+  if (session?.viewAsBy && !READ_METHODS.includes(req.method) && !(pathname === VIEW_AS_PATH || pathname.startsWith(VIEW_AS_PATH + "/") || pathname === SWITCH_ROLE_PATH)) {
     return NextResponse.json(
       { success: false, message: "切换视角中只能看，不能改。请先按上面的「退出」再操作。" },
       { status: 403 }
@@ -110,7 +117,7 @@ export async function proxy(req: NextRequest) {
   const isGuestPath = GUEST_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
   if (isGuestPath) {
-    if (session) return NextResponse.redirect(new URL(ROLE_HOME[session.role] ?? "/login", req.url));
+    if (session) return NextResponse.redirect(new URL(session.pickRole ? CHOOSE_ROLE_PAGE : (ROLE_HOME[session.role] ?? "/login"), req.url));
     const res = NextResponse.next();
     if (staleToken) res.cookies.delete(SESSION_COOKIE);
     return res;
@@ -120,6 +127,14 @@ export async function proxy(req: NextRequest) {
     const res = NextResponse.redirect(new URL("/login", req.url));
     if (staleToken) res.cookies.delete(SESSION_COOKIE);
     return res;
+  }
+
+  // Several identities and none picked yet: pick one first.
+  if (real?.pickRole && !whileChoosing(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ success: false, message: "请先选择要用哪个身份" }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL(CHOOSE_ROLE_PAGE, req.url));
   }
 
   if (pathname === "/") {

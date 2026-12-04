@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { commStatusOf, loadCommissions } from "@/lib/commissions";
 import { loadContractMoney } from "@/lib/contractMoney";
 import { AGENT_USERS_WHERE } from "@/lib/agents";
+import { COMPANY } from "@/lib/config";
 
 /** Agent's own performance dashboard — how many deals closed, which tenants still have
  * something outstanding (signature/IC/move-in/deposit), commission status per contract
@@ -31,10 +32,10 @@ export async function GET() {
         select: { contractId: true },
       }),
       prisma.user.findMany({ where: AGENT_USERS_WHERE, select: { id: true, userCode: true, name: true } }),
-      prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" } }, _count: true }),
+      prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, agentName: { not: COMPANY.NAME } }, _count: true }),
       prisma.contract.groupBy({
         by: ["agentId"],
-        where: { status: { not: "DRAFT" }, createdAt: { gte: startOfMonth } },
+        where: { status: { not: "DRAFT" }, agentName: { not: COMPANY.NAME }, createdAt: { gte: startOfMonth } },
         _count: true,
       }),
       loadCommissions({ agentId: user.sub }),

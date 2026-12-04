@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
+import { hasRole, rolesOf } from "@/lib/roles";
 
 /** Admin manually ends a contract because the tenant moved out early (for whatever reason,
  * well before expiredDate) — sets it MOVED_OUT and frees the room immediately, same as
@@ -45,14 +46,24 @@ async function handlePOST(
     });
   }
 
+  // No other live contract: a tenant-only account is disabled; an account with other identities
+  // too (docs/RULES.md 第 16 条) just loses its 租客 identity and keeps working as the rest.
   let tenantDisabled = false;
-  if (contract.tenant && contract.tenant.role === "TENANT" && contract.tenant.status === "ACTIVE") {
+  if (contract.tenant && hasRole(contract.tenant, "TENANT") && contract.tenant.status === "ACTIVE") {
     const otherActiveContracts = await prisma.contract.count({
       where: { tenantId: contract.tenant.id, status: "ACTIVE", NOT: { id: contract.id } },
     });
     if (otherActiveContracts === 0) {
-      await prisma.user.update({ where: { id: contract.tenant.id }, data: { status: "DISABLED" } });
-      tenantDisabled = true;
+      const others = rolesOf(contract.tenant).filter((r) => r !== "TENANT");
+      if (others.length) {
+        await prisma.user.update({
+          where: { id: contract.tenant.id },
+          data: { roles: others, role: contract.tenant.role === "TENANT" ? others[0] : contract.tenant.role },
+        });
+      } else {
+        await prisma.user.update({ where: { id: contract.tenant.id }, data: { status: "DISABLED" } });
+        tenantDisabled = true;
+      }
     }
   }
 

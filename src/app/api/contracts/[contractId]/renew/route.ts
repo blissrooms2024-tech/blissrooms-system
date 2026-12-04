@@ -7,6 +7,7 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { FEES, COMPANY, COMPANY_AUTO_SIGNATURE } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
 import { monthsBetween, myDay } from "@/lib/tenure";
+import { ensureTenantRole } from "@/lib/tenantRole";
 
 const schema = z.object({
   commencementDate: z.string().trim().min(1, "请选新合同的生效日期"),
@@ -84,6 +85,7 @@ async function handlePOST(
   // company-agent contract going through /approve.
   const isCompanyAgent = true;
 
+  await ensureTenantRole(c.tenantId);
   const newContractCode = await newId("CT");
   const newContract = await prisma.contract.create({
     data: {

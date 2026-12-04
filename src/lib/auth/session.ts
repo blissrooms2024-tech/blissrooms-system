@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import type { Role } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
+import { rolesOf } from "@/lib/roles";
 
 export const SESSION_COOKIE = "brs_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 6; // 6 hours — matches original CacheService session TTL
@@ -20,12 +21,15 @@ export interface SessionPayload {
   userCode: string;
   name: string;
   email: string;
+  /** The identity this person is working as right now (picked after signing in, or switched
+   * to) — every page and API goes by this one alone (docs/RULES.md 第 16 条). */
   role: Role;
+  /** Every identity the account has, read fresh from the account on every request, so a change
+   * by Admin applies without signing in again. */
+  roles?: Role[];
+  /** Has more than one identity and hasn't picked one yet: everything but /choose-role waits. */
+  pickRole?: boolean;
   verified: boolean;
-  /** An Admin who is also a Boss / also works as an Agent (docs/RULES.md 第 16 条). Read fresh
-   * from the account on every request, so a change applies without signing in again. */
-  alsoBoss?: boolean;
-  alsoAgent?: boolean;
   /** Set while Boss / Admin is viewing as this user (切换视角): who is really looking. */
   viewAsBy?: { sub: string; name: string; role: Role };
 }
@@ -64,12 +68,24 @@ export async function getRealUser(): Promise<SessionPayload | null> {
   const payload = await verifySessionToken(token);
   if (!payload) return null;
 
-  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { status: true, role: true, alsoBoss: true, alsoAgent: true } });
+  const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { status: true, role: true, roles: true } });
   if (!user || user.status !== "ACTIVE") return null;
+  return withAccountRoles(payload, user);
+}
 
-  // Role and 也是 Boss / 也做 Agent as the account has them now — a change by Boss / Admin applies
-  // on the next request, not after the 6-hour token runs out.
-  return { ...payload, role: user.role, alsoBoss: user.alsoBoss, alsoAgent: user.alsoAgent };
+/** The session checked against the identities the account has now — a change by Admin applies
+ * on the next request, not after the 6-hour token runs out. If the identity they were working
+ * as has been taken away, they fall back to their only one, or pick again. */
+export function withAccountRoles(payload: SessionPayload, user: { role: Role; roles: Role[] }): SessionPayload {
+  const roles = rolesOf(user) as Role[];
+  if (roles.includes(payload.role)) return { ...payload, roles, pickRole: roles.length > 1 && !!payload.pickRole };
+  return { ...payload, role: roles[0], roles, pickRole: roles.length > 1 };
+}
+
+/** The identity to start a fresh sign-in with: the only one, or the main one while they pick. */
+export function signInRole(user: { role: Role; roles: Role[] }): { role: Role; roles: Role[]; pickRole: boolean } {
+  const roles = rolesOf(user) as Role[];
+  return roles.length > 1 ? { role: roles.includes(user.role) ? user.role : roles[0], roles, pickRole: true } : { role: roles[0], roles, pickRole: false };
 }
 
 /** Who every page and API treats as the user: the person signed in — or, while Boss / Admin
@@ -81,8 +97,8 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
   return resolveViewAs(real, jar.get(VIEW_AS_COOKIE)?.value);
 }
 
-export async function createViewAsToken(realSub: string, targetSub: string): Promise<string> {
-  return new SignJWT({ typ: "view_as", realSub, sub: targetSub })
+export async function createViewAsToken(realSub: string, targetSub: string, role?: Role): Promise<string> {
+  return new SignJWT({ typ: "view_as", realSub, sub: targetSub, ...(role ? { role } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${VIEW_AS_TTL_SECONDS}s`)
@@ -94,7 +110,7 @@ export async function createViewAsToken(realSub: string, targetSub: string): Pro
  * points at an active Agent / tenant / worker. Used by proxy.ts as well as getCurrentUser. */
 export async function resolveViewAs(real: SessionPayload, token: string | undefined): Promise<SessionPayload> {
   if (!token || !canViewAs(real.role)) return real;
-  let target: { realSub?: unknown; sub?: unknown; typ?: unknown };
+  let target: { realSub?: unknown; sub?: unknown; typ?: unknown; role?: unknown };
   try {
     target = (await jwtVerify(token, secretKey())).payload;
   } catch {
@@ -103,18 +119,21 @@ export async function resolveViewAs(real: SessionPayload, token: string | undefi
   if (target.typ !== "view_as" || target.realSub !== real.sub || typeof target.sub !== "string") return real;
   const u = await prisma.user.findUnique({
     where: { id: target.sub },
-    select: { id: true, userCode: true, name: true, email: true, role: true, verified: true, status: true, alsoBoss: true, alsoAgent: true },
+    select: { id: true, userCode: true, name: true, email: true, role: true, roles: true, verified: true, status: true },
   });
-  if (!u || u.status !== "ACTIVE" || !VIEW_AS_ROLES.includes(u.role)) return real;
+  if (!u || u.status !== "ACTIVE") return real;
+  // Seen as one of their Agent / 租客 / Worker identities: the one picked, or else the first.
+  const theirs = (rolesOf(u) as Role[]).filter((r) => VIEW_AS_ROLES.includes(r));
+  const asRole = typeof target.role === "string" && theirs.includes(target.role as Role) ? (target.role as Role) : theirs[0];
+  if (!asRole) return real;
   return {
     sub: u.id,
     userCode: u.userCode,
     name: u.name,
     email: u.email,
-    role: u.role,
+    role: asRole,
+    roles: [asRole],
     verified: u.verified,
-    alsoBoss: u.alsoBoss,
-    alsoAgent: u.alsoAgent,
     viewAsBy: { sub: real.sub, name: real.name, role: real.role },
   };
 }

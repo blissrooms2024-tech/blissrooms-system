@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { computeBillBreakdown } from "@/lib/billBreakdown";
 import { commStatusOf, loadCommissions } from "@/lib/commissions";
+import { hasRole, rolesOf } from "@/lib/roles";
 
 /** Admin/Boss drill-down into one user's full history — for a TENANT: every contract they're
  * on with its outstanding, every fee/deposit/rental bill ever issued to them, and every
@@ -29,8 +30,7 @@ export async function GET(
     name: u.name,
     email: u.email,
     role: u.role,
-    alsoAgent: u.alsoAgent,
-    alsoBoss: u.alsoBoss,
+    roles: rolesOf(u),
     phone: u.phone,
     ic: u.ic,
     status: u.status,
@@ -42,7 +42,7 @@ export async function GET(
     createdAt: u.createdAt,
   };
 
-  if (u.role === "TENANT" || u.role === "AGENT") {
+  if (hasRole(u, "TENANT") || hasRole(u, "AGENT")) {
     // An Agent can also be the tenant on their own contract, so both relations are checked
     // regardless of role — whichever is non-empty drives which section(s) render.
     const [tenantContracts, agentContracts] = await Promise.all([

@@ -185,7 +185,7 @@ async function handlePOST(req: NextRequest) {
         }
       }
 
-      let tenant = await prisma.user.findFirst({ where: { role: "TENANT", ic: d.tenantIc } });
+      let tenant = await prisma.user.findFirst({ where: { roles: { has: "TENANT" }, ic: d.tenantIc } });
       if (!tenant) {
         const emailTaken = await prisma.user.findUnique({ where: { email: d.email } });
         if (emailTaken) {
@@ -205,6 +205,7 @@ async function handlePOST(req: NextRequest) {
             email: d.email,
             passwordHash: await hashPassword(pw),
             role: "TENANT",
+            roles: ["TENANT"],
             phone: d.phone,
             ic: d.tenantIc,
             status: "ACTIVE",

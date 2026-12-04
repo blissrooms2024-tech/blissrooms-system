@@ -1,30 +1,52 @@
 /**
- * 身份 — docs/RULES.md 第 16 条. Every account has one main role (Boss / Admin / Agent / 租客 /
- * Worker). An Admin can also be ticked 「也是 Boss」(a shareholder: Boss-only things on top of
- * Admin's work) and 「也做 Agent」(can be a contract's 负责 Agent and earn commission) — so
- * Lai Yi Xuan and Tan Phui Yian are Admin + 也是 Boss + 也做 Agent.
+ * 身份 — docs/RULES.md 第 16 条. One account can have several identities (Boss / Admin / Agent /
+ * 租客 / Worker: `User.roles`). After signing in it picks one and works only as that one — the
+ * session's `role` — and can switch at any time (顶部 or 更多 → 切换身份). Admin sets them.
  *
- * Every Boss-only check uses isBossUser, every agent list isAgentUser / AGENT_USERS_WHERE
- * (lib/agents) — never `role === "BOSS"` or `role: "AGENT"` on their own.
+ *  - What the person can do right now: their session's `role` (`isBossUser(session)` = working
+ *    as Boss). Never look at their other identities for that.
+ *  - Who has an identity at all (email every Boss, the Agent pick-list, can this person be a
+ *    contract's 负责 Agent): `hasRole` / `BOSS_USERS_WHERE` / `AGENT_USERS_WHERE` / `usersWithRole`.
  */
 export { AGENT_USERS_WHERE, isAgentUser } from "./agents";
 
-type Who = { role: string; alsoBoss?: boolean | null; alsoAgent?: boolean | null };
+export const ALL_ROLES = ["BOSS", "ADMIN", "AGENT", "TENANT", "WORKER"] as const;
+export type AppRole = (typeof ALL_ROLES)[number];
 
-/** A Boss, or an Admin ticked 「也是 Boss」— the shareholders. */
-export function isBossUser(u: Who): boolean {
-  return u.role === "BOSS" || (u.role === "ADMIN" && u.alsoBoss === true);
+/** Every identity an account has. Accounts saved before 多重身份 only have `role`. */
+export function rolesOf(u: { role: string; roles?: readonly string[] | null }): AppRole[] {
+  const list = u.roles && u.roles.length ? u.roles : [u.role];
+  return ALL_ROLES.filter((r) => list.includes(r));
 }
 
-/** Bosses for a database query (the same people isBossUser says yes to). */
-export const BOSS_USERS_WHERE = {
-  OR: [{ role: "BOSS" as const }, { role: "ADMIN" as const, alsoBoss: true }],
-};
+export function hasRole(u: { role: string; roles?: readonly string[] | null }, role: AppRole): boolean {
+  return rolesOf(u).includes(role);
+}
 
-/** Every role an account has, for showing next to a name: ["Admin", "Boss", "Agent"]. */
-export function roleNames(u: Who, labels: Record<string, string>): string[] {
-  const out = [labels[u.role] ?? u.role];
-  if (u.role === "ADMIN" && u.alsoBoss) out.push(labels.BOSS ?? "Boss");
-  if (u.role === "ADMIN" && u.alsoAgent) out.push(labels.AGENT ?? "Agent");
-  return out;
+/** Working as Boss right now (the identity picked after signing in) — the shareholders' powers:
+ * approve and pay 报销, the Boss summaries. Pass the session user. */
+export function isBossUser(u: { role: string }): boolean {
+  return u.role === "BOSS";
+}
+
+/** A database query for accounts that have this identity (whatever they're working as now). */
+export function usersWithRole(role: AppRole) {
+  return { roles: { has: role } };
+}
+
+/** Accounts that have the Boss identity — the shareholders. */
+export const BOSS_USERS_WHERE = usersWithRole("BOSS");
+
+/** Tidy a list of identities for saving: known ones only, in the usual order, the main one
+ * (`role`) first. Returns null when the list is empty. */
+export function normaliseRoles(list: readonly string[], main?: string): { role: AppRole; roles: AppRole[] } | null {
+  const roles = ALL_ROLES.filter((r) => list.includes(r));
+  if (!roles.length) return null;
+  const role = main && roles.includes(main as AppRole) ? (main as AppRole) : roles[0];
+  return { role, roles: [role, ...roles.filter((r) => r !== role)] };
+}
+
+/** Every identity an account has, for showing next to a name: ["Admin", "Boss", "Agent"]. */
+export function roleNames(u: { role: string; roles?: readonly string[] | null }, labels: Record<string, string>): string[] {
+  return rolesOf(u).map((r) => labels[r] ?? r);
 }

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { computePnl } from "@/lib/pnl";
 import { addMonths, myDay, periodOf } from "@/lib/bills";
 import { AGENT_USERS_WHERE } from "@/lib/agents";
+import { COMPANY } from "@/lib/config";
 
 /**
  * Home-page reports for a chosen month and a chosen year: revenue / costs / net profit (same
@@ -33,9 +34,9 @@ export async function getReports(month: string, year: number) {
     yearStart <= yearEnd ? computePnl(yearStart, yearEnd) : Promise.resolve(null),
     prisma.user.findMany({ where: AGENT_USERS_WHERE, select: { id: true, name: true } }),
     // Same definition as the old leaderboard: every non-draft contract counts as a deal.
-    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" } }, _count: true }),
-    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, createdAt: { gte: yStart, lt: yEnd } }, _count: true }),
-    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, createdAt: { gte: monthStart, lt: monthEnd } }, _count: true }),
+    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, agentName: { not: COMPANY.NAME } }, _count: true }),
+    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, agentName: { not: COMPANY.NAME }, createdAt: { gte: yStart, lt: yEnd } }, _count: true }),
+    prisma.contract.groupBy({ by: ["agentId"], where: { status: { not: "DRAFT" }, agentName: { not: COMPANY.NAME }, createdAt: { gte: monthStart, lt: monthEnd } }, _count: true }),
     prisma.contract.aggregate({ _min: { createdAt: true } }),
     prisma.payment.aggregate({ _min: { paidDate: true } }),
   ]);

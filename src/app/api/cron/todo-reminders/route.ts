@@ -5,7 +5,7 @@ import { TODO_ROLES, dayToDate } from "@/lib/todos";
 import { digestOf, teamLate, todayMY, weekdayOf, type DigestIssue, type DigestRenewal, type DigestTodo, type TeamLateItem } from "@/lib/todoText";
 import { dueFollowUps } from "@/lib/renewalFollowUpServer";
 import { FOLLOW_UP_LABEL, type FollowUpStatus } from "@/lib/renewalFollowUp";
-import { isBossUser } from "@/lib/roles";
+import { hasRole } from "@/lib/roles";
 
 /** Vercel Cron, every morning at 8am Malaysia time (00:00 UTC; on Vercel's free plan it can land
  * any time in that hour).
@@ -27,8 +27,8 @@ export async function GET(req: NextRequest) {
   const today = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : todayMY();
   const endOfToday = dayToDate(today); // due dates are stored as UTC midnight of the day
   const staff = await prisma.user.findMany({
-    where: { role: { in: [...TODO_ROLES] }, status: "ACTIVE" },
-    select: { id: true, userCode: true, name: true, email: true, role: true, alsoBoss: true },
+    where: { roles: { hasSome: [...TODO_ROLES] }, status: "ACTIVE" },
+    select: { id: true, userCode: true, name: true, email: true, role: true, roles: true },
   });
   const ids = staff.map((u) => u.id);
 
@@ -102,8 +102,8 @@ export async function GET(req: NextRequest) {
     ].map((i) => ({ ...i, ownerName: roleOf.get(i.ownerId)!.name, ownerRole: roleOf.get(i.ownerId)!.role as string }));
     const groups = teamLate(late, today);
     if (groups.length) {
-      // Every Boss — including an Admin ticked 「也是 Boss」(docs/RULES.md 第 16 条).
-      for (const boss of staff.filter((u) => isBossUser(u) && u.email)) {
+      // Every account with the Boss identity (docs/RULES.md 第 16 条).
+      for (const boss of staff.filter((u) => hasRole(u, "BOSS") && u.email)) {
         const key = `${boss.userCode}@${today}`;
         if (sentToday.has(`TodoTeamWeekly:${key}`)) continue;
         await sendTodoTeamWeekly(boss, groups, key);

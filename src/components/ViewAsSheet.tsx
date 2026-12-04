@@ -71,7 +71,7 @@ export default function ViewAsSheet({ open, onClose }: { open: boolean; onClose:
       const res = await fetch("/api/auth/view-as", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userCode: p.userCode }),
+        body: JSON.stringify({ userCode: p.userCode, role }),
       });
       const d = await res.json();
       if (!d.success) {

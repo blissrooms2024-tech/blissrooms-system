@@ -6,8 +6,8 @@ import { myDay, todayMY } from "@/lib/tenure";
 import { isBossUser } from "@/lib/roles";
 import { followUpDue, isOpenStatus, OPEN_STATUSES, type FollowUpStatus } from "@/lib/renewalFollowUp";
 
-/** Who works on renewals: Boss and Admin (including an Admin ticked 也是 Boss, docs/RULES.md 第 16 条). */
-export const canFollowUp = (u: { role: string; alsoBoss?: boolean | null }) => u.role === "ADMIN" || isBossUser(u);
+/** Who works on renewals: whoever is working as Boss or Admin (docs/RULES.md 第 16 条). */
+export const canFollowUp = (u: { role: string }) => u.role === "ADMIN" || isBossUser(u);
 
 export const FOLLOW_UP_SELECT = {
   followUpCode: true,
@@ -89,7 +89,7 @@ export async function renewalOpenedFor(contracts: { id: string; contractCode: st
 /** Who can be 负责人: everyone who works on renewals. */
 export async function followUpStaff() {
   const users = await prisma.user.findMany({
-    where: { status: "ACTIVE", OR: [{ role: "ADMIN" }, { role: "BOSS" }] },
+    where: { status: "ACTIVE", roles: { hasSome: ["ADMIN", "BOSS"] } },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

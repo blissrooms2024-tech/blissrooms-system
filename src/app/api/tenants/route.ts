@@ -21,13 +21,23 @@ export async function GET(req: NextRequest) {
   const q = (req.nextUrl.searchParams.get("q") || "").trim();
   if (!q) return NextResponse.json({ success: true, tenants: [] });
 
+  // Tenant profiles by IC / name / email — plus anyone else's account (an Agent, a Worker…
+  // renting a room too) when the IC or email is typed in full; they get the 租客 identity once
+  // the contract is opened (docs/RULES.md 第 16 条).
   const tenants = await prisma.user.findMany({
     where: {
-      role: "TENANT",
+      status: { not: "PENDING" },
       OR: [
-        { ic: { contains: q, mode: "insensitive" } },
-        { name: { contains: q, mode: "insensitive" } },
-        { email: { contains: q, mode: "insensitive" } },
+        {
+          roles: { has: "TENANT" },
+          OR: [
+            { ic: { contains: q, mode: "insensitive" } },
+            { name: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+          ],
+        },
+        { ic: q },
+        { email: q.toLowerCase() },
       ],
     },
     select: { userCode: true, name: true, ic: true, email: true, phone: true },
@@ -63,10 +73,10 @@ async function handlePOST(req: NextRequest) {
   if (existingEmail) {
     return NextResponse.json({ success: false, message: "这个 Email 已经有账号了，直接搜索选用" }, { status: 409 });
   }
-  const existingIc = await prisma.user.findFirst({ where: { role: "TENANT", ic: d.ic } });
+  const existingIc = await prisma.user.findFirst({ where: { ic: d.ic, status: { not: "PENDING" } } });
   if (existingIc) {
     return NextResponse.json(
-      { success: false, message: `这个 IC 已经建过租客资料了 (${existingIc.name})，直接搜索选用` },
+      { success: false, message: `这个 IC 已经有账号了 (${existingIc.name})，直接打完整 IC 搜索选用` },
       { status: 409 }
     );
   }
@@ -81,6 +91,7 @@ async function handlePOST(req: NextRequest) {
       email: d.email,
       passwordHash: await hashPassword(pw),
       role: "TENANT",
+      roles: ["TENANT"],
       phone: d.phone,
       ic: d.ic,
       status: "ACTIVE",

@@ -71,7 +71,7 @@ async function remindOnce(c: {
   if (already) return 0;
   const [agent, admins] = await Promise.all([
     prisma.user.findUnique({ where: { id: c.agentId }, select: { name: true, email: true, status: true } }),
-    prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { name: true, email: true } }),
+    prisma.user.findMany({ where: { roles: { has: "ADMIN" }, status: "ACTIVE" }, select: { name: true, email: true } }),
   ]);
   const to = [...(agent && agent.status === "ACTIVE" ? [agent] : []), ...admins];
   if (!to.length) return 0;

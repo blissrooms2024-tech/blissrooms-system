@@ -7,7 +7,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ success: false, message: "请重新登录" }, { status: 401 });
 
   const workers = await prisma.user.findMany({
-    where: { role: "WORKER", status: "ACTIVE" },
+    where: { roles: { has: "WORKER" }, status: "ACTIVE" },
     select: { id: true, userCode: true, name: true },
     orderBy: { name: "asc" },
   });

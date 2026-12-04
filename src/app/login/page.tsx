@@ -40,7 +40,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      router.push(ROLE_HOME[data.user.role] ?? "/login");
+      router.push(data.home ?? ROLE_HOME[data.user.role] ?? "/login");
       router.refresh();
     } catch {
       toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
