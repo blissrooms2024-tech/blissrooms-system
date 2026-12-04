@@ -97,6 +97,9 @@ async function handlePATCH(
     ic: d.ic ?? u.ic,
     role: ids.role,
     roles: ids.roles,
+    // Old columns kept in step until the version before 多重身份 is gone (same database).
+    alsoBoss: ids.role === "ADMIN" && ids.roles.includes("BOSS"),
+    alsoAgent: ids.role === "ADMIN" && ids.roles.includes("AGENT"),
     status: d.status ?? u.status,
   };
   if (d.commRate !== undefined) data.commRate = d.commRate;

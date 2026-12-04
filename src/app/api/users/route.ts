@@ -127,6 +127,9 @@ async function handlePOST(req: NextRequest) {
       passwordHash: await hashPassword(pw),
       role: ids.role,
       roles: ids.roles,
+      // Old columns kept in step until the version before 多重身份 is gone (same database).
+      alsoBoss: ids.role === "ADMIN" && ids.roles.includes("BOSS"),
+      alsoAgent: ids.role === "ADMIN" && ids.roles.includes("AGENT"),
       phone: d.phone,
       ic: d.ic,
       commRate: ids.roles.includes("AGENT") ? d.commRate || RULES.DEFAULT_COMM_RATE : null,
