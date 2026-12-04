@@ -42,7 +42,7 @@ async function handlePOST(
 
   let url: string;
   try {
-    url = await uploadDataUrl(d.dataUrl, `${reqRow.contractId}_MAINT_${d.slot}_${reqRow.requestCode}_${Date.now()}.jpg`);
+    url = await uploadDataUrl(d.dataUrl, `${reqRow.contractId ?? reqRow.roomCode}_MAINT_${d.slot}_${reqRow.requestCode}_${Date.now()}.jpg`);
   } catch (e) {
     return NextResponse.json(
       { success: false, message: "上传失败: " + (e instanceof Error ? e.message : String(e)) },

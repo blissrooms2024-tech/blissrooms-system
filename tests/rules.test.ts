@@ -644,3 +644,16 @@ test("会计导出：收款分类、押金负债、107D、期间", async () => {
   assert.equal(b.start.toISOString(), "2026-01-01T00:00:00.000Z");
   assert.equal(b.end.toISOString(), "2027-01-01T00:00:00.000Z");
 });
+
+// ── 第 21 条：报修在哪里 ──────────────────────────────────────────────────────
+test("报修：空房、整个单位、公共区域", async () => {
+  const m = await import("@/lib/maintenanceArea");
+  assert.deepEqual(m.maintenanceTarget(""), { area: "UNIT" });
+  assert.deepEqual(m.maintenanceTarget(null), { area: "UNIT" });
+  assert.deepEqual(m.maintenanceTarget(m.COMMON_AREA_CHOICE), { area: "COMMON" });
+  assert.deepEqual(m.maintenanceTarget("PXC-0807-01"), { roomCode: "PXC-0807-01" });
+  const t = (zh: string) => zh;
+  assert.equal(m.maintenanceAreaLabel("COMMON", t), "公共区域");
+  assert.equal(m.maintenanceAreaLabel("UNIT", t), "整个单位");
+  assert.equal(m.maintenanceAreaLabel(null, t), null);
+});

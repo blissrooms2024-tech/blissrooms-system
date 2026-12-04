@@ -6,6 +6,7 @@ import { uploadDataUrl } from "@/lib/storage";
 import { newId } from "@/lib/id";
 import { notifyTenantMaintenanceUpdated, notifyTenantMaintenanceNoteAdded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { locateMaintenance } from "@/lib/maintenanceServer";
 
 const schema = z.object({
   title: z.string().trim().min(1).optional(),
@@ -18,6 +19,8 @@ const schema = z.object({
   invoiceDataUrl: z.string().min(1).optional(),
   cost: z.coerce.number().optional(),
   markCostPaid: z.boolean().optional(),
+  /** Move it to another room / the whole unit / the common area (docs/RULES.md 第 21 条). */
+  location: z.object({ propertyCode: z.string().trim().min(1), room: z.string().trim().default("") }).optional(),
 });
 
 /** Admin-only: move a request through its status flow, assign a worker (in-house account or
@@ -53,10 +56,20 @@ async function handlePATCH(
     return NextResponse.json({ success: false, message: "已经出过钱了, 不能再改费用 (会跟已登记的支出对不上)" }, { status: 409 });
   }
 
+  let place: Awaited<ReturnType<typeof locateMaintenance>> | null = null;
+  if (d.location) {
+    place = await locateMaintenance(d.location.propertyCode, d.location.room);
+    if ("error" in place) return NextResponse.json({ success: false, message: place.error }, { status: 400 });
+  }
+  const moveTo =
+    place && !("error" in place)
+      ? { propertyId: place.propertyId, roomId: place.roomId, roomCode: place.roomCode, area: place.area, contractId: place.contractId, tenantId: place.tenantId, tenantName: place.tenantName }
+      : null;
+
   let invoiceUrl: string | undefined;
   if (d.invoiceDataUrl) {
     try {
-      invoiceUrl = await uploadDataUrl(d.invoiceDataUrl, `${reqRow.contractId}_INVOICE_${reqRow.requestCode}_${Date.now()}.jpg`);
+      invoiceUrl = await uploadDataUrl(d.invoiceDataUrl, `${reqRow.contractId ?? reqRow.roomCode}_INVOICE_${reqRow.requestCode}_${Date.now()}.jpg`);
     } catch (e) {
       return NextResponse.json(
         { success: false, message: "单据上传失败: " + (e instanceof Error ? e.message : String(e)) },
@@ -78,6 +91,7 @@ async function handlePATCH(
       ...(invoiceUrl ? { invoiceUrl } : {}),
       ...(d.cost !== undefined ? { cost: d.cost } : {}),
       ...(d.markCostPaid ? { costPaidAt: new Date() } : {}),
+      ...(moveTo ?? {}),
     },
   });
 
@@ -89,7 +103,7 @@ async function handlePATCH(
   let expenseWarning = "";
   if (d.markCostPaid && !reqRow.costPaidAt) {
     const finalCost = d.cost ?? (reqRow.cost ? Number(reqRow.cost) : null);
-    const propertyId = reqRow.contract.room.propertyId;
+    const propertyId = reqRow.propertyId ?? reqRow.contract?.room.propertyId ?? null;
     if (finalCost && finalCost > 0 && propertyId) {
       const workerType = d.workerType ?? reqRow.workerType;
       const assignedTo = d.assignedTo !== undefined ? d.assignedTo : reqRow.assignedTo;
@@ -115,7 +129,7 @@ async function handlePATCH(
   if (reqRow.tenantId && (d.status || (d.adminNote !== undefined && d.adminNote && d.adminNote !== reqRow.adminNote))) {
     const tenant = await prisma.user.findUnique({ where: { id: reqRow.tenantId } });
     if (tenant) {
-      const info = { requestCode: reqRow.requestCode, contractCode: reqRow.contract.contractCode, roomCode: reqRow.roomCode, title: reqRow.title, status: d.status ?? reqRow.status };
+      const info = { requestCode: reqRow.requestCode, contractCode: reqRow.contract?.contractCode ?? "", roomCode: reqRow.roomCode, title: reqRow.title, status: d.status ?? reqRow.status };
       if (d.status) {
         await notifyTenantMaintenanceUpdated(tenant, info, user.name);
       } else {

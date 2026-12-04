@@ -136,6 +136,7 @@ export default function UnitRoomSelect({
   bare = false,
   roomLabelText,
   invalid = false,
+  extraRooms,
 }: {
   units: PickUnit[];
   value: UnitRoomValue;
@@ -159,6 +160,8 @@ export default function UnitRoomSelect({
   roomLabelText?: string;
   /** Outline the next empty dropdown in red (form validation). */
   invalid?: boolean;
+  /** More choices after 整个单位 (e.g. 公共区域), before the rooms. */
+  extraRooms?: { value: string; label: string }[];
 }) {
   const { t } = useLanguage();
 
@@ -240,6 +243,12 @@ export default function UnitRoomSelect({
               ? t("— 选房间 —", "— Choose —")
               : t("没有合适的房间", "No room fits")}
       </option>
+      {unit &&
+        extraRooms?.map((x) => (
+          <option key={x.value} value={x.value}>
+            {x.label}
+          </option>
+        ))}
       {unit &&
         roomList.map((r) => (
           <option key={r.roomCode} value={r.roomCode}>

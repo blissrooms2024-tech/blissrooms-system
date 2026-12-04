@@ -118,6 +118,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
         assignedTo: true,
         createdAt: true,
         updatedAt: true,
+        property: { select: { propertyCode: true, name: true } },
         contract: { select: { room: { select: { property: { select: { propertyCode: true, name: true } } } } } },
       },
       orderBy: { createdAt: "asc" },
@@ -284,7 +285,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     { propertyCode: string; name: string; items: { requestCode: string; roomCode: string; title: string; status: string; assignedTo: string | null; daysOpen: number; daysIdle: number }[] }
   >();
   for (const m of openMaintenance) {
-    const p = m.contract.room.property;
+    const p = m.property ?? m.contract?.room.property;
     const key = p?.propertyCode ?? "-";
     if (!maintenanceByUnit.has(key)) maintenanceByUnit.set(key, { propertyCode: key, name: p?.name ?? "", items: [] });
     maintenanceByUnit.get(key)!.items.push({

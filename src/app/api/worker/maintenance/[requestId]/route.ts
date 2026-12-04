@@ -38,7 +38,7 @@ async function handlePATCH(
   });
 
   await notifyAdminsMaintenanceWorkerSubmitted(
-    { requestCode: reqRow.requestCode, contractCode: reqRow.contract.contractCode, roomCode: reqRow.roomCode, title: reqRow.title, status: "PENDING_REVIEW" },
+    { requestCode: reqRow.requestCode, contractCode: reqRow.contract?.contractCode ?? "", roomCode: reqRow.roomCode, title: reqRow.title, status: "PENDING_REVIEW" },
     user.name,
     user.name
   );

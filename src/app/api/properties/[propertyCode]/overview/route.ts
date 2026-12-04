@@ -58,7 +58,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ pro
           select: { status: true, amountDue: true, dueDate: true },
         })
       : Promise.resolve([]),
-    prisma.maintenanceRequest.count({ where: { contract: inUnit, status: { notIn: ["COMPLETED", "CANCELLED"] } } }),
+    prisma.maintenanceRequest.count({ where: { OR: [{ propertyId: p.id }, { contract: inUnit }], status: { notIn: ["COMPLETED", "CANCELLED"] } } }),
   ]);
 
   const rooms = p.rooms.filter((r) => !r.isCarpark);

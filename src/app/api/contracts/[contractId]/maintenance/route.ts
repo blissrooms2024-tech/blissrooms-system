@@ -91,6 +91,8 @@ async function handlePOST(
     data: {
       requestCode,
       contractId: c.id,
+      roomId: room?.id ?? null,
+      propertyId: room?.propertyId ?? null,
       roomCode: room?.roomCode ?? "",
       tenantId: c.tenantId,
       tenantName: c.tenantName,

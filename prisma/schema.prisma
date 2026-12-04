@@ -213,6 +213,7 @@ model Property {
   rooms        Room[]
   expenses     Expense[]
   claims       ExpenseClaim[]
+  maintenance  MaintenanceRequest[]
   info         PropertyInfo?
   accessCards  AccessCard[]
   utilities    UtilityAccount[]
@@ -270,6 +271,7 @@ model Room {
   utilityMeters    UtilityMeter[]
   expenses         Expense[]
   claims           ExpenseClaim[]
+  maintenance      MaintenanceRequest[]
   accessCards      AccessCard[]
 
   createdAt DateTime @default(now())
@@ -525,8 +527,19 @@ model MoveInOutForm {
 model MaintenanceRequest {
   id          String            @id @default(cuid())
   requestCode String            @unique
-  contractId  String
-  contract    Contract          @relation(fields: [contractId], references: [id])
+  /// The tenant's contract when the room has one. Null when Admin opens a request for a vacant
+  /// room, the whole unit or its common area (docs/RULES.md 第 21 条).
+  contractId  String?
+  contract    Contract?         @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  /// The unit it's in — always set for new requests.
+  propertyId  String?
+  property    Property?         @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  /// The room; null = the whole unit or its common area (see `area`).
+  roomId      String?
+  room        Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  /// Null = one room. "UNIT" = 整个单位, "COMMON" = 公共区域 (客厅、厨房、厕所…).
+  area        String?
+  /// The room's code; for a whole-unit / common-area request, the unit's propertyCode.
   roomCode    String
   tenantId    String?
   tenantName  String?
@@ -551,6 +564,7 @@ model MaintenanceRequest {
   costPaidAt         DateTime?
 
   @@index([contractId])
+  @@index([propertyId])
   @@index([status])
   @@index([assignedWorkerId])
 }
