@@ -290,19 +290,14 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                     <p className={`truncate font-medium ${topup ? "text-sky-700" : "text-brand"}`}>
                       {label(p)}
                       {p.periodMonth && <span className="font-normal text-gray-500"> {p.periodMonth}</span>}
+                      {topup && <span className="text-amber-700"> · {t("12 小时内更新 Smart Meter", "Top up Smart Meter within 12h")}</span>}
                     </p>
-                    {topup ? (
-                      <p className="truncate font-medium text-amber-700">
-                        {t("12 小时内更新 Smart Meter", "Top up Smart Meter within 12h")}
-                      </p>
-                    ) : (
-                      <p className="truncate">
-                        {late > 0 && <span className="font-medium text-rose-600">{t(`迟了 ${late} 天 · `, `${late}d late · `)}</span>}
-                        <span className="sr-only">{t("上传 ", "Uploaded ")}</span>
-                        <IconClock size={11} className="-mt-0.5 mr-0.5 inline" />
-                        {up ? `${fmtDate(up.day).slice(0, 5)} ${up.hm}` : t("没有时间", "no time")} · {p.contractCode}
-                      </p>
-                    )}
+                    <p className="truncate">
+                      {!topup && late > 0 && <span className="font-medium text-rose-600">{t(`迟了 ${late} 天 · `, `${late}d late · `)}</span>}
+                      <span className="sr-only">{t("上传 ", "Uploaded ")}</span>
+                      <IconClock size={11} className="-mt-0.5 mr-0.5 inline" />
+                      {up ? `${fmtDate(up.day).slice(0, 5)} ${up.hm}` : t("没有时间", "no time")} · {p.contractCode}
+                    </p>
                   </div>
                   {canAct && (
                     <div className="flex shrink-0 gap-1.5">
