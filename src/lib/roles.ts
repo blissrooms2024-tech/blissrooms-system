@@ -1,6 +1,6 @@
 /**
  * 身份 — docs/RULES.md 第 16 条. One account can have several identities (Boss / Admin / Agent /
- * 租客 / Worker: `User.roles`). After signing in it picks one and works only as that one — the
+ * 会计 Accountant / 租客 / Worker: `User.roles`). After signing in it picks one and works only as that one — the
  * session's `role` — and can switch at any time (顶部 or 更多 → 切换身份). Admin sets them.
  *
  *  - What the person can do right now: their session's `role` (`isBossUser(session)` = working
@@ -10,7 +10,7 @@
  */
 export { AGENT_USERS_WHERE, isAgentUser } from "./agents";
 
-export const ALL_ROLES = ["BOSS", "ADMIN", "AGENT", "TENANT", "WORKER"] as const;
+export const ALL_ROLES = ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "TENANT", "WORKER"] as const;
 export type AppRole = (typeof ALL_ROLES)[number];
 
 /** Every identity an account has. Accounts saved before 多重身份 only have `role`. */

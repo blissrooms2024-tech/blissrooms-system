@@ -5,7 +5,7 @@ import AgentCommissionsClient from "./AgentCommissionsClient";
 export default async function AgentCommissionsPage() {
   const session = await getCurrentUser();
   if (!session) redirect("/login");
-  if (!["ADMIN", "BOSS"].includes(session.role)) redirect("/dashboard");
+  if (!["ADMIN", "BOSS", "ACCOUNTANT"].includes(session.role)) redirect("/dashboard");
 
   return <AgentCommissionsClient canAct={session.role === "ADMIN"} />;
 }

@@ -28,7 +28,7 @@ function resolveRange(sp: URLSearchParams): { from: string; to: string; label: s
  *  Add &format=xlsx to download it as an Excel file. Boss/Admin only. */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "BOSS" && user.role !== "ADMIN")) {
+  if (!user || !["BOSS", "ADMIN", "ACCOUNTANT"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
   const range = resolveRange(req.nextUrl.searchParams);

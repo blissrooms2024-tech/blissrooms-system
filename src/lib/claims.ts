@@ -11,17 +11,20 @@ export type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PA
 export const CLAIM_STATUSES: readonly ClaimStatus[] = ["PENDING", "RETURNED", "APPROVED", "REJECTED", "PAID"];
 
 /** Everyone who works for the company can claim with their own account (租客 can't). */
-export const CLAIM_SUBMIT_ROLES = ["BOSS", "ADMIN", "AGENT", "WORKER"] as const;
+export const CLAIM_SUBMIT_ROLES = ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER"] as const;
 
 export function canSubmitClaims(user: { role: string } | null): boolean {
   return !!user && (CLAIM_SUBMIT_ROLES as readonly string[]).includes(user.role);
 }
 
-/** Boss and Admin see everyone's claims, and can claim for someone else (代报). */
+/** Boss, Admin and 会计 see everyone's claims (会计 only looks — docs/RULES.md 第 20 条). */
 export function canSeeAllClaims(user: { role: string } | null): boolean {
+  return !!user && (user.role === "BOSS" || user.role === "ADMIN" || user.role === "ACCOUNTANT");
+}
+/** Boss and Admin can claim for someone else (代报). */
+export function canClaimForOthers(user: { role: string } | null): boolean {
   return !!user && (user.role === "BOSS" || user.role === "ADMIN");
 }
-export const canClaimForOthers = canSeeAllClaims;
 
 /** Approve / 退回修改 / reject, and record the pay-back: the shareholders, working as Boss (isBossUser). */
 export function canApproveClaims(user: Who | null): boolean {

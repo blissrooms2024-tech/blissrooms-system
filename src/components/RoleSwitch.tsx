@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
-import { IconBuilding, IconCheck, IconChevronRight, IconHome, IconPie, IconUsers, IconWrench } from "@/components/icons";
+import { IconBuilding, IconReceipt, IconCheck, IconChevronRight, IconHome, IconPie, IconUsers, IconWrench } from "@/components/icons";
 
 /** 身份 — what each identity is for, on the 选身份 page and in 切换身份 (docs/RULES.md 第 16 条). */
 export const ROLE_META: Record<string, { zh: string; en: string; zhDesc: string; enDesc: string; Icon: typeof IconHome }> = {
   BOSS: { zh: "老板 Boss", en: "Boss", zhDesc: "股东：报表、批报销、付款", enDesc: "Shareholder: reports, approve & pay claims", Icon: IconPie },
   ADMIN: { zh: "Admin", en: "Admin", zhDesc: "管理：合同、收款、楼盘、租务", enDesc: "Office: contracts, payments, properties", Icon: IconBuilding },
+  ACCOUNTANT: { zh: "会计 Accountant", en: "Accountant", zhDesc: "做账报账：看财务、导出 Excel", enDesc: "Books & tax: finance reports, Excel export, claims", Icon: IconReceipt },
   AGENT: { zh: "Agent", en: "Agent", zhDesc: "空房、开合同、我的佣金", enDesc: "Vacant rooms, new contracts, commission", Icon: IconUsers },
   TENANT: { zh: "租客", en: "Tenant", zhDesc: "我的租约、账单、报修", enDesc: "My tenancy, bills, repairs", Icon: IconHome },
   WORKER: { zh: "员工 Worker", en: "Worker", zhDesc: "维修工作、报销", enDesc: "Repair jobs, claims", Icon: IconWrench },

@@ -31,6 +31,12 @@ const SWITCH_ROLE_PATH = "/api/auth/switch-role";
 const whileChoosing = (p: string) =>
   p === CHOOSE_ROLE_PAGE || p === SWITCH_ROLE_PATH;
 
+// 会计 (docs/RULES.md 第 20 条) only looks and exports: every request that would change something
+// is refused, except their own 报销 (and its 10-second 撤回), their profile, and signing in / out /
+// switching identity.
+const ACCOUNTANT_WRITE_PATHS = ["/api/claims", "/api/undo", "/api/profile", "/api/auth"];
+const accountantMayWrite = (p: string) => ACCOUNTANT_WRITE_PATHS.some((w) => p === w || p.startsWith(w + "/"));
+
 // Allowed without a session, but redirected away from if a valid session exists.
 const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
 
@@ -39,7 +45,7 @@ const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
 const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/dashboard", roles: ["BOSS", "ADMIN"] },
   // 更多 — the same page for every role with a phone bottom bar (docs/RULES.md 第 15 条).
-  { prefix: "/more", roles: ["BOSS", "ADMIN", "AGENT", "TENANT"] },
+  { prefix: "/more", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "TENANT"] },
   { prefix: "/my-home", roles: ["TENANT"] },
   { prefix: "/utilities", roles: ["BOSS", "ADMIN"] },
   { prefix: "/meetings", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
@@ -54,8 +60,10 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/my-movein", roles: ["TENANT"] },
   { prefix: "/my-moveout", roles: ["TENANT"] },
   { prefix: "/worker", roles: ["WORKER"] },
-  { prefix: "/claims", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
-  { prefix: "/pnl", roles: ["BOSS", "ADMIN"] },
+  { prefix: "/claims", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER"] },
+  { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/activity", roles: ["BOSS", "ADMIN"] },
   { prefix: "/rooms", roles: ["BOSS", "ADMIN", "AGENT"] },
   { prefix: "/contracts", roles: ["BOSS", "ADMIN", "AGENT"] },
@@ -110,6 +118,13 @@ export async function proxy(req: NextRequest) {
   if (session?.viewAsBy && !READ_METHODS.includes(req.method) && !(pathname === VIEW_AS_PATH || pathname.startsWith(VIEW_AS_PATH + "/") || pathname === SWITCH_ROLE_PATH)) {
     return NextResponse.json(
       { success: false, message: "切换视角中只能看，不能改。请先按上面的「退出」再操作。" },
+      { status: 403 }
+    );
+  }
+
+  if (session?.role === "ACCOUNTANT" && pathname.startsWith("/api/") && !READ_METHODS.includes(req.method) && !accountantMayWrite(pathname)) {
+    return NextResponse.json(
+      { success: false, message: "会计身份只能看和导出，不能改。要改请切换到 Admin，或请 Admin 帮忙。" },
       { status: 403 }
     );
   }

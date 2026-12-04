@@ -5,6 +5,6 @@ import PnlClient from "./PnlClient";
 export default async function PnlPage() {
   const session = await getCurrentUser();
   if (!session) redirect("/login");
-  if (!["BOSS", "ADMIN"].includes(session.role)) redirect("/dashboard");
-  return <PnlClient />;
+  if (!["BOSS", "ADMIN", "ACCOUNTANT"].includes(session.role)) redirect("/dashboard");
+  return <PnlClient canOpenUnits={session.role !== "ACCOUNTANT"} />;
 }

@@ -55,10 +55,13 @@ export default function OutstandingBillsClient({
   initialShow,
   propertyCode,
   embedded = false,
+  readOnly = false,
 }: {
   initialShow?: "overdue";
   propertyCode?: string;
   embedded?: boolean;
+  /** 会计: sees the list, can't delete or open the contract (docs/RULES.md 第 20 条). */
+  readOnly?: boolean;
 }) {
   const codeText = useCodeText();
   const { locale, t } = useLanguage();
@@ -187,7 +190,7 @@ export default function OutstandingBillsClient({
       {/* The 待审核 / 未清账单 switch doubles as the page title, so the list starts higher. */}
       {!embedded && <h1 className="sr-only">{t("未清账单", "Unpaid bills")}</h1>}
       <div className="space-y-1.5">
-        {!embedded && <PaymentsTabs current="unpaid" reviewCount={items ? reviewCount : undefined} unpaidCount={items?.length} />}
+        {!embedded && !readOnly && <PaymentsTabs current="unpaid" reviewCount={items ? reviewCount : undefined} unpaidCount={items?.length} />}
         {items && items.length > 0 && (
           <p className="px-1 text-xs text-gray-500">
             {t(`合计 ${fmt(totalDue)}`, `${fmt(totalDue)} in total`)}
@@ -298,7 +301,7 @@ export default function OutstandingBillsClient({
             </p>
           )}
 
-          {selectedIds.size > 0 && (
+          {!readOnly && selectedIds.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
               <span className="font-semibold">{t(`已选 ${selectedIds.size} 笔`, `${selectedIds.size} selected`)}</span>
               <span className="flex-1" />
@@ -341,14 +344,14 @@ export default function OutstandingBillsClient({
                       key={p.id}
                       className={`flex items-center gap-2.5 rounded-2xl bg-white py-2 pl-3 pr-1.5 shadow-[0_1px_2px_rgba(30,27,46,0.05)] ${picked ? "ring-2 ring-amber-300" : ""}`}
                     >
-                      <input
+                      {!readOnly && <input
                         type="checkbox"
                         checked={picked}
                         onChange={() => toggleSelected(p.id)}
                         aria-label={t(`选择 ${p.roomCode} ${label(p)}`, `Select ${p.roomCode} ${label(p)}`)}
                         className="h-4 w-4 shrink-0 accent-brand"
-                      />
-                      <Link href={`/contracts/${p.contractCode}`} className="min-w-0 flex-1">
+                      />}
+                      <RowLink href={readOnly ? null : `/contracts/${p.contractCode}`} className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <p className="flex min-w-0 items-baseline gap-1.5">
                             <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
@@ -367,15 +370,15 @@ export default function OutstandingBillsClient({
                             {p.dueDate ? t(`到期 ${fmtDate(p.dueDate).slice(0, 5)}`, `due ${fmtDate(p.dueDate).slice(0, 5)}`) : t("没有到期日", "no due date")}
                           </span>
                         </p>
-                      </Link>
-                      <button
+                      </RowLink>
+                      {!readOnly && <button
                         type="button"
                         onClick={() => setDeletingBill(p)}
                         aria-label={t(`删除 ${p.roomCode} ${label(p)}`, `Delete ${p.roomCode} ${label(p)}`)}
                         className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <IconTrash size={16} />
-                      </button>
+                      </button>}
                     </li>
                   );
                 })}
@@ -385,7 +388,7 @@ export default function OutstandingBillsClient({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-gray-50 text-left text-gray-600">
-                      <th className="px-2.5 py-1.5 font-semibold">
+                      {!readOnly && <th className="px-2.5 py-1.5 font-semibold">
                         <input
                           type="checkbox"
                           aria-label={t("全选", "Select all")}
@@ -399,14 +402,14 @@ export default function OutstandingBillsClient({
                             });
                           }}
                         />
-                      </th>
+                      </th>}
                       <th className="px-2.5 py-1.5 font-semibold">{t("合同", "Contract")}</th>
                       <th className="px-2.5 py-1.5 font-semibold">{t("项目", "Item")}</th>
                       <th className="px-2.5 py-1.5 font-semibold">{t("金额", "Amount")}</th>
                       <th className="px-2.5 py-1.5 font-semibold">{t("到期日", "Due Date")}</th>
                       <th className="px-2.5 py-1.5 font-semibold">{t("状态", "Status")}</th>
                       <th className="px-2.5 py-1.5 font-semibold">{t("提交日期", "Submitted")}</th>
-                      <th className="px-2.5 py-1.5 font-semibold">{t("操作", "Actions")}</th>
+                      {!readOnly && <th className="px-2.5 py-1.5 font-semibold">{t("操作", "Actions")}</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -415,13 +418,17 @@ export default function OutstandingBillsClient({
                       const od = overdueDays(p, today);
                       return (
                         <tr key={p.id} className="border-b border-gray-100">
-                          <td className="px-2.5 py-1.5">
+                          {!readOnly && <td className="px-2.5 py-1.5">
                             <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelected(p.id)} />
-                          </td>
+                          </td>}
                           <td className="px-2.5 py-1.5">
-                            <Link href={`/contracts/${p.contractCode}`} className="text-brand hover:underline">
-                              {p.contractCode}
-                            </Link>
+                            {readOnly ? (
+                              <span className="font-medium text-gray-800">{p.contractCode}</span>
+                            ) : (
+                              <Link href={`/contracts/${p.contractCode}`} className="text-brand hover:underline">
+                                {p.contractCode}
+                              </Link>
+                            )}
                             <div className="text-xs text-gray-500">
                               {p.roomCode} <RoomRef roomCode={p.roomCode} /> · {p.tenantName}
                             </div>
@@ -439,14 +446,14 @@ export default function OutstandingBillsClient({
                             <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[badge.tone]}`}>{badge.label}</span>
                           </td>
                           <td className="px-2.5 py-1.5 text-gray-600">{fmtDate(p.submittedDate)}</td>
-                          <td className="px-2.5 py-1.5">
+                          {!readOnly && <td className="px-2.5 py-1.5">
                             <button
                               onClick={() => setDeletingBill(p)}
                               className="rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-200"
                             >
                               🗑️ {t("删除", "Delete")}
                             </button>
-                          </td>
+                          </td>}
                         </tr>
                       );
                     })}
@@ -500,5 +507,16 @@ export default function OutstandingBillsClient({
         onCancel={() => setBulkConfirmOpen(false)}
       />
     </div>
+  );
+}
+
+/** The bill's row opens its contract — or, for 会计 (who can't open contracts), is just text. */
+function RowLink({ href, className, children }: { href: string | null; className: string; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
   );
 }

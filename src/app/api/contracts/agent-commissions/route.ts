@@ -8,7 +8,7 @@ import { commStatusOf, loadCommissions } from "@/lib/commissions";
  * 待发) and the older contracts' typed-in ones, plus everything already paid. */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "ADMIN" && user.role !== "BOSS")) {
+  if (!user || !["ADMIN", "BOSS", "ACCOUNTANT"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
 

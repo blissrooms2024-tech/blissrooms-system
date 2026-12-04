@@ -13,6 +13,8 @@ datasource db {
 enum Role {
   BOSS
   ADMIN
+  /// 会计: 做账、报账 — only looks and exports (docs/RULES.md 第 20 条).
+  ACCOUNTANT
   AGENT
   TENANT
   WORKER

@@ -21,6 +21,7 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/payments/utility-report", label: "❄️ 水电报表", labelEn: "❄️ Utility Report" },
     { href: "/finance", label: "💰 财务总览", labelEn: "💰 Finance Overview" },
     { href: "/pnl", label: "📈 损益表 P&L", labelEn: "📈 Profit & Loss" },
+    { href: "/accounting", label: "📒 会计导出", labelEn: "📒 Accounting Export" },
     { href: "/agent-commissions", label: "💰 Agent 佣金", labelEn: "💰 Agent Commissions" },
     { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
     { href: "/todos", label: "✅ 待办", labelEn: "✅ To-dos" },
@@ -43,12 +44,25 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/payments/utility-report", label: "❄️ 水电报表", labelEn: "❄️ Utility Report" },
     { href: "/finance", label: "💰 财务总览", labelEn: "💰 Finance Overview" },
     { href: "/pnl", label: "📈 损益表 P&L", labelEn: "📈 Profit & Loss" },
+    { href: "/accounting", label: "📒 会计导出", labelEn: "📒 Accounting Export" },
     { href: "/agent-commissions", label: "💰 Agent 佣金", labelEn: "💰 Agent Commissions" },
     { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
     { href: "/todos", label: "✅ 待办", labelEn: "✅ To-dos" },
     { href: "/meetings", label: "📝 会议记录", labelEn: "📝 Meetings" },
     { href: "/users", label: "👥 用户", labelEn: "👥 Users" },
     { href: "/activity", label: "🕘 活动记录", labelEn: "🕘 Activity Log" },
+  ],
+  // 会计: 做账、报账 — look at the money and export it; changes nothing but their own 报销
+  // (docs/RULES.md 第 20 条).
+  ACCOUNTANT: [
+    { href: "/finance", label: "💰 财务总览", labelEn: "💰 Finance Overview" },
+    { href: "/accounting", label: "📒 会计导出", labelEn: "📒 Accounting Export" },
+    { href: "/pnl", label: "📈 损益表 P&L", labelEn: "📈 Profit & Loss" },
+    { href: "/revenue-report", label: "📊 收入报表", labelEn: "📊 Revenue Report" },
+    { href: "/payments/outstanding", label: "📋 未清账单", labelEn: "📋 Outstanding Bills" },
+    { href: "/payments/utility-report", label: "❄️ 水电报表", labelEn: "❄️ Utility Report" },
+    { href: "/agent-commissions", label: "💰 Agent 佣金", labelEn: "💰 Agent Commissions" },
+    { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
   ],
   AGENT: [
     { href: "/agent-dashboard", label: "📊 我的总览", labelEn: "📊 My Overview" },

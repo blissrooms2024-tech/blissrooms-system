@@ -3,7 +3,7 @@
 import { useLanguage } from "@/components/LanguageProvider";
 import { ROLE_META } from "@/components/RoleSwitch";
 
-const ORDER = ["BOSS", "ADMIN", "AGENT", "TENANT", "WORKER"];
+const ORDER = ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "TENANT", "WORKER"];
 
 /** 身份 — tick every identity the account has (docs/RULES.md 第 16 条). More than one: after
  * signing in they pick which one to work as, and can switch at any time. */

@@ -599,3 +599,48 @@ test("报销：P&L 月份、一起处理、重复（第 17 条）", async () => 
   assert.equal(c.sameDaySameAmount(a, { ...a, date: "2026-12-01" }), false);
   assert.deepEqual([...c.CLAIM_CATEGORIES], ["MAINTENANCE", "CLEANING", "WATER", "ELECTRIC", "WIFI", "ENTERTAINMENT", "STAFF_MEAL", "TRANSPORT", "OFFICE", "OTHER"]);
 });
+
+// ── 第 20 条：会计 ────────────────────────────────────────────────────────────
+test("会计：只能看和导出，自己可以报销，看得到全部报销但不能代报", async () => {
+  const c = await import("@/lib/claims");
+  const { rolesOf, normaliseRoles } = await import("@/lib/roles");
+  const acc = { sub: "acc", role: "ACCOUNTANT" };
+  assert.equal(c.canSubmitClaims(acc), true);
+  assert.equal(c.canSeeAllClaims(acc), true);
+  assert.equal(c.canClaimForOthers(acc), false);
+  assert.equal(c.canApproveClaims(acc), false);
+  assert.deepEqual(rolesOf({ role: "ACCOUNTANT", roles: ["ACCOUNTANT", "BOSS"] }), ["BOSS", "ACCOUNTANT"]);
+  assert.deepEqual(normaliseRoles(["WORKER", "ACCOUNTANT"], "ACCOUNTANT"), { role: "ACCOUNTANT", roles: ["ACCOUNTANT", "WORKER"] });
+  const { ROLE_HOME } = await import("@/lib/roleHome");
+  assert.equal(ROLE_HOME.ACCOUNTANT, "/finance");
+});
+
+test("会计导出：收款分类、押金负债、107D、期间", async () => {
+  const a = await import("@/lib/accounting");
+  assert.equal(a.receiptClass("RENTAL"), "REVENUE");
+  assert.equal(a.receiptClass("ADMIN_FEE"), "REVENUE");
+  assert.equal(a.receiptClass("LATE_FEE"), "REVENUE");
+  assert.equal(a.receiptClass("DEPOSIT"), "DEPOSIT");
+  assert.equal(a.receiptClass("UTILITIES"), "DEPOSIT");
+  assert.equal(a.receiptClass("ACCESS_CARD"), "DEPOSIT");
+  assert.equal(a.receiptClass("CREDIT"), "ADVANCE");
+
+  assert.equal(a.depositState({ status: "ACTIVE" }), "HELD");
+  assert.equal(a.depositState({ status: "MOVED_OUT" }), "CHECK_REFUND");
+  assert.equal(a.depositState({ status: "RENEWED" }), "CARRIED_OVER");
+  assert.equal(a.depositState({ status: "TERMINATED", bookingForfeitedAt: new Date() }), "FORFEITED");
+  assert.equal(a.depositOwed("HELD"), true);
+  assert.equal(a.depositOwed("CHECK_REFUND"), true);
+  assert.equal(a.depositOwed("CARRIED_OVER"), false); // 新合同那边算，不重复
+  assert.equal(a.depositOwed("FORFEITED"), false);
+
+  assert.equal(a.needsWht107D(100_000), false);
+  assert.equal(a.needsWht107D(100_000.01), true);
+
+  assert.deepEqual(a.accountingRange({ year: "2026" }), { from: "2026-01", to: "2026-12", label: "2026" });
+  assert.deepEqual(a.accountingRange({ month: "2026-11" }), { from: "2026-11", to: "2026-11", label: "2026-11" });
+  assert.ok("error" in a.accountingRange({ month: "2026-13" }));
+  const b = a.rangeBounds("2026-01", "2026-12");
+  assert.equal(b.start.toISOString(), "2026-01-01T00:00:00.000Z");
+  assert.equal(b.end.toISOString(), "2027-01-01T00:00:00.000Z");
+});

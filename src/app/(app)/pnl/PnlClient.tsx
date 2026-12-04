@@ -58,7 +58,7 @@ function NetText({ v, className = "" }: { v: number; className?: string }) {
   return <span className={`${v < 0 ? "text-red-600" : "text-green-700"} ${className}`}>{signed(v)}</span>;
 }
 
-export default function PnlClient() {
+export default function PnlClient({ canOpenUnits = true }: { canOpenUnits?: boolean }) {
   const { t, locale } = useLanguage();
   const now = new Date();
   // The home page links here with ?period=month&month=YYYY-MM or ?period=year&year=YYYY.
@@ -322,7 +322,7 @@ export default function PnlClient() {
                   {open === u.key && (
                     <>
                       {breakdown(u, u.lines)}
-                      {u.propertyCode && (
+                      {canOpenUnits && u.propertyCode && (
                         <Link href={`/units/${u.propertyCode}`} className="mt-2 inline-block text-xs text-brand underline">
                           {t("打开单位页面 →", "Open unit page →")}
                         </Link>
