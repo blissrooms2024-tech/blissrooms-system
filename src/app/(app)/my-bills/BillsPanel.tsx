@@ -154,6 +154,21 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
   // Bills still waiting for the tenant's slip (not yet uploaded, or rejected and needing a redo).
   const waitingBills = actionable.filter((p) => (p.status === "PENDING" || p.status === "REJECTED") && p.amountDue > 0);
   const billedOutstanding = waitingBills.length;
+  // Shown where the "Pay" shortcut would be when everything still owed already has a bill:
+  // pay on the bill itself (or "Pay together" when there are two or more).
+  const billedHint = (
+    <a href={`#bills-to-pay-${contractCode}`} className="block rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+      {billedOutstanding >= 2
+        ? t(
+            "👇 剩下还欠的已经开了账单：一次转账付几张，用下面的「一起付」上传一张收据；只付一张，就在那张账单上传。",
+            "👇 What's left already has bills — paying several in one transfer? Use \"Pay together\" below with one slip; paying just one? Upload on that bill."
+          )
+        : t(
+            "👇 剩下还欠的已经开了账单，请在下面「待处理账单」那张账单上传付款证明。",
+            "👇 What's left already has a bill — please upload your proof of payment on that bill under \"Bills to pay\" below."
+          )}
+    </a>
+  );
 
   return (
     <div className={CARD}>
@@ -182,22 +197,35 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                   ) : (
                     <span className="text-green-700">{t("✅清", "✅ Settled")}</span>
                   )}
+                  {(b.reviewing ?? 0) > 0 && (
+                    <span className="block text-xs text-amber-700">
+                      {t("审核中", "Under review")} {fmt(b.reviewing ?? 0)}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
-            <div className="flex items-center justify-between gap-3 bg-gray-50 px-3 py-3 text-sm font-semibold">
-              <div className="min-w-0">
-                <div className="text-xs font-normal text-gray-500">{t("还欠总额 (未开账单项目)", "Total Outstanding (Not Yet Billed)")}</div>
-                <div className={payableTotal > 0 ? "text-red-600" : "text-gray-400"}>{fmt(payableTotal)}</div>
+            {/* Same as the desktop table: the lump-sum shortcut only shows when something is
+                still unbilled. Otherwise tenants tap "Pay" and land on a locked form saying
+                "nothing payable" while the page says they still owe money — point them at the
+                bills below instead. */}
+            {payableTotal > 0 ? (
+              <div className="flex items-center justify-between gap-3 bg-gray-50 px-3 py-3 text-sm font-semibold">
+                <div className="min-w-0">
+                  <div className="text-xs font-normal text-gray-500">{t("还欠总额 (未开账单项目)", "Total Outstanding (Not Yet Billed)")}</div>
+                  <div className="text-red-600">{fmt(payableTotal)}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayingAll(true)}
+                  className="shrink-0 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+                >
+                  {t("付款", "Pay")}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setPayingAll(true)}
-                className="shrink-0 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
-              >
-                {t("付款", "Pay")}
-              </button>
-            </div>
+            ) : (
+              billedOutstanding > 0 && <div className="bg-gray-50 px-3 py-3">{billedHint}</div>
+            )}
           </div>
           <table className="mb-3.5 hidden w-full text-sm sm:table">
             <thead>
@@ -252,12 +280,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
               {payableTotal <= 0 && billedOutstanding > 0 && (
                 <tr>
                   <td colSpan={4} className="px-2.5 pt-2">
-                    <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-                      {t(
-                        "👇 剩下还欠的项目已经开了正式账单：一次转账付几张，用下面的「一起付」上传一张收据；只付一张，就在那张账单上传。",
-                        "👇 The remaining items already have official bills — paying several in one transfer? Use \"Pay together\" below with one slip; paying just one? Upload on that bill."
-                      )}
-                    </div>
+                    {billedHint}
                   </td>
                 </tr>
               )}
@@ -273,7 +296,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
 
       {actionable.length > 0 && (
         <>
-          <h2 className="mb-1.5 text-[15px] font-semibold text-gray-900">
+          <h2 id={`bills-to-pay-${contractCode}`} className="mb-1.5 scroll-mt-20 text-[15px] font-semibold text-gray-900">
             {t("待处理账单", "Bills to pay")} <span className="text-sm font-normal text-gray-400">{actionable.length}</span>
           </h2>
           <div className="space-y-2.5">
