@@ -11,7 +11,7 @@ import { locateMaintenance } from "@/lib/maintenanceServer";
 const schema = z.object({
   title: z.string().trim().min(1).optional(),
   description: z.string().trim().optional(),
-  status: z.enum(["ACKNOWLEDGED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]).optional(),
+  status: z.enum(["ACKNOWLEDGED", "IN_PROGRESS", "PENDING_REVIEW", "COMPLETED", "CANCELLED"]).optional(),
   assignedTo: z.string().trim().optional(),
   adminNote: z.string().trim().optional(),
   workerType: z.enum(["IN_HOUSE", "OUTSOURCED"]).optional(),

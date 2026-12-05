@@ -273,6 +273,17 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     });
   }
 
+  /** 处理中 → 待审核: the job is done (師傅 / 外包 finished). Admin then checks it and
+   * presses 审核通过 to close it — same two steps an in-house worker's own "完成" goes through. */
+  async function markDone(r: MaintenanceRow) {
+    const d = draftFor(r);
+    const cost = d.cost.trim() ? Number(d.cost) : undefined;
+    await patchRequest(r.requestCode, {
+      status: "PENDING_REVIEW",
+      ...(cost !== undefined ? { cost } : {}),
+    });
+  }
+
   async function payWorker(r: MaintenanceRow) {
     await patchRequest(r.requestCode, { markCostPaid: true });
   }
@@ -559,7 +570,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       {r.status === "PENDING_REVIEW" && (
                         <span className="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
-                          {t("⏳ 工人已提交，请检查后完成", "⏳ Worker has submitted — please review and complete")}
+                          {t("⏳ 已完成，请检查后按「审核通过」", "⏳ Work done — please check, then approve")}
                         </span>
                       )}
                       {(r.status === "IN_PROGRESS" || r.status === "PENDING_REVIEW") && (
@@ -593,12 +604,21 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                               </button>
                             )
                           )}
-                          <button
-                            onClick={() => complete(r)}
-                            className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-semibold text-white"
-                          >
-                            {t("✅ 标记完成", "✅ Mark Complete")}
-                          </button>
+                          {r.status === "IN_PROGRESS" ? (
+                            <button
+                              onClick={() => markDone(r)}
+                              className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              {t("✅ 完成（交去审核）", "✅ Done (send for review)")}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => complete(r)}
+                              className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              {t("✅ 审核通过 · 已完成", "✅ Approve · Completed")}
+                            </button>
+                          )}
                         </>
                       )}
                       <button
