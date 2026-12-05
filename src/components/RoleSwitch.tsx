@@ -104,19 +104,23 @@ export function RoleSwitchSheet({ open, onClose, roles, current }: { open: boole
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="app-type relative w-full max-w-[440px] rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
-        <div className="mb-1 flex items-center justify-between">
+      {/* Capped at the screen height with the list scrolling inside — with 8 identities the
+          list is taller than a laptop screen. */}
+      <div className="app-type relative flex max-h-[88dvh] w-full max-w-[440px] flex-col rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl">
+        <div className="mb-1 flex shrink-0 items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900">{t("切换身份", "Switch role")}</h2>
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">
             {t("关闭", "Close")}
           </button>
         </div>
-        <p className="mb-4 text-sm text-gray-500">
+        <p className="mb-4 shrink-0 text-sm text-gray-500">
           {t("现在用的是「", "Now working as ")}
           {roleName(current, t)}
           {t("」。选别的身份就进那个身份的首页，只看到那个身份的功能。", ". Pick another to open its home page — you'll only see that role's pages.")}
         </p>
-        <RoleSwitchList roles={roles} current={current} onDone={onClose} />
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
+          <RoleSwitchList roles={roles} current={current} onDone={onClose} />
+        </div>
       </div>
     </div>
   );
