@@ -19,7 +19,7 @@ import UnitDetailClient from "./UnitDetailClient";
 import UnitInfoClient from "./UnitInfoClient";
 import UnitReportClient from "./UnitReportClient";
 import { tabsFor, type HubTab } from "./tabs";
-import RoomRef, { UnitRef } from "@/components/RoomRef";
+import RoomRef, { UnitCodes } from "@/components/RoomRef";
 
 type Overview = {
   property: { code: string; name: string; address: string | null; region: string | null; status: string | null; building: string | null; unitNo: string | null };
@@ -96,8 +96,7 @@ export default function PropertyHub({ propertyCode, role, initialTab, period }: 
       <div>
         <h1 className="text-lg font-semibold text-gray-900">
           {p?.name ?? propertyCode}
-          <span className="ml-1.5 text-sm font-normal text-gray-400">{propertyCode}</span>
-          <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
+          <UnitCodes propertyCode={propertyCode} />
         </h1>
         {subline && <p className="truncate text-xs text-gray-500">{subline}</p>}
       </div>

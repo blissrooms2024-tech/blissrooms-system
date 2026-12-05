@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 
 /**
  * Room code (PXC250305 = Pixel City, unit 25-03, room 05) next to the system's own room code,
- * and the same for whole units (PXC2503) and buildings (PXC). One shared fetch per page load;
- * anything without a code (building has no 代号 yet, or the unit has no number) just shows
- * nothing extra. Every staff screen uses these, so a room reads the same everywhere.
+ * and the same for whole units (PXC2503) and buildings (PXC). One shared fetch, refreshed in the
+ * background when a screen opens and the list is more than a few seconds old — so a unit or room
+ * added a moment ago (new unit, new room, unit number set) shows its code right away. Anything
+ * without a code (building has no 代号 yet, or the unit has no number) just shows nothing extra. Every staff screen uses these, so a room reads the same everywhere.
  */
 
 export interface Codes {
@@ -20,18 +21,24 @@ export interface Codes {
 
 const EMPTY: Codes = { refs: {}, units: {}, buildings: {} };
 let cache: Codes | null = null;
+/** When `cache` was fetched. Older than FRESH_MS → a screen opening refetches it (and keeps
+ * showing the old list meanwhile). */
+let cachedAt = 0;
+const FRESH_MS = 10_000;
 let pending: Promise<Codes> | null = null;
 const listeners = new Set<(c: Codes) => void>();
 
 function load(): Promise<Codes> {
-  if (cache) return Promise.resolve(cache);
+  if (cache && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cache);
   if (!pending) {
     pending = fetch("/api/rooms/refs")
       .then((r) => r.json())
-      .then((d) => (d?.success ? { refs: d.refs ?? {}, units: d.units ?? {}, buildings: d.buildings ?? {} } : EMPTY))
-      .catch(() => EMPTY)
+      .then((d): Codes => (d?.success ? { refs: d.refs ?? {}, units: d.units ?? {}, buildings: d.buildings ?? {} } : (cache ?? EMPTY)))
+      // A failed refresh keeps the codes already on screen instead of blanking them.
+      .catch(() => cache ?? EMPTY)
       .then((codes) => {
         cache = codes;
+        cachedAt = Date.now();
         pending = null;
         listeners.forEach((l) => l(codes));
         return codes;
@@ -42,7 +49,7 @@ function load(): Promise<Codes> {
 
 /** After building codes change: drop the cache and refresh every code on screen. */
 export function invalidateRoomRefs() {
-  cache = null;
+  cachedAt = 0;
   void load();
 }
 
@@ -112,6 +119,20 @@ export function UnitRef({ propertyCode, className = "" }: { propertyCode: string
     <span title="Unit code" className={`${PILL} ${className}`}>
       {ref}
     </span>
+  );
+}
+
+/** The unit's system code (grey) followed by its unit code pill — or just the pill when the two
+ * are the same (units opened since codes became fixed get their unit code as system code too,
+ * e.g. PCC1423), so it isn't shown twice. */
+export function UnitCodes({ propertyCode, className = "" }: { propertyCode: string; className?: string }) {
+  const units = useCodes()?.units;
+  const ref = units?.[propertyCode];
+  return (
+    <>
+      {ref !== propertyCode && <span className={`ml-1.5 text-sm font-normal text-gray-400 ${className}`}>{propertyCode}</span>}
+      <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
+    </>
   );
 }
 
