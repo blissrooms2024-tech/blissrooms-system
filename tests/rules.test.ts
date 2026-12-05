@@ -704,3 +704,100 @@ test("到期提醒：前 3 天早上、当天早上 10 点、当天晚上 10 点
   assert.equal(dueReminderFor(daysOverdue("2026-12-05", "2026-12-06"), "MORNING"), null);
   assert.equal(dueReminderFor(null, "MORNING"), null);
 });
+
+// ── 第 23 条：新单位进度（装修部）────────────────────────────────────────────
+test("新单位进度：固定步骤、开放出租要全部做完、单位状态跟着走", async () => {
+  const s = await import("@/lib/unitSetup");
+  const { AGENT_VISIBLE_UNIT, isAgentHiddenUnit } = await import("@/lib/unitStatus");
+  assert.deepEqual([...s.SETUP_STEP_KEYS], ["KEYS", "RENOVATE", "FURNISH", "CLEAN", "PHOTO", "OPEN"]);
+  const steps = s.normaliseSteps([]);
+  assert.equal(steps.length, 6);
+  assert.deepEqual(s.setupProgress(steps), { done: 0, total: 6 });
+  // 中间的步骤先后都可以
+  assert.equal(s.tickError(steps, "PHOTO", 3), null);
+  // 开放出租：其他 5 步要先做完，单位要有房间
+  assert.match(s.tickError(steps, "OPEN", 3)!, /还有 5 步/);
+  const done = s.normaliseSteps(s.SETUP_STEP_KEYS.filter((k) => k !== "OPEN").map((key) => ({ key, doneAt: "2026-12-05T02:00:00.000Z" })));
+  assert.equal(s.currentStep(done)?.key, "OPEN");
+  assert.match(s.tickError(done, "OPEN", 0)!, /还没有房间/);
+  assert.equal(s.tickError(done, "OPEN", 1), null);
+  assert.equal(s.setupStatusOf(done), "IN_PROGRESS");
+  const open = done.map((x) => (x.key === "OPEN" ? { ...x, doneAt: "2026-12-06T02:00:00.000Z" } : x));
+  assert.equal(s.setupStatusOf(open), "DONE");
+  // 开放了：要先取消「开放出租」才可以取消别的步骤
+  assert.match(s.untickError(open, "CLEAN")!, /先取消/);
+  assert.equal(s.untickError(open, "OPEN"), null);
+  // 进行中 = 装修中（Agent 看不到）；开放 = Active
+  assert.equal(s.unitStatusFor("IN_PROGRESS"), "Setup");
+  assert.equal(s.unitStatusFor("DONE"), "Active");
+  assert.equal(isAgentHiddenUnit({ status: "Setup" }), true);
+  assert.equal(isAgentHiddenUnit({ status: "Testing" }), true);
+  assert.equal(isAgentHiddenUnit({ status: "Active" }), false);
+  assert.equal(isAgentHiddenUnit({ status: null }), false);
+  assert.deepEqual(AGENT_VISIBLE_UNIT, { OR: [{ status: null }, { status: { notIn: ["Testing", "Setup"] } }] });
+  // 只有新单位（没有合同）才可以开；一个单位同时只有一张
+  assert.equal(s.startError({ status: "Active", openSetups: 0, liveContracts: 0 }), null);
+  assert.match(s.startError({ status: "Active", openSetups: 0, liveContracts: 1 })!, /不是新单位/);
+  assert.match(s.startError({ status: "Active", openSetups: 1, liveContracts: 0 })!, /已经有/);
+  assert.match(s.startError({ status: "Testing", openSetups: 0, liveContracts: 0 })!, /测试/);
+  // 过了预计开放日还没开放 = 迟了
+  assert.equal(s.isSetupLate({ status: "IN_PROGRESS", targetDate: "2026-12-04" }, "2026-12-05"), true);
+  assert.equal(s.isSetupLate({ status: "IN_PROGRESS", targetDate: "2026-12-05" }, "2026-12-05"), false);
+  assert.equal(s.isSetupLate({ status: "DONE", targetDate: "2026-12-01" }, "2026-12-05"), false);
+  // 谁做：装修部、Boss、Admin 打勾；采购员只看
+  assert.equal(s.canManageSetups({ role: "RENOVATION" }), true);
+  assert.equal(s.canManageSetups({ role: "PURCHASER" }), false);
+  assert.equal(s.canSeeSetups({ role: "PURCHASER" }), true);
+  assert.equal(s.canSeeSetups({ role: "AGENT" }), false);
+});
+
+// ── 第 24 条：采购 ────────────────────────────────────────────────────────────
+test("采购：申请 → Boss 批 → 买 → 记支出；超预算照记但通知 Boss", async () => {
+  const p = await import("@/lib/purchases");
+  const buyer = { sub: "b1", role: "PURCHASER" };
+  const reno = { sub: "r1", role: "RENOVATION" };
+  const boss = { sub: "u2", role: "BOSS" };
+  const bossAsAdmin = { sub: "u2", role: "ADMIN" };
+  assert.equal(p.canUsePurchases(buyer), true);
+  assert.equal(p.canUsePurchases(reno), true);
+  assert.equal(p.canUsePurchases({ role: "AGENT" }), false);
+  assert.equal(p.canUsePurchases({ role: "ACCOUNTANT" }), false);
+  // 用 Boss 身份才可以批（自己的也可以，跟报销一样）
+  assert.equal(p.canApprovePurchases(boss), true);
+  assert.equal(p.canApprovePurchases(bossAsAdmin), false);
+  assert.equal(p.canApprovePurchases(buyer), false);
+  // 记录已买：采购员、Boss、Admin；装修部不行
+  assert.equal(p.canRecordBought(buyer), true);
+  assert.equal(p.canRecordBought(reno), false);
+  // 申请人只在待审批、退回修改的时候改；退回的改好回到待审批
+  assert.equal(p.canEditPurchase(buyer, { requestedById: "b1", status: "RETURNED" }), true);
+  assert.equal(p.canEditPurchase(buyer, { requestedById: "b1", status: "APPROVED" }), false);
+  assert.equal(p.canEditPurchase(bossAsAdmin, { requestedById: "b1", status: "APPROVED" }), true);
+  assert.equal(p.canEditPurchase(boss, { requestedById: "b1", status: "BOUGHT" }), false);
+  assert.equal(p.statusAfterEdit("RETURNED", 500, 500), "PENDING");
+  // 批准了之后预算改高 → 重新批；改低或不变 → 照旧
+  assert.equal(p.statusAfterEdit("APPROVED", 500, 600), "PENDING");
+  assert.equal(p.statusAfterEdit("APPROVED", 500, 450), "APPROVED");
+  // 删除：还没买的才可以
+  assert.equal(p.canDeletePurchase(buyer, { requestedById: "b1", status: "APPROVED" }), true);
+  assert.equal(p.canDeletePurchase(buyer, { requestedById: "x", status: "PENDING" }), false);
+  assert.equal(p.canDeletePurchase(boss, { requestedById: "b1", status: "BOUGHT" }), false);
+  // 超出预算多少
+  assert.equal(p.overBudget(500, 520.5), 20.5);
+  assert.equal(p.overBudget(500, 480), 0);
+  assert.equal(p.overBudget(0.1 + 0.2, 0.3), 0);
+  // P&L 月份 = 单据日期
+  assert.equal(p.purchasePeriodMonth("2026-11-30"), "2026-11");
+});
+
+test("采购员、装修部：身份、首页、报销", async () => {
+  const c = await import("@/lib/claims");
+  const { ALL_ROLES } = await import("@/lib/roles");
+  const { ROLE_HOME } = await import("@/lib/roleHome");
+  assert.ok(ALL_ROLES.includes("PURCHASER") && ALL_ROLES.includes("RENOVATION"));
+  assert.equal(ROLE_HOME.PURCHASER, "/purchases");
+  assert.equal(ROLE_HOME.RENOVATION, "/setups");
+  assert.equal(c.canSubmitClaims({ role: "PURCHASER" }), true);
+  assert.equal(c.canSubmitClaims({ role: "RENOVATION" }), true);
+  assert.equal(c.canSeeAllClaims({ role: "PURCHASER" }), false);
+});

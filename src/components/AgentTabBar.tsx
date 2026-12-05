@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "./LanguageProvider";
-import { IconBed, IconChart, IconContract, IconGrid, IconHome, IconReceipt, IconTrend, IconWallet } from "./icons";
+import { IconBed, IconBox, IconChart, IconContract, IconGrid, IconHome, IconListCheck, IconReceipt, IconTrend, IconWallet, IconWrench } from "./icons";
 
 type Tab = { href: string; zh: string; en: string; icon: typeof IconHome; also?: string[] };
 
@@ -22,6 +22,29 @@ export const ACCOUNTANT_TABS: Tab[] = [
   { href: "/pnl", zh: "P&L", en: "P&L", icon: IconTrend },
   { href: "/claims", zh: "报销", en: "Claims", icon: IconReceipt },
 ];
+
+/** 采购员 (docs/RULES.md 第 15、24 条): 采购 · 进度 · 报修 · 报销 · 更多. */
+export const PURCHASER_TABS: Tab[] = [
+  { href: "/purchases", zh: "采购", en: "Purchases", icon: IconBox },
+  { href: "/setups", zh: "进度", en: "Setup", icon: IconListCheck },
+  { href: "/maintenance", zh: "报修", en: "Repairs", icon: IconWrench },
+  { href: "/claims", zh: "报销", en: "Claims", icon: IconReceipt },
+];
+
+/** 装修部 (docs/RULES.md 第 15、23 条): 进度 · 采购 · 报修 · 报销 · 更多. */
+export const RENOVATION_TABS: Tab[] = [
+  { href: "/setups", zh: "进度", en: "Setup", icon: IconListCheck },
+  { href: "/purchases", zh: "采购", en: "Purchases", icon: IconBox },
+  { href: "/maintenance", zh: "报修", en: "Repairs", icon: IconWrench },
+  { href: "/claims", zh: "报销", en: "Claims", icon: IconReceipt },
+];
+
+/** The staff roles whose phone bar is just a set of tabs (no tour, no badges). */
+export const STAFF_TABS: Record<string, Tab[]> = {
+  ACCOUNTANT: ACCOUNTANT_TABS,
+  PURCHASER: PURCHASER_TABS,
+  RENOVATION: RENOVATION_TABS,
+};
 
 /**
  * Phone-only bottom navigation for Agents (and, with `tabs`, 会计): 首页 · 空房 · 合同 · 佣金 · 更多.

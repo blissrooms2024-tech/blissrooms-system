@@ -8,7 +8,7 @@ import { RULES, COMPANY } from "@/lib/config";
 import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { roomRefFor } from "@/lib/codeCheckServer";
-import { isTestUnit } from "@/lib/unitStatus";
+import { isAgentHiddenUnit, isTestUnit } from "@/lib/unitStatus";
 import { uploadDataUrl } from "@/lib/storage";
 import { allocateLumpSum, allocationMessage } from "@/lib/allocatePayment";
 import { loadContractMoney } from "@/lib/contractMoney";
@@ -74,7 +74,7 @@ async function handlePOST(req: NextRequest) {
   }
 
   const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode }, include: { property: true } });
-  if (!room || (user.role === "AGENT" && isTestUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
+  if (!room || (user.role === "AGENT" && isAgentHiddenUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
   if (room.status !== "VACANT") {
     return NextResponse.json(
       { success: false, message: `这间房不是空房 (${room.status}), 不能开合同` },

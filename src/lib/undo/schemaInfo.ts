@@ -16,6 +16,8 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   UtilityBillRun: ["details"],
   ContractAmendment: ["changes"],
   ExpenseClaim: ["history"],
+  UnitSetup: ["steps"],
+  PurchaseRequest: ["history"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -27,6 +29,7 @@ export const CASCADES: Record<string, readonly { model: string; fk: string }[]> 
     { model: "UtilityMeter", fk: "propertyId" },
     { model: "UtilityBillRun", fk: "propertyId" },
     { model: "PropertyNote", fk: "propertyId" },
+    { model: "UnitSetup", fk: "propertyId" },
   ],
   UtilityMeter: [{ model: "MeterReading", fk: "meterId" }],
   UtilityBillRun: [
@@ -59,7 +62,11 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "MaintenanceRequest", fk: "propertyId" },
   ],
   UtilityBillRun: [{ model: "Payment", fk: "utilityRunId" }],
-  Expense: [{ model: "ExpenseClaim", fk: "expenseId" }],
+  Expense: [
+    { model: "ExpenseClaim", fk: "expenseId" },
+    { model: "PurchaseRequest", fk: "expenseId" },
+  ],
+  UnitSetup: [{ model: "PurchaseRequest", fk: "setupId" }],
   Room: [
     { model: "AccessCard", fk: "roomId" },
     { model: "UtilityMeter", fk: "roomId" },
@@ -112,6 +119,8 @@ export const MODEL_ORDER: readonly string[] = [
   "MeetingIssue",
   "Todo",
   "PropertyNote",
+  "UnitSetup",
+  "PurchaseRequest",
 ];
 
 /** Not journalled: the logs themselves, sequence counters (a code once handed out stays used),

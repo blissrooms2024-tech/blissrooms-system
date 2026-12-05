@@ -87,6 +87,8 @@ export const ROLE_LABELS: Record<string, string> = {
   AGENT: "Agent",
   TENANT: "租客 Tenant",
   WORKER: "维修工人 Worker",
+  PURCHASER: "采购员 Purchaser",
+  RENOVATION: "装修部 Renovation",
 };
 
 export const USER_STATUS_LABELS: Record<string, string> = {

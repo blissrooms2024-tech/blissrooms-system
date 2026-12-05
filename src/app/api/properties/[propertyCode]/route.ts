@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
-import { isTestUnit } from "@/lib/unitStatus";
+import { isAgentHiddenUnit } from "@/lib/unitStatus";
 import { findUnitNo } from "@/lib/buildingNames";
 import { unitRef } from "@/lib/roomRef";
 import { isCheckedUnit } from "@/lib/codeCheck";
@@ -28,7 +28,7 @@ export async function GET(
       },
     },
   });
-  if (!property || (user.role === "AGENT" && isTestUnit(property))) return NextResponse.json({ success: false, message: "找不到这个楼盘" }, { status: 404 });
+  if (!property || (user.role === "AGENT" && isAgentHiddenUnit(property))) return NextResponse.json({ success: false, message: "找不到这个楼盘" }, { status: 404 });
 
   return NextResponse.json({
     success: true,

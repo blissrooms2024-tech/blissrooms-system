@@ -43,6 +43,7 @@ const KEYS = [
   "meters",
   "claimsReview",
   "claimsPay",
+  "purchasesReview",
   "users",
   "meetings",
   "mine",
@@ -65,6 +66,7 @@ export function todoCountsOf(data: DashboardData, isAdmin: boolean): Record<Todo
     meters: todo.meterBilling.units.length,
     claimsReview: claims.pending.count,
     claimsPay: claims.toPay.count,
+    purchasesReview: data.purchases.pending.count,
     users: isAdmin ? todo.pendingUsers : 0,
     meetings: todo.meetingIssues.count,
     mine: todo.todos.count,
@@ -457,6 +459,17 @@ export default function TodayTodo({
         />
       )),
       more: { href: "/claims", label: t("去报销页", "Go to claims") },
+    },
+    {
+      key: "purchasesReview",
+      count: counts.purchasesReview,
+      label: t("个采购等审批", en(counts.purchasesReview, "purchase request to approve", "purchase requests to approve")),
+      sub: t(`预算共 ${fmtMoney(data.purchases.pending.amount)}`, `${fmtMoney(data.purchases.pending.amount)} budget in all`),
+      urgent: false,
+      items: data.purchases.pendingList.map((p) => (
+        <Item key={p.code} href="/purchases" main={who(p.by, p.title)} sub={join(p.code, p.propertyCode ?? t("公司", "Company"))} right={money(p.amount)} />
+      )),
+      more: { href: "/purchases", label: t("去采购页", "Go to purchasing") },
     },
     {
       key: "users",

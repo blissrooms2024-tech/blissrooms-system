@@ -18,6 +18,10 @@ enum Role {
   AGENT
   TENANT
   WORKER
+  /// 采购员: 采购申请、记采购单 (docs/RULES.md 第 24 条).
+  PURCHASER
+  /// 装修部: 安排新单位的进度 (docs/RULES.md 第 23 条).
+  RENOVATION
 }
 
 enum UserStatus {
@@ -224,6 +228,10 @@ model Property {
   building      Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   /// 注意事项 about this unit only.
   propertyNotes PropertyNote[]
+  /// 新单位进度 (docs/RULES.md 第 23 条).
+  setups        UnitSetup[]
+  /// 采购 (docs/RULES.md 第 24 条).
+  purchases     PurchaseRequest[]
 
   createdAt DateTime @default(now())
 }
@@ -594,6 +602,8 @@ model Expense {
   createdAt    DateTime        @default(now())
   /// Set when this expense was booked by approving a staff claim.
   claim        ExpenseClaim?
+  /// Set when this expense was booked by recording a purchase as bought (采购, 第 24 条).
+  purchase     PurchaseRequest?
 
   @@index([propertyId])
   @@index([periodMonth])
@@ -1189,4 +1199,81 @@ model PropertyNote {
 
   @@index([propertyId])
   @@index([buildingId])
+}
+
+/// 新单位进度 — a new unit being got ready to rent (docs/RULES.md 第 23 条, lib/unitSetup.ts).
+/// 装修部 / Boss / Admin tick fixed steps; while it's in progress the unit's status is "Setup"
+/// (Agents don't see it), and ticking 开放出租 puts the unit back to Active.
+model UnitSetup {
+  id            String            @id @default(cuid())
+  setupCode     String            @unique
+  propertyId    String
+  property      Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  /// IN_PROGRESS → DONE (开放出租 ticked).
+  status        String            @default("IN_PROGRESS")
+  /// 预计开放出租的日子.
+  targetDate    DateTime?
+  /// 负责人 (装修部 / Boss / Admin).
+  ownerId       String?
+  ownerName     String?
+  notes         String?
+  /// [{ key, doneAt, doneByName, note, photos }] — the fixed steps of lib/unitSetup (SETUP_STEPS).
+  steps         Json              @default("[]")
+  createdById   String
+  createdByName String
+  createdAt     DateTime          @default(now())
+  doneAt        DateTime?
+  purchases     PurchaseRequest[]
+
+  @@index([status])
+  @@index([propertyId])
+}
+
+/// 采购 — ask to buy → Boss approves → buy → record it with the receipt, which books an Expense
+/// (docs/RULES.md 第 24 条, lib/purchases.ts). Company money only; money a person paid out of
+/// their own pocket goes through 报销.
+model PurchaseRequest {
+  id              String          @id @default(cuid())
+  purchaseCode    String          @unique
+  requestedById   String
+  requestedByName String
+  /// Null = company (not for one unit).
+  propertyId      String?
+  property        Property?       @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  /// The 新单位进度 it's for, if any.
+  setupId         String?
+  setup           UnitSetup?      @relation(fields: [setupId], references: [id], onDelete: SetNull)
+  /// 要买什么 and the list / links.
+  title           String
+  details         String?
+  category        ExpenseCategory @default(FURNITURE)
+  /// 预算 — what Boss approves.
+  estAmount       Decimal         @db.Decimal(10, 2)
+  neededBy        DateTime?
+  /// PENDING → (RETURNED / REJECTED) → APPROVED → BOUGHT.
+  status          String          @default("PENDING")
+  reviewedById    String?
+  reviewedByName  String?
+  reviewedAt      DateTime?
+  rejectReason    String?
+  /// Filled when it's bought: what was really paid, where, when, the receipts.
+  amount          Decimal?        @db.Decimal(10, 2)
+  merchant        String?
+  receiptNo       String?
+  purchaseDate    DateTime?
+  receipts        String[]        @default([])
+  /// Which company account / card paid.
+  paidFrom        String?
+  boughtById      String?
+  boughtByName    String?
+  /// Expense booked when it's recorded as bought.
+  expenseId       String?         @unique
+  expense         Expense?        @relation(fields: [expenseId], references: [id])
+  /// Every step with who, when, why. Newest last.
+  history         Json            @default("[]")
+  createdAt       DateTime        @default(now())
+
+  @@index([status])
+  @@index([propertyId])
+  @@index([setupId])
 }

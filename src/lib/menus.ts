@@ -12,6 +12,8 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/rooms", label: "🏠 全部房间", labelEn: "🏠 All rooms" },
     { href: "/contracts", label: "📄 合同", labelEn: "📄 Contracts" },
     { href: "/maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },
+    { href: "/setups", label: "🏗️ 新单位进度", labelEn: "🏗️ New Unit Setup" },
+    { href: "/purchases", label: "🛒 采购", labelEn: "🛒 Purchasing" },
     { href: "/warning-letters", label: "⚠️ 警告信记录", labelEn: "⚠️ Warning Letters" },
     { href: "/vouchers", label: "🎟️ 代金券", labelEn: "🎟️ Vouchers" },
     { href: "/payments/review", label: "🧾 交易单审核", labelEn: "🧾 Payment Review" },
@@ -35,6 +37,8 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/rooms", label: "🏠 全部房间", labelEn: "🏠 All rooms" },
     { href: "/contracts", label: "📄 合同", labelEn: "📄 Contracts" },
     { href: "/maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },
+    { href: "/setups", label: "🏗️ 新单位进度", labelEn: "🏗️ New Unit Setup" },
+    { href: "/purchases", label: "🛒 采购", labelEn: "🛒 Purchasing" },
     { href: "/warning-letters", label: "⚠️ 警告信记录", labelEn: "⚠️ Warning Letters" },
     { href: "/vouchers", label: "🎟️ 代金券", labelEn: "🎟️ Vouchers" },
     { href: "/payments/review", label: "🧾 交易单审核", labelEn: "🧾 Payment Review" },
@@ -88,6 +92,20 @@ export const MENUS: Record<string, MenuItem[]> = {
     { href: "/my-movein", label: "📋 Move-in", labelEn: "📋 Move-in" },
     { href: "/my-moveout", label: "📦 Move-out", labelEn: "📦 Move-out" },
     { href: "/my-maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },
+  ],
+  // 采购员 (docs/RULES.md 第 24 条): 采购, 新单位进度 (look), 报修 (look), 报销.
+  PURCHASER: [
+    { href: "/purchases", label: "🛒 采购", labelEn: "🛒 Purchasing" },
+    { href: "/setups", label: "🏗️ 新单位进度", labelEn: "🏗️ New Unit Setup" },
+    { href: "/maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },
+    { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
+  ],
+  // 装修部 (docs/RULES.md 第 23 条): 新单位进度, 采购, 报修 (look), 报销.
+  RENOVATION: [
+    { href: "/setups", label: "🏗️ 新单位进度", labelEn: "🏗️ New Unit Setup" },
+    { href: "/purchases", label: "🛒 采购", labelEn: "🛒 Purchasing" },
+    { href: "/maintenance", label: "🔧 报修", labelEn: "🔧 Maintenance" },
+    { href: "/claims", label: "💸 报销", labelEn: "💸 Expense Claims" },
   ],
   WORKER: [
     { href: "/worker", label: "🔧 我的报修任务", labelEn: "🔧 My Maintenance Jobs" },

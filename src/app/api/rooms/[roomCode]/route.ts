@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
 import { withActivity } from "@/lib/activity";
-import { isTestUnit } from "@/lib/unitStatus";
+import { isAgentHiddenUnit } from "@/lib/unitStatus";
 import { clashesAfter } from "@/lib/codeCheckServer";
 
 export async function GET(
@@ -20,7 +20,7 @@ export async function GET(
     where: { roomCode },
     include: { property: { select: { propertyCode: true, status: true } }, currentTenant: { select: { name: true, email: true, phone: true } } },
   });
-  if (!room || (user.role === "AGENT" && isTestUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
+  if (!room || (user.role === "AGENT" && isAgentHiddenUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
 
   const contracts = await prisma.contract.findMany({
     where: { OR: [{ roomId: room.id }, { carparkRoomId: room.id }] },

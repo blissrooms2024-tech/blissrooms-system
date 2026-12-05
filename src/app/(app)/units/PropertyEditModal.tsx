@@ -5,7 +5,7 @@ import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
 import { extractDepositFromNotes } from "@/lib/parseDeposit";
-import { TEST_STATUS } from "@/lib/unitStatus";
+import { SETUP_STATUS, TEST_STATUS } from "@/lib/unitStatus";
 import { UnitRef } from "@/components/RoomRef";
 
 export interface EditableProperty {
@@ -205,6 +205,8 @@ export default function PropertyEditModal({
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
             <option value={TEST_STATUS}>{t("测试用（Agent 看不到）", "Testing (hidden from agents)")}</option>
+            {/* 装修中 is set and cleared by 新单位进度 (docs/RULES.md 第 23 条), never picked here. */}
+            {property.status === SETUP_STATUS && <option value={SETUP_STATUS}>{t("装修中（新单位进度，Agent 看不到）", "Setting up (hidden from agents)")}</option>}
           </select>
         </div>
         {/* 备注 moved into 注意事项 on the unit page; the old text still feeds "fill from notes" above. */}

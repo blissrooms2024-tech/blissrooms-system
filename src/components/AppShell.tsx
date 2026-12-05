@@ -12,7 +12,7 @@ import LanguageToggle from "./LanguageToggle";
 import { useLanguage } from "./LanguageProvider";
 import LeaseExpiryReminder from "./LeaseExpiryReminder";
 import MobileTabBar from "./MobileTabBar";
-import AgentTabBar, { ACCOUNTANT_TABS } from "./AgentTabBar";
+import AgentTabBar, { STAFF_TABS } from "./AgentTabBar";
 import AgentTour, { startWelcomeTour } from "./AgentTour";
 import GroupTabs from "./GroupTabs";
 import { IconEye, IconHome } from "./icons";
@@ -95,11 +95,13 @@ export default function AppShell({
   // Tenants get the same kind of phone bar (首页 · 账单 · 报修 · 租约 · 更多), the 入住手续 guide
   // and a feature tour once their move-in paperwork is done.
   const tenantNav = user.role === "TENANT";
-  // 会计: 首页 · 导出 · P&L · 报销 · 更多 (docs/RULES.md 第 20 条).
-  const accountantNav = user.role === "ACCOUNTANT";
+  // 会计 (首页 · 导出 · P&L · 报销), 采购员 (采购 · 进度 · 报修 · 报销), 装修部 (进度 · 采购 · 报修 ·
+  // 报销) — each + 更多 (docs/RULES.md 第 15、20、23、24 条).
+  const staffTabs = STAFF_TABS[user.role];
+  const staffNav = !!staffTabs;
   // Every role with a phone bottom bar gets the same app header and the same 更多 page
   // (docs/RULES.md 第 15 条) — only roles without one (Worker) keep the drawer menu on the phone.
-  const phoneBar = appNav || agentNav || tenantNav || accountantNav;
+  const phoneBar = appNav || agentNav || tenantNav || staffNav;
   // The header's 🏠 goes to the same place as the bottom bar's 首页.
   const homeTab = agentNav ? "/agent-dashboard" : (ROLE_HOME[user.role] ?? "/dashboard");
   const [tenantSetupDone, setTenantSetupDone] = useState(false);
@@ -399,7 +401,7 @@ export default function AppShell({
 
         <div
           className={`app-type min-w-0 flex-1 overflow-x-auto p-3 sm:p-5 ${
-            appNav || accountantNav
+            appNav || staffNav
               ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5"
               : agentNav || tenantNav
                 ? "pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-20"
@@ -413,7 +415,7 @@ export default function AppShell({
 
       {appNav && <MobileTabBar alerts={sidebarAlerts} hrefs={menu.map((m) => m.href)} />}
       {agentNav && <AgentTabBar />}
-      {accountantNav && <AgentTabBar tabs={ACCOUNTANT_TABS} />}
+      {staffTabs && <AgentTabBar tabs={staffTabs} />}
       {agentNav && <AgentTour userCode={user.userCode} autoStart={!user.viewAsBy} />}
       {tenantNav && !pathname.startsWith("/agreement/") && (
         <TenantTabBar alerts={{ ...sidebarAlerts, "/my-warnings": warningCount }} />

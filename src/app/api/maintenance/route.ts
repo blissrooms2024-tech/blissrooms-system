@@ -10,9 +10,12 @@ import { withActivity } from "@/lib/activity";
 import { locateMaintenance } from "@/lib/maintenanceServer";
 import { MAINTENANCE_AREA_LABELS, type MaintenanceArea } from "@/lib/maintenanceArea";
 
+/** Admin acts; Boss, 采购员 and 装修部 only look (docs/RULES.md 第 13 条). */
+const MAINTENANCE_VIEW_ROLES = ["ADMIN", "BOSS", "PURCHASER", "RENOVATION"];
+
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "ADMIN" && user.role !== "BOSS")) {
+  if (!user || !MAINTENANCE_VIEW_ROLES.includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限查看" }, { status: 403 });
   }
 

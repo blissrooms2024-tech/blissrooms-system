@@ -11,7 +11,7 @@ export type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PA
 export const CLAIM_STATUSES: readonly ClaimStatus[] = ["PENDING", "RETURNED", "APPROVED", "REJECTED", "PAID"];
 
 /** Everyone who works for the company can claim with their own account (租客 can't). */
-export const CLAIM_SUBMIT_ROLES = ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER"] as const;
+export const CLAIM_SUBMIT_ROLES = ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] as const;
 
 export function canSubmitClaims(user: { role: string } | null): boolean {
   return !!user && (CLAIM_SUBMIT_ROLES as readonly string[]).includes(user.role);

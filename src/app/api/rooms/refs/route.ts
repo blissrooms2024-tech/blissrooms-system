@@ -9,11 +9,11 @@ import { roomRef, unitRef } from "@/lib/roomRef";
  *  - refs:      room code → Room code ("PXC-05" → "PXC250305")
  *  - units:     unit code → unit code (building code + unit number, e.g. "PXC2503")
  *  - buildings: building name → 楼盘代号 ("Pixel City Sentral" → "PXC")
- * Staff only (Boss, Admin, Agent, worker — a worker sees them on their jobs).
+ * Staff only (Boss, Admin, Agent, worker — a worker sees them on their jobs — 采购员, 装修部).
  */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || !["BOSS", "ADMIN", "AGENT", "WORKER"].includes(user.role)) {
+  if (!user || !["BOSS", "ADMIN", "AGENT", "WORKER", "PURCHASER", "RENOVATION"].includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
   }
   const units = await prisma.property.findMany({

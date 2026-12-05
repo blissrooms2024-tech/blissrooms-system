@@ -15,7 +15,7 @@ import PlacementSheet from "./PlacementSheet";
 import CodeCheckSheet from "./CodeCheckSheet";
 import DepositPlansSheet from "./DepositPlansSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
-import { isTestUnit } from "@/lib/unitStatus";
+import { isSetupUnit, isTestUnit } from "@/lib/unitStatus";
 import { BuildingCode, UnitRef } from "@/components/RoomRef";
 import type { CodeCheck } from "@/lib/codeCheck";
 
@@ -307,6 +307,7 @@ export default function UnitsClient({ role }: { role: string }) {
                 {p.vacantCount > 0 && <span className="shrink-0 font-medium text-amber-700">{t(`${p.vacantCount} 空`, `${p.vacantCount} vacant`)}</span>}
                 {p.noteCount > 0 && <span className="shrink-0 font-medium text-amber-700">⚠ {p.noteCount}</span>}
                 {isTestUnit(p) && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 font-medium text-gray-500">{t("测试用 · Agent 看不到", "Test · hidden from agents")}</span>}
+                {isSetupUnit(p) && <span className="shrink-0 rounded-full bg-amber-50 px-1.5 font-medium text-amber-700">{t("装修中 · Agent 看不到", "Setting up · hidden from agents")}</span>}
               </p>
             </Link>
             {canEdit ? (

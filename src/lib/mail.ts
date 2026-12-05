@@ -1028,3 +1028,75 @@ export async function notifyClaimOwner(
   );
   return send(person.email, `Bliss Rooms — ${titles[outcome]}（${lines.map((l) => l.claimCode).join("、")}）`, html, `Claim_${outcome}`, lines[0]?.claimCode ?? "", triggeredBy);
 }
+
+// ── 采购 (docs/RULES.md 第 24 条) ────────────────────────────────────────────
+
+export interface PurchaseMailInfo {
+  purchaseCode: string;
+  title: string;
+  /** "RM500.00 · PXC2503 · 家具电器" */
+  what: string;
+}
+
+const purchaseLine = (p: PurchaseMailInfo) =>
+  `<p style="border-left:3px solid #7c3aed;padding:6px 12px;background:#f6f3ff;"><b>${esc(p.purchaseCode)} ${esc(p.title)}</b><br><span style="color:#555;">${esc(p.what)}</span></p>`;
+
+/** A purchase request is waiting for approval (new, or changed after 退回修改): every shareholder. */
+export async function notifyApproversPurchaseRequested(
+  approvers: { name: string; email: string }[],
+  requesterName: string,
+  p: PurchaseMailInfo,
+  resubmitted: boolean,
+  triggeredBy: string
+) {
+  const subject = `Bliss Rooms — ${requesterName} ${resubmitted ? "改好了采购申请" : "申请采购"}：${p.title}，等你审批`;
+  for (const a of approvers) {
+    const html = wrap("采购等审批", `<p>${esc(a.name)} 你好，</p><p>${esc(requesterName)} ${resubmitted ? "改好了这个采购申请，要重新审批" : "申请采购"}：</p>${purchaseLine(p)}${TODO_BTN("/purchases", "去审批")}`, "#7c3aed");
+    await send(a.email, subject, html, "PurchaseRequested", p.purchaseCode, triggeredBy);
+  }
+}
+
+export type PurchaseOutcome = "approved" | "returned" | "rejected";
+
+/** Tell the person who asked what happened to their request. */
+export async function notifyPurchaseRequester(
+  person: { name: string; email: string },
+  outcome: PurchaseOutcome,
+  p: PurchaseMailInfo,
+  reason: string | null,
+  triggeredBy: string
+) {
+  const titles: Record<PurchaseOutcome, string> = { approved: "采购已批准", returned: "采购退回修改", rejected: "采购被拒绝" };
+  const body: Record<PurchaseOutcome, string> = {
+    approved: "下面的采购已经批准，可以买了。买了之后请在系统按「记录已买」，上传单据：",
+    returned: "下面的采购申请被退回，请照原因改好后重新提交（编号不变）：",
+    rejected: "下面的采购申请被拒绝：",
+  };
+  const html = wrap(
+    titles[outcome],
+    `<p>${esc(person.name)} 你好，</p><p>${body[outcome]}</p>${purchaseLine(p)}${
+      reason ? `<p style="border-left:3px solid #c0392b;padding:6px 12px;background:#fdf2f2;">原因：${esc(reason)}</p>` : ""
+    }${TODO_BTN("/purchases", "打开采购")}`,
+    "#7c3aed"
+  );
+  return send(person.email, `Bliss Rooms — ${titles[outcome]}：${p.title}（${p.purchaseCode}）`, html, `Purchase_${outcome}`, p.purchaseCode, triggeredBy);
+}
+
+/** Bought for more than the approved budget: the shareholders hear about it. */
+export async function notifyApproversPurchaseOverBudget(
+  approvers: { name: string; email: string }[],
+  buyerName: string,
+  p: PurchaseMailInfo,
+  budget: number,
+  paid: number,
+  triggeredBy: string
+) {
+  for (const a of approvers) {
+    const html = wrap(
+      "采购超出预算",
+      `<p>${esc(a.name)} 你好，</p><p>${esc(buyerName)} 记录了已买，但是比批准的预算多：</p>${purchaseLine(p)}<p>预算 RM${budget.toFixed(2)} → 实付 <b style="color:#c0392b;">RM${paid.toFixed(2)}</b>（多 RM${(paid - budget).toFixed(2)}）</p>${TODO_BTN("/purchases", "打开采购")}`,
+      "#c0392b"
+    );
+    await send(a.email, `Bliss Rooms — 采购超出预算：${p.title}（${p.purchaseCode}）`, html, "PurchaseOverBudget", p.purchaseCode, triggeredBy);
+  }
+}
