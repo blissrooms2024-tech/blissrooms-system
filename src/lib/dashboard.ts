@@ -91,6 +91,8 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       where: {
         status: { in: ["PENDING_APPROVE", "PENDING_SIGN", "ACTIVE"] },
         moveForms: { none: { type: "MOVE_IN" } },
+        // A renewal is the same tenant staying in the same room — no move-in, no move-in check.
+        renewedFromContractId: null,
         OR: [
           { moveInDate: { gte: new Date(today.getTime() - MOVE_IN_LATE_DAYS * DAY_MS), lte: new Date(today.getTime() + MOVE_IN_AHEAD_DAYS * DAY_MS) } },
           {

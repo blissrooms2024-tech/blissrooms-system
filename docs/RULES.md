@@ -57,6 +57,7 @@
 
 - **押金 = 押金 + 水电押金 + 门卡押金**
 - 租客要付清才能自己填 Move-in 表（Admin 可以帮填）
+- **续约合同不用入住检查**（同一个租客、同一间房，没有搬进来）：租客步骤没有 Move-in 表，管理层首页「30 天内入住」不列，Agent「我的租客」当作已完成
 - Agent 页面的「押金欠」、Agent 佣金的「等押金」都是这一个数
 
 ## 5. 总款 / 已收 / 还欠 — `computeBillBreakdown`（`src/lib/billBreakdown.ts`）；很多张合同用 `loadContractMoney`（`src/lib/contractMoney.ts`）

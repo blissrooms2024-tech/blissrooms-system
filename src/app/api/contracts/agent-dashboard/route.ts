@@ -58,7 +58,8 @@ export async function GET() {
       agentSigned: !!c.agentSignature,
       tenantSigned: !!c.tenantSignature,
       icDone: !!c.icFront && !!c.icBack,
-      moveInDone: moveInSet.has(c.id),
+      // A renewal has no move-in (same tenant, same room), so there is nothing to wait for.
+      moveInDone: !!c.renewedFromContractId || moveInSet.has(c.id),
       depositDue,
       depositPaid,
       depositOutstanding: m.depositsOwed,
