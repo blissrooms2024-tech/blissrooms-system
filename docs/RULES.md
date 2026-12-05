@@ -118,9 +118,10 @@
 - 房租逾期第 2 天（7 号）自动发警告信；第 5 天（10 号）通知 Admin 考虑终止
 - 逾期天数一律按马来西亚日期算（`daysOverdue`）
 
-## 9. 测试单位 — `src/lib/unitStatus.ts`
+## 9. 测试单位、装修中的单位 — `src/lib/unitStatus.ts`
 
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
+- 楼盘状态「Setup」= 装修中（新单位进度还没开放出租，第 23 条）：Agent 一样看不到、不能开合同（`isAgentHiddenUnit`）；其他（代号、账单、P&L）照普通单位
 
 ## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）、`src/lib/codeCheck.ts`（`checkCodes`）
 
@@ -173,7 +174,8 @@
 - 楼盘里面的分页（`HUB_TABS`，`src/app/(app)/units/[propertyCode]/tabs.ts`）：Boss / Admin 全部看到；Agent 只看到 **概况、房间、合同**
 - **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin，还有会计（只能看，第 20 条）（页面和 API 都挡）
 - 屋主名字、管理费、Owner 租金、Owner 押金：只给 Boss / Admin，楼盘资料 API 给 Agent 时是空的
-- 测试单位 Agent 看不到（第 9 条）
+- 测试单位、装修中的单位 Agent 看不到（第 9 条）
+- **采购员、装修部**：看得到采购（第 24 条）、新单位进度（第 23 条，里面有那个单位的房间，只看）、报修（只看，不能开、不能改）、自己的报销。看不到合同、租客、收款、报表、屋主资料
 
 ## 14. 合同修改 — `src/lib/amendments.ts`（`rentForPeriod`、`feesForPeriod`、`describeChanges`）、`src/lib/amendmentServer.ts`（`applyAmendment`）
 
@@ -196,7 +198,7 @@
 | 规则 | 在哪里 |
 |---|---|
 | **顶部**：每个身份都一样 —— 左边 🏠 Bliss Rooms（按了回自己的首页），右边语言；改密码、登出只在电脑版顶部，手机在「更多」 | `AppShell` |
-| **手机底部**：4 个常用页 + 「更多」。管理层：首页 · 楼盘 · 租务 · 收款；Agent：首页 · 空房 · 合同 · 佣金；租客：首页 · 账单 · 报修 · 租约；会计：首页 · 导出 · P&L · 报销 | `MobileTabBar`、`AgentTabBar`（`ACCOUNTANT_TABS`）、`TenantTabBar` |
+| **手机底部**：4 个常用页 + 「更多」。管理层：首页 · 楼盘 · 租务 · 收款；Agent：首页 · 空房 · 合同 · 佣金；租客：首页 · 账单 · 报修 · 租约；会计：首页 · 导出 · P&L · 报销；采购员：采购 · 进度 · 报修 · 报销；装修部：进度 · 采购 · 报修 · 报销 | `MobileTabBar`、`AgentTabBar`（`STAFF_TABS`）、`TenantTabBar` |
 | **「更多」是同一个页面**（`/more`）：分组的功能 + 我的资料、改密码、语言、公司户口、登出；Agent、租客还有新手导览、联系客服；Boss / Admin 有切换视角 | `MoreClient` |
 | **页面标题**：标题 + 数量 + 一行说明，不用 emoji | `PageTitle`（`src/components/PageUI.tsx`） |
 | **卡片**：白色圆角、淡阴影，跟首页一样；卡片里的小标题不用 emoji、不用紫色字 | `.card`（`globals.css`）、`CardTitle` |
@@ -213,7 +215,7 @@
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| 身份有 6 种：Boss / Admin / 会计 Accountant / Agent / 租客 / Worker。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
+| 身份有 8 种：Boss / Admin / 会计 Accountant / Agent / 租客 / Worker / 采购员 Purchaser / 装修部 Renovation。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
 | 谁设身份：Boss / Admin 在「用户」→ 编辑用户 / 加新用户，勾几个都可以（最少一个）。不能拿掉自己正在用的身份 | `normaliseRoles` | |
 | 登入：只有一个身份 → 直接进那个身份的首页；几个身份 → 先到「选身份」页（`/choose-role`），选了才进 | `signInRole` | |
 | **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批报销，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
@@ -232,7 +234,7 @@
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| 可以报销：Boss、Admin、会计、Agent、Worker（租客不行）；报销人 = 登入的人。会计看得到全部报销，但只能改自己的、不能代报 | `canSubmitClaims`、`canSeeAllClaims` | |
+| 可以报销：Boss、Admin、会计、Agent、Worker、采购员、装修部（租客不行）；报销人 = 登入的人。会计看得到全部报销，但只能改自己的、不能代报 | `canSubmitClaims`、`canSeeAllClaims` | |
 | **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
 | **批准 / 退回修改 / 拒绝**：用 Boss 身份的人（`isBossUser`，第 16 条），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
 | **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
@@ -318,3 +320,40 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **同一间房这个月换了租客（一个搬走、一个搬进来）只算一份**：算这个月住得比较久的那位；住一样久 → 算后面搬进来的。另一位共用电表不用付，页面写「同一间房：…这个月算 X 的」（Chloe 4/12/2026 定） | `sharedPayers` | PXC2701 11 月洗衣烘干 RM63.95：6 间有人住，06 号房换了租客 → 6 份，每份 RM10.66（以前算成 7 份 RM9.14，06 号房收了两次） |
 | 豁免、合同没勾的租客照样算一份，那份公司付，别人不会多付 | — | |
 | Admin 还是可以「这个月不算他」或直接改金额 | `finalBills` | |
+
+## 23. 新单位进度（装修部）— `src/lib/unitSetup.ts`（`SETUP_STEPS`、`tickError`、`untickError`、`startError`）、`/setups`
+
+新单位从拿钥匙到开放出租，一张进度表，每一步打勾（日期、谁、备注、照片）（5/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 步骤固定 6 步：拿钥匙 / 交接 → 装修 / 维修 → 家具电器 → 清洁 → 拍照 → 开放出租 | `SETUP_STEPS` | |
+| 谁开、谁打勾：装修部、Boss、Admin；采购员只看（看那个单位还要买什么、买了多少） | `canManageSetups`、`canSeeSetups` | |
+| 只有新单位可以开：没有合同（草稿到快到期都算有）、不是测试 / 停用、同一个单位同时只有一张。单位要先由 Admin 在「楼盘」开好（楼盘代号、单位号码，第 10 条） | `startError` | 有租客的单位 → 不能开 |
+| 开了之后单位变「装修中」（`Setup`）：**Agent 看不到、不能开合同**（第 9 条） | `unitStatusFor` | |
+| 前面 5 步先后都可以；**开放出租要其他 5 步都做完，单位最少有一间房** | `tickError` | 还没拍照 → 不能开放出租 |
+| 开放出租 → 进度表完成，单位改回 Active，Agent 看得到 | `setupStatusOf` | |
+| 打错可以取消；已经开放出租了，要先取消「开放出租」（单位改回装修中）才能取消别的步骤 | `untickError` | |
+| 过了「预计开放」日还没开放 → 红色「过了预计日期」 | `isSetupLate` | |
+| 删除进度表（开的人、Boss / Admin）：还没开放的，单位改回 Active；10 秒内可撤回 | — | |
+| 进度表里列出：那个单位的房间（只看，加房间还是 Admin 在「楼盘」做）、给这个单位的采购（已买多少、已批准待买多少），可以直接「申请采购」 | — | |
+
+## 24. 采购（采购员）— `src/lib/purchases.ts`、`src/lib/purchaseServer.ts`、`/purchases`
+
+先申请、Boss 批了才买；买了上传单据，系统自动记支出（5/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 谁可以申请、看全部采购：Boss、Admin、采购员、装修部 | `canUsePurchases` | |
+| 申请：要买什么、明细、类别（家具电器、日用品/材料、维修、清洁、办公、其他）、预算、给哪里用（新单位进度 / 单位 / 公司）、几号前要；提交后 email 所有股东 | `PURCHASE_CATEGORIES`、`tellApprovers` | |
+| **批准 / 退回修改 / 拒绝**：用 Boss 身份的人（`isBossUser`），自己的也可以（跟报销一样）；退回、拒绝一定要写原因，email 申请人 | `canApprovePurchases` | |
+| 状态：待审批 → （退回修改 / 已拒绝）→ 已批准·待买 → 已买 | `PurchaseStatus` | |
+| 申请人只在待审批、退回修改的时候改；退回的改好重新提交，编号不变，回到待审批。Boss / Admin 买之前都可以改；**批准了之后预算改高 → 回到待审批** | `canEditPurchase`、`statusAfterEdit` | 批了 RM500，改成 RM600 → 重新批 |
+| **记录已买**：采购员、Boss、Admin；实付金额、单据日期、单据照片（一定要有）、店名、单号、哪个户口付 | `canRecordBought` | |
+| 记录已买 = 记一笔支出（有单位 → 那个单位；没有 → 公司开销），P&L 月份 = 单据日期 | `purchaseExpenseFields`、`purchasePeriodMonth` | |
+| 实付比预算多：照记，红色显示超出多少，email 通知股东 | `overBudget`、`tellOverBudget` | 预算 RM500，实付 RM520.50 → 超出 RM20.50 |
+| 记错了：Boss「撤销已买」→ 支出删掉，回到已批准·待买 | — | |
+| 删除：还没买的才可以（申请人、Boss / Admin），10 秒内可撤回 | `canDeletePurchase` | |
+| **采购用公司的钱**（公司户口 / 公司卡）。自己垫钱的照旧用「报销」（第 17 条），不要两边都记 | — | |
+| 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
+

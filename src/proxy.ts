@@ -45,7 +45,7 @@ const GUEST_ONLY_PATHS = ["/login", "/signup", "/reset-password"];
 const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/dashboard", roles: ["BOSS", "ADMIN"] },
   // 更多 — the same page for every role with a phone bottom bar (docs/RULES.md 第 15 条).
-  { prefix: "/more", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "TENANT"] },
+  { prefix: "/more", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "TENANT", "PURCHASER", "RENOVATION"] },
   { prefix: "/my-home", roles: ["TENANT"] },
   { prefix: "/utilities", roles: ["BOSS", "ADMIN"] },
   { prefix: "/meetings", roles: ["BOSS", "ADMIN", "AGENT", "WORKER"] },
@@ -60,7 +60,12 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/my-movein", roles: ["TENANT"] },
   { prefix: "/my-moveout", roles: ["TENANT"] },
   { prefix: "/worker", roles: ["WORKER"] },
-  { prefix: "/claims", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER"] },
+  { prefix: "/claims", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] },
+  // 采购 and 新单位进度 (docs/RULES.md 第 23、24 条).
+  { prefix: "/purchases", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
+  { prefix: "/setups", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
+  // 报修: Admin acts; Boss, 采购员 and 装修部 only look.
+  { prefix: "/maintenance", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },

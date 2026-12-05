@@ -63,6 +63,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     claimsToPay,
     pendingUserRows,
     claimMonthRows,
+    purchasesToReview,
   ] = await Promise.all([
     getReports(curP, Number(year)),
     prisma.room.groupBy({ by: ["status", "isCarpark"], _count: true }),
@@ -223,6 +224,14 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
           where: { periodMonth: curP, status: { in: ["PENDING", "RETURNED", "APPROVED", "PAID"] } },
           select: { status: true, amount: true, submittedByName: true, property: { select: { name: true, building: { select: { name: true } } } } },
           take: 2000,
+        })
+      : Promise.resolve([]),
+    // 采购等审批 (docs/RULES.md 第 24 条): the shareholders approve, like 报销.
+    approver
+      ? prisma.purchaseRequest.findMany({
+          where: { status: "PENDING" },
+          orderBy: { createdAt: "asc" },
+          select: { purchaseCode: true, requestedByName: true, title: true, estAmount: true, property: { select: { propertyCode: true } } },
         })
       : Promise.resolve([]),
   ]);
@@ -424,6 +433,16 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       pendingList: claimsToReview.map(claimRow),
       toPayList: claimsToPay.map(claimRow),
       month: approver ? claimMonthSummary(curP, claimMonthRows) : null,
+    },
+    purchases: {
+      pending: { count: purchasesToReview.length, amount: purchasesToReview.reduce((n, p) => n + Number(p.estAmount), 0) },
+      pendingList: purchasesToReview.slice(0, TODO_PEEK).map((p) => ({
+        code: p.purchaseCode,
+        by: p.requestedByName,
+        title: p.title,
+        propertyCode: p.property?.propertyCode ?? null,
+        amount: Number(p.estAmount),
+      })),
     },
     activity: activity.map((a) => ({
       id: a.id,

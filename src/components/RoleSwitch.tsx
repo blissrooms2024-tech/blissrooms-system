@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
-import { IconBuilding, IconReceipt, IconCheck, IconChevronRight, IconHome, IconPie, IconUsers, IconWrench } from "@/components/icons";
+import { IconBox, IconBuilding, IconReceipt, IconCheck, IconChevronRight, IconHome, IconListCheck, IconPie, IconUsers, IconWrench } from "@/components/icons";
 
 /** 身份 — what each identity is for, on the 选身份 page and in 切换身份 (docs/RULES.md 第 16 条). */
 export const ROLE_META: Record<string, { zh: string; en: string; zhDesc: string; enDesc: string; Icon: typeof IconHome }> = {
@@ -13,6 +13,8 @@ export const ROLE_META: Record<string, { zh: string; en: string; zhDesc: string;
   AGENT: { zh: "Agent", en: "Agent", zhDesc: "空房、开合同、我的佣金", enDesc: "Vacant rooms, new contracts, commission", Icon: IconUsers },
   TENANT: { zh: "租客", en: "Tenant", zhDesc: "我的租约、账单、报修", enDesc: "My tenancy, bills, repairs", Icon: IconHome },
   WORKER: { zh: "员工 Worker", en: "Worker", zhDesc: "维修工作、报销", enDesc: "Repair jobs, claims", Icon: IconWrench },
+  PURCHASER: { zh: "采购员", en: "Purchaser", zhDesc: "采购申请、记采购单、看装修进度", enDesc: "Purchase requests, receipts, setup progress", Icon: IconBox },
+  RENOVATION: { zh: "装修部", en: "Renovation", zhDesc: "新单位进度：装修、家具、开放出租", enDesc: "New unit setup: renovation to open for rent", Icon: IconListCheck },
 };
 
 export function roleName(role: string, t: (zh: string, en: string) => string) {
