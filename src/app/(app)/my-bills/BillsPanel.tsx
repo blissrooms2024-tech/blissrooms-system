@@ -13,6 +13,7 @@ import PayTogether from "./PayTogether";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import { CARD, CardTitle } from "@/components/PageUI";
 import FilePicker from "@/components/FilePicker";
+import CompanyBankCard from "@/components/CompanyBankCard";
 
 interface BreakdownRow {
   item: string;
@@ -177,6 +178,12 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
       <div className="my-3">
         <Box label={t("还欠", "Outstanding")} value={fmt(totals.outstanding)} color="text-red-600" />
       </div>
+
+      {totals.outstanding > 0 && (
+        <div className="mb-3.5">
+          <CompanyBankCard />
+        </div>
+      )}
 
       {breakdown.length > 0 && (
         <>

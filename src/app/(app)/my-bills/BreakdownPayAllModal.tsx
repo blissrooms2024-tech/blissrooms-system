@@ -8,6 +8,7 @@ import { paymentTypeLabelLocale } from "@/lib/config";
 import { fmtMoney } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import FilePicker from "@/components/FilePicker";
+import CompanyBankCard from "@/components/CompanyBankCard";
 
 interface Item {
   item: string;
@@ -122,6 +123,12 @@ export default function BreakdownPayAllModal({
             "There's nothing payable right now (either fully settled, or a bill is already awaiting Admin review)."
           )}
         </p>
+      )}
+
+      {total > 0 && (
+        <div className="mb-3.5">
+          <CompanyBankCard compact />
+        </div>
       )}
 
       <div className="space-y-3">
