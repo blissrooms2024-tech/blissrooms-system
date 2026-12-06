@@ -917,3 +917,12 @@ test("房租逾期自动警告信：7 号警告信、10 号终止通知（请搬
   assert.match(first, /computer-generated and issued automatically.*valid without a signature\.$/);
   assert.match(final, /computer-generated and issued automatically.*valid without a signature\.$/);
 });
+
+test("延期付款：延到 15/12 → 16 号起罚、17 号警告信、20 号终止通知", () => {
+  const newDue = "2026-12-15"; // 原本 5/12，Admin 延到 15/12（到期日换成新日期，原本的另外记）
+  assert.equal(daysOverdue(newDue, "2026-12-15"), 0); // 当天不罚
+  assert.equal(daysOverdue(newDue, "2026-12-16"), 1); // 第 1 天罚 RM30
+  assert.equal(autoLetterStageFor(daysOverdue(newDue, "2026-12-17")!), "FIRST");
+  assert.equal(autoLetterStageFor(daysOverdue(newDue, "2026-12-20")!), "FINAL");
+  assert.equal(letterDeadline("FIRST", newDue, "2026-12-17"), "2026-12-20");
+});

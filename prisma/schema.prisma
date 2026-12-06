@@ -461,6 +461,13 @@ model Payment {
   adminRemark      String?
   adminRemarkBy    String?
   adminRemarkAt    DateTime?
+  /// 延期付款 (docs/RULES.md 第 8 条): Admin agreed the tenant pays this bill later (突发情况). dueDate
+  /// becomes the new date — fines, reminders and warning letters all count from it — and the
+  /// original due date is kept here. Cancelling puts it back.
+  extendedFrom     DateTime?
+  extendReason     String?
+  extendedBy       String?
+  extendedAt       DateTime?
 
   @@index([contractId])
 }

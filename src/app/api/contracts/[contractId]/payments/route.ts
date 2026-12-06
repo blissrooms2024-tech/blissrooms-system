@@ -48,7 +48,7 @@ export async function GET(
   const { agent, ...contractRest } = c;
   // 内部备注 is company-internal: only Boss / Admin get it, never the tenant or Agent.
   const internal = user.role === "BOSS" || user.role === "ADMIN";
-  const shown = internal ? payments : payments.map((p) => ({ ...p, adminRemark: null, adminRemarkBy: null, adminRemarkAt: null }));
+  const shown = internal ? payments : payments.map((p) => ({ ...p, adminRemark: null, adminRemarkBy: null, adminRemarkAt: null, extendReason: null, extendedBy: null }));
   // What's really still owed on each unpaid bill (part may be covered by the
   // 预收余额): the tenant is asked for this, not the bill's whole amount.
   const owedSen = billsStillOwed(c, payments, c.room.isCarpark);

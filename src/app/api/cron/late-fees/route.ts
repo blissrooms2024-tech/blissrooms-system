@@ -168,10 +168,14 @@ export async function GET(req: NextRequest) {
       .filter((b) => b.contractId === bill.contractId && b.type === "RENTAL")
       .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime());
     if (stage) {
-      const alreadyWarned = await prisma.warningLetter.findFirst({
-        where: { contractId: bill.contractId, triggeredBy: AUTO_LETTER_TRIGGER[stage], createdAt: { gte: bill.dueDate! } },
-        select: { id: true },
-      });
+      // Checked on the email log too: Admin deleting the letter's record (突发情况) mustn't make the
+      // job send it again. A bill moved to a later date (延期付款) gets its letters afresh.
+      const letterKey = `${bill.contract.contractCode}:${stage}:${myDay(bill.dueDate)}`;
+      const alreadyWarned =
+        (await prisma.warningLetter.findFirst({
+          where: { contractId: bill.contractId, triggeredBy: AUTO_LETTER_TRIGGER[stage], createdAt: { gte: bill.dueDate! } },
+          select: { id: true },
+        })) ?? (await prisma.log.findFirst({ where: { type: "WarningLetter", relatedId: letterKey, status: { startsWith: "sent" } }, select: { id: true } }));
       if (!alreadyWarned) {
         const message = overdueRentLetter({
           stage,
@@ -179,7 +183,7 @@ export async function GET(req: NextRequest) {
           rentOwed: rentBills.reduce((s, b) => s + (owed.get(b.id) ?? Number(b.amountDue)), 0),
           deadline: letterDeadline(stage, myDay(bill.dueDate)!, today),
         });
-        await sendWarningLetter(tenant, bill.contract.contractCode, message, "system", stage === "FINAL" ? "Notice of Termination of Tenancy" : "Warning Letter");
+        await sendWarningLetter(tenant, bill.contract.contractCode, message, "system", stage === "FINAL" ? "Notice of Termination of Tenancy" : "Warning Letter", letterKey);
         await prisma.warningLetter.create({
           data: {
             letterCode: await newId("WL"),
@@ -194,7 +198,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (days >= RENT_ARREARS.ESCALATION_DAYS) {
-      const alreadyEscalated = await prisma.log.findFirst({ where: { type: "RentEscalation", relatedId: bill.paymentCode }, select: { id: true } });
+      const alreadyEscalated = await prisma.log.findFirst({ where: { type: "RentEscalation", relatedId: bill.paymentCode, timestamp: { gte: bill.dueDate! } }, select: { id: true } });
       if (!alreadyEscalated) {
         await notifyAdminsRentEscalation(
           { paymentCode: bill.paymentCode, contractCode: bill.contract.contractCode, roomCode: bill.roomCode, type: bill.type, amountDue: Number(bill.amountDue), amountPaid: Number(bill.amountPaid) },

@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { notifyTenantBillReviewed } from "@/lib/mail";
+import { notifyTenantBillReviewed, notifyTenantPaymentExtended } from "@/lib/mail";
+import { fmtDate } from "@/lib/format";
+import { myDay } from "@/lib/tenure";
 import { withActivity } from "@/lib/activity";
 import { stillOwedOnBills } from "@/lib/contractMoney";
 
@@ -35,7 +37,15 @@ const retypeSchema = z.object({
   action: z.literal("retype"),
   type: z.enum(RETYPEABLE),
 });
-const patchSchema = z.union([remarkSchema, retypeSchema, editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
+const extendSchema = z.object({
+  action: z.literal("extend"),
+  /** "YYYY-MM-DD" — the new date; empty = cancel the extension (back to the original date). */
+  dueDate: z.string().trim(),
+  reason: z.string().trim().max(500, "原因最多 500 个字").optional(),
+  /** Fines already charged on this contract that Admin waives at the same time. */
+  waiveFineIds: z.array(z.string()).max(100).optional(),
+});
+const patchSchema = z.union([remarkSchema, retypeSchema, extendSchema, editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
 
 /** Admin-side corrections to a bill after it's been created:
  * - fix-paid-date (default, no `action` needed — the original/only use case before
@@ -63,6 +73,10 @@ const patchSchema = z.union([remarkSchema, retypeSchema, editPeriodSchema, markP
  *   partial one).
  * - retype: moves a record between Admin Fee and 续约行政费 (docs/RULES.md 第 5 条) — e.g. a
  *   renewal fee that was recorded as Admin Fee. Same money, same status; only the item changes.
+ * - extend: 延期付款 (docs/RULES.md 第 8 条) — the tenant had 突发情况 and Admin agreed a later date.
+ *   dueDate becomes the new date, so fines, reminders and warning letters count from it; the
+ *   original is kept in extendedFrom. Reason required; the tenant gets an email confirming it.
+ *   Fines already charged can be waived in the same step (Admin ticks them). Empty date = cancel.
  * - remark: 内部备注 — Admin / Boss jot a follow-up note on the bill ("租客说 7 号才付") so it
  *   isn't forgotten. Company-internal only (never shown to the tenant or Agent); an empty remark
  *   clears it. Changes nothing about the money, reminders or late fees. */
@@ -91,9 +105,75 @@ async function handlePATCH(
     });
     return NextResponse.json({ success: true, message: remark ? "✅ 备注已保存" : "✅ 备注已清除" });
   }
-  // Everything else on a bill stays Admin-only (Boss can only write remarks here).
-  if (user.role !== "ADMIN") {
+  // Everything else on a bill stays Admin-only (Boss can write remarks and 延期 here).
+  if (user.role !== "ADMIN" && parsed.data.action !== "extend") {
     return NextResponse.json({ success: false, message: "只有 Admin 可以修改账单" }, { status: 403 });
+  }
+
+  if (parsed.data.action === "extend") {
+    const d = parsed.data;
+    if (!payment.dueDate || payment.type === "CREDIT") {
+      return NextResponse.json({ success: false, message: "这笔不是账单，不能延期" }, { status: 400 });
+    }
+    if (payment.status === "Paid") {
+      return NextResponse.json({ success: false, message: "这张账单已经付了" }, { status: 400 });
+    }
+    // Cancel: back to the original date.
+    if (!d.dueDate) {
+      if (!payment.extendedFrom) return NextResponse.json({ success: false, message: "这张账单没有延期" }, { status: 400 });
+      await prisma.payment.update({
+        where: { id: paymentId },
+        data: { dueDate: payment.extendedFrom, extendedFrom: null, extendReason: null, extendedBy: null, extendedAt: null },
+      });
+      return NextResponse.json({ success: true, message: `✅ 已取消延期，到期日改回 ${fmtDate(myDay(payment.extendedFrom))}` });
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.dueDate) || isNaN(Date.parse(d.dueDate))) {
+      return NextResponse.json({ success: false, message: "日期格式不对" }, { status: 400 });
+    }
+    if (!d.reason) return NextResponse.json({ success: false, message: "请写延期的原因" }, { status: 400 });
+    const original = payment.extendedFrom ?? payment.dueDate;
+    const originalDay = myDay(original)!;
+    if (d.dueDate <= originalDay) {
+      return NextResponse.json({ success: false, message: `新日期要在原本的到期日（${fmtDate(originalDay)}）之后` }, { status: 400 });
+    }
+
+    // Fines Admin waives with it: only this contract's own, not yet paid.
+    const fines = d.waiveFineIds?.length
+      ? await prisma.payment.findMany({ where: { id: { in: d.waiveFineIds }, contractId: payment.contractId, type: "LATE_FEE", status: { not: "Paid" } } })
+      : [];
+    if (fines.length !== (d.waiveFineIds?.length ?? 0)) {
+      return NextResponse.json({ success: false, message: "有罚款已经付了或不是这份合同的，请重新选" }, { status: 400 });
+    }
+
+    // Stored like every other bill's due date: midnight UTC of that day.
+    await prisma.payment.update({
+      where: { id: paymentId },
+      data: { dueDate: new Date(`${d.dueDate}T00:00:00Z`), extendedFrom: original, extendReason: d.reason, extendedBy: user.name, extendedAt: new Date() },
+    });
+    for (const f of fines) await prisma.payment.delete({ where: { id: f.id } });
+
+    let emailed = false;
+    if (payment.tenantId) {
+      const [tenant, contract] = await Promise.all([
+        prisma.user.findUnique({ where: { id: payment.tenantId }, select: { name: true, email: true } }),
+        prisma.contract.findUnique({ where: { id: payment.contractId }, select: { contractCode: true } }),
+      ]);
+      if (tenant?.email && contract) {
+        const owed = (await stillOwedOnBills([payment])).get(payment.id) ?? Number(payment.amountDue);
+        await notifyTenantPaymentExtended(
+          tenant,
+          { paymentCode: payment.paymentCode, contractCode: contract.contractCode, roomCode: payment.roomCode, type: payment.type, amountDue: owed, amountPaid: Number(payment.amountPaid), periodMonth: payment.periodMonth, label: payment.customLabel },
+          fmtDate(originalDay),
+          fmtDate(d.dueDate),
+          user.name
+        );
+        emailed = true;
+      }
+    }
+    return NextResponse.json({
+      success: true,
+      message: `✅ 已延到 ${fmtDate(d.dueDate)}${fines.length ? `，撤销了 ${fines.length} 张罚款` : ""}${emailed ? "，已 email 租客" : ""}`,
+    });
   }
 
   if (parsed.data.action === "retype") {

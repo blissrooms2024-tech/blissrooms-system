@@ -52,6 +52,11 @@ export async function GET() {
         adminRemark: p.adminRemark,
         adminRemarkBy: p.adminRemarkBy,
         adminRemarkAt: p.adminRemarkAt ? p.adminRemarkAt.toISOString() : null,
+        // 延期付款 — dueDate above is already the new date.
+        extendedFrom: p.extendedFrom,
+        extendReason: p.extendReason,
+        extendedBy: p.extendedBy,
+        extendedAt: p.extendedAt ? p.extendedAt.toISOString() : null,
       }))
     ),
   });
