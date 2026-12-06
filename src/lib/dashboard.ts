@@ -4,6 +4,7 @@ import { getReports } from "@/lib/reports";
 import { getBillReminders, myDay, periodOf } from "@/lib/bills";
 import { getCollection } from "@/lib/collection";
 import { RULES } from "@/lib/config";
+import { stillOwedOnBills } from "@/lib/contractMoney";
 import { signStepOf, type SignStep } from "@/lib/signStep";
 import { billingOverview, defaultBillingPeriod } from "@/lib/utilityBilling";
 import { renewalState } from "@/lib/renewalFollowUp";
@@ -47,7 +48,6 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     pendingReview,
     pendingApprove,
     pendingUsers,
-    overdueBills,
     claimGroups,
     activity,
     outstandingBills,
@@ -58,7 +58,6 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     myMeetingIssues,
     todoNums,
     reviewSlips,
-    overdueRows,
     claimsToReview,
     claimsToPay,
     pendingUserRows,
@@ -130,11 +129,6 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     prisma.payment.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.contract.count({ where: { status: "PENDING_APPROVE" } }),
     prisma.user.count({ where: { status: "PENDING" } }),
-    prisma.payment.aggregate({
-      where: { status: { in: ["PENDING", "REJECTED"] }, dueDate: { lt: today } },
-      _count: true,
-      _sum: { amountDue: true },
-    }),
     prisma.expenseClaim.groupBy({
       by: ["status"],
       where: { OR: [toReviewWhere, toPayWhere] },
@@ -143,10 +137,24 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
     }),
     prisma.activityLog.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
     // Same set as the 未清账单 page, so the number on the home tile matches what it opens.
-    prisma.payment.aggregate({
+    // Every unpaid bill — 未清账单 and 逾期账单 below count what's really still owed on them.
+    prisma.payment.findMany({
       where: { status: { in: ["PENDING", "PENDING_REVIEW", "REJECTED"] } },
-      _count: true,
-      _sum: { amountDue: true },
+      orderBy: { dueDate: "asc" },
+      select: {
+        id: true,
+        contractId: true,
+        paymentCode: true,
+        roomCode: true,
+        tenantName: true,
+        type: true,
+        customLabel: true,
+        periodMonth: true,
+        amountDue: true,
+        dueDate: true,
+        status: true,
+        contract: { select: { contractCode: true } },
+      },
     }),
     prisma.contract.findMany({
       where: { status: { in: ["PENDING_APPROVE", "PENDING_SIGN"] } },
@@ -184,24 +192,6 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       take: TODO_PEEK,
       select: { paymentCode: true, roomCode: true, tenantName: true, type: true, customLabel: true, periodMonth: true, amountPaid: true, amountDue: true, paidDate: true },
     }),
-    // Same set as the overdue count above, oldest due date first.
-    prisma.payment.findMany({
-      where: { status: { in: ["PENDING", "REJECTED"] }, dueDate: { lt: today } },
-      orderBy: { dueDate: "asc" },
-      take: TODO_PEEK,
-      select: {
-        paymentCode: true,
-        roomCode: true,
-        tenantName: true,
-        type: true,
-        customLabel: true,
-        periodMonth: true,
-        amountDue: true,
-        dueDate: true,
-        status: true,
-        contract: { select: { contractCode: true } },
-      },
-    }),
     prisma.expenseClaim.findMany({
       where: toReviewWhere,
       orderBy: { createdAt: "asc" },
@@ -237,6 +227,16 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
         })
       : Promise.resolve([]),
   ]);
+
+  // 未清账单 / 逾期账单 = what's really still owed (docs/RULES.md 第 5 条), the same as the
+  // 未清账单 page: a bill other money already covers isn't counted; a partly covered one counts
+  // only what's left. A slip waiting for review still counts as unpaid.
+  const owedOnBill = await stillOwedOnBills(outstandingBills);
+  const owedOf = (p: (typeof outstandingBills)[number]) => owedOnBill.get(p.id) ?? Number(p.amountDue);
+  const unpaid = outstandingBills.filter((p) => p.status === "PENDING_REVIEW" || owedOf(p) > 0);
+  const overdueAll = unpaid.filter((p) => p.status !== "PENDING_REVIEW" && p.dueDate && p.dueDate < today);
+  const sumOwed = (rows: typeof unpaid) => Math.round(rows.reduce((sum, p) => sum + owedOf(p), 0) * 100) / 100;
+  const overdueRows = overdueAll.slice(0, TODO_PEEK);
 
   // --- Rooms -------------------------------------------------------------------------------
   const blank = () => ({ VACANT: 0, OCCUPIED: 0, RESERVED: 0, MAINTENANCE: 0, STORE: 0 } as Record<string, number>);
@@ -355,7 +355,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       working: countStatus("ACKNOWLEDGED", "IN_PROGRESS"),
       toCheck: countStatus("PENDING_REVIEW"),
     },
-    outstanding: { count: outstandingBills._count, amount: Number(outstandingBills._sum.amountDue ?? 0) },
+    outstanding: { count: unpaid.length, amount: sumOwed(unpaid) },
     rooms: {
       total: rentable(rc),
       occupied: rc.OCCUPIED,
@@ -373,7 +373,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
       pendingReview,
       pendingApprove,
       pendingUsers,
-      overdueBills: { count: overdueBills._count, amount: Number(overdueBills._sum.amountDue ?? 0) },
+      overdueBills: { count: overdueAll.length, amount: sumOwed(overdueAll) },
       moveIns,
       maintenance,
       maintenanceCount: openMaintenance.length,
@@ -416,7 +416,7 @@ export async function getDashboardData(viewer: { id: string; role: string }) {
         type: p.type as string,
         customLabel: p.customLabel,
         periodMonth: p.periodMonth,
-        amount: Number(p.amountDue),
+        amount: owedOf(p),
         rejected: p.status === "REJECTED",
         daysLate: daysBetween(p.dueDate!, today),
       })),

@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { uploadDataUrl } from "@/lib/storage";
 import { notifyAdminsCombinedSlip } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { stillOwedOnBills } from "@/lib/contractMoney";
 
 const schema = z.object({
   paymentIds: z.array(z.string().min(1)).min(2).max(20),
@@ -49,6 +50,10 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
     );
   }
 
+  // Each bill is paid for what's really still owed on it (docs/RULES.md 第 5 条).
+  const owedMap = await stillOwedOnBills(bills);
+  const owedOf = (b: (typeof bills)[number]) => owedMap.get(b.id) ?? Number(b.amountDue);
+
   try {
     const url = await uploadDataUrl(parsed.data.dataUrl, `${contractId}_SLIP_COMBINED_${Date.now()}.png`);
     const now = new Date();
@@ -58,7 +63,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
         data: {
           receiptLink: url,
           paidDate: now,
-          amountPaid: b.amountDue,
+          amountPaid: owedOf(b),
           status: "PENDING_REVIEW",
           reviewNote: null,
           recordedBy: user.name,
@@ -73,7 +78,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
         roomCode: b.roomCode,
         type: b.type,
         amountDue: Number(b.amountDue),
-        amountPaid: Number(b.amountDue),
+        amountPaid: owedOf(b),
         periodMonth: b.periodMonth,
         label: b.customLabel,
       })),
@@ -83,7 +88,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
       user.name
     );
 
-    const total = bills.reduce((s, b) => s + Number(b.amountDue), 0);
+    const total = bills.reduce((s, b) => s + owedOf(b), 0);
     return NextResponse.json({
       success: true,
       message: `✅ 已上传，${bills.length} 张账单共 RM${total.toFixed(2)}，等 Admin 审核`,

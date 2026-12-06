@@ -22,6 +22,8 @@ interface Bill {
   type: string;
   status: string;
   amountDue: number;
+  /** What's really still owed — less than amountDue when other money already covers part of it. */
+  amountOwed: number;
   amountPaid: number;
   periodMonth: string | null;
   dueDate: string | null;
@@ -224,9 +226,9 @@ export default function OutstandingBillsClient({
   const typeKeys = [...new Set([...all.map(typeKey), ...(typeFilter ? [typeFilter] : [])])];
   const isFiltered = !!(q || statusFilter || typeFilter);
 
-  const totalDue = all.reduce((sum, p) => sum + p.amountDue, 0);
+  const totalDue = all.reduce((sum, p) => sum + p.amountOwed, 0);
   const overdueBills = all.filter((p) => overdueDays(p, today) > 0);
-  const overdueAmount = overdueBills.reduce((sum, p) => sum + p.amountDue, 0);
+  const overdueAmount = overdueBills.reduce((sum, p) => sum + p.amountOwed, 0);
   const reviewCount = all.filter((p) => p.status === "PENDING_REVIEW").length;
   const selectedPendingReviewCount = all.filter((p) => selectedIds.has(p.id) && p.status === "PENDING_REVIEW").length;
 
@@ -423,7 +425,10 @@ export default function OutstandingBillsClient({
                             <RoomRef roomCode={p.roomCode} className="shrink-0" />
                             <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                           </p>
-                          <b className={`shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums ${od > 0 ? "text-rose-600" : "text-gray-900"}`}>{fmt(p.amountDue)}</b>
+                          <b className={`shrink-0 whitespace-nowrap text-right text-[14px] font-semibold tabular-nums ${od > 0 ? "text-rose-600" : "text-gray-900"}`}>
+                            {fmt(p.amountOwed)}
+                            <Covered bill={p} />
+                          </b>
                         </div>
                         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400">
                           <Pill tone={badge.tone}>{badge.label}</Pill>
@@ -512,7 +517,10 @@ export default function OutstandingBillsClient({
                             {p.periodMonth ? ` (${p.periodMonth})` : ""}
                             <RemarkLine bill={p} />
                           </td>
-                          <td className={`px-2.5 py-1.5 font-semibold ${od > 0 ? "text-rose-600" : ""}`}>{fmt(p.amountDue)}</td>
+                          <td className={`px-2.5 py-1.5 font-semibold ${od > 0 ? "text-rose-600" : ""}`}>
+                            {fmt(p.amountOwed)}
+                            <Covered bill={p} />
+                          </td>
                           <td className={`px-2.5 py-1.5 ${od > 0 ? "font-semibold text-rose-600" : ""}`}>
                             {fmtDate(p.dueDate)}
                             {od > 0 ? t(` · 逾期 ${od} 天`, ` · ${od}d overdue`) : ""}
@@ -645,6 +653,18 @@ export default function OutstandingBillsClient({
         onCancel={() => setBulkConfirmOpen(false)}
       />
     </div>
+  );
+}
+
+/** A bill partly covered by other money (多付 on another item, 预收余额, a 收款 that didn't pick
+ * it): the bill's own amount, and how much of it is already paid that way. */
+function Covered({ bill }: { bill: Bill }) {
+  const { t } = useLanguage();
+  if (!(bill.amountOwed < bill.amountDue)) return null;
+  return (
+    <span className="block text-[11px] font-normal text-gray-500">
+      {t(`账单 ${fmt(bill.amountDue)} · 已抵 ${fmt(bill.amountDue - bill.amountOwed)}`, `bill ${fmt(bill.amountDue)} · ${fmt(bill.amountDue - bill.amountOwed)} covered`)}
+    </span>
   );
 }
 

@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { uploadDataUrl } from "@/lib/storage";
 import { notifyAdminsSlipUploaded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { stillOwedOnBills } from "@/lib/contractMoney";
 
 const schema = z.object({ dataUrl: z.string().min(1) });
 
@@ -37,6 +38,10 @@ async function handlePOST(
     return NextResponse.json({ success: false, message: "请先选图片" }, { status: 400 });
   }
 
+  // The slip pays what's really still owed on the bill — part of it may already be covered by
+  // money paid too much on another item (docs/RULES.md 第 5 条), and that part isn't paid twice.
+  const owed = (await stillOwedOnBills([payment])).get(payment.id) ?? Number(payment.amountDue);
+
   try {
     const url = await uploadDataUrl(parsed.data.dataUrl, `${contractId}_SLIP_${payment.paymentCode}_${Date.now()}.png`);
     await prisma.payment.update({
@@ -44,7 +49,7 @@ async function handlePOST(
       data: {
         receiptLink: url,
         paidDate: new Date(),
-        amountPaid: payment.amountDue,
+        amountPaid: owed,
         status: "PENDING_REVIEW",
         reviewNote: null,
         recordedBy: user.name,
@@ -58,7 +63,7 @@ async function handlePOST(
         roomCode: payment.roomCode,
         type: payment.type,
         amountDue: Number(payment.amountDue),
-        amountPaid: Number(payment.amountDue),
+        amountPaid: owed,
         periodMonth: payment.periodMonth,
       },
       c.tenantName,

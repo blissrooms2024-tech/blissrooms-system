@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, type SessionPayload } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
-import { computeBillBreakdown } from "@/lib/billBreakdown";
+import { billsStillOwed, computeBillBreakdown } from "@/lib/billBreakdown";
 
 function canView(user: SessionPayload, contract: { agentId: string; tenantId: string | null }) {
   if (user.role === "BOSS" || user.role === "ADMIN") return true;
@@ -36,7 +36,7 @@ export async function GET(
     orderBy: { id: "desc" },
   });
 
-  const { breakdown, totalDue, totalPaid, totalOutstanding } = computeBillBreakdown(c, payments, c.room.isCarpark);
+  const { breakdown, totalDue, totalPaid, totalOutstanding, overpaid } = computeBillBreakdown(c, payments, c.room.isCarpark);
   // Not a stored field — always the live sum of this contract's CREDIT-type rows (already have
   // every payment in hand here, so no extra query needed), the same way totalDue/totalPaid/
   // totalOutstanding above are derived rather than cached, for the same reason: a cached number
@@ -49,16 +49,22 @@ export async function GET(
   // 内部备注 is company-internal: only Boss / Admin get it, never the tenant or Agent.
   const internal = user.role === "BOSS" || user.role === "ADMIN";
   const shown = internal ? payments : payments.map((p) => ({ ...p, adminRemark: null, adminRemarkBy: null, adminRemarkAt: null }));
+  // What's really still owed on each unpaid bill (part may be covered by money paid too much on
+  // another item): the tenant is asked for this, not the bill's whole amount.
+  const owedSen = billsStillOwed(c, payments, c.room.isCarpark);
+  const owedOf = (code: string) => (owedSen.has(code) ? owedSen.get(code)! / 100 : null);
   return NextResponse.json({
     success: true,
     contract: serialize({ ...contractRest, agentIc: agent.ic, creditBalance }),
     // serialize() keeps only the day; when a slip was uploaded and when Admin reviewed it are
     // shown with their time of day, so those two also go out as full timestamps.
-    payments: serialize(shown).map((p, i) => ({ ...p, paidAt: stamp(payments[i].paidDate), reviewedAtTime: stamp(payments[i].reviewedAt) })),
+    payments: serialize(shown).map((p, i) => ({ ...p, owed: owedOf(payments[i].paymentCode), paidAt: stamp(payments[i].paidDate), reviewedAtTime: stamp(payments[i].reviewedAt) })),
     breakdown,
     totalDue,
     totalPaid,
     totalOutstanding,
+    // Paid beyond everything owed (多付) — what's paid too much on one item already covers the others.
+    overpaid,
   });
 }
 

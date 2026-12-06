@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { notifyTenantBillReviewed } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { stillOwedOnBills } from "@/lib/contractMoney";
 
 const fixDateSchema = z.object({
   action: z.literal("fix-paid-date").optional(),
@@ -111,11 +112,14 @@ async function handlePATCH(
       return NextResponse.json({ success: false, message: "日期格式不对" }, { status: 400 });
     }
     const contract = await prisma.contract.findUnique({ where: { id: payment.contractId } });
+    // Paid = what was really still owed on it: a part already covered by money paid too much on
+    // another item isn't recorded as paid a second time (docs/RULES.md 第 5 条).
+    const owed = (await stillOwedOnBills([payment])).get(payment.id) ?? Number(payment.amountDue);
     await prisma.payment.update({
       where: { id: paymentId },
       data: {
         status: "Paid",
-        amountPaid: payment.amountDue,
+        amountPaid: owed,
         paidDate,
         method: parsed.data.method || payment.method,
         reviewedBy: user.name,
@@ -135,7 +139,7 @@ async function handlePATCH(
             roomCode: payment.roomCode,
             type: payment.type,
             amountDue: Number(payment.amountDue),
-            amountPaid: Number(payment.amountDue),
+            amountPaid: owed,
           },
           true,
           null,

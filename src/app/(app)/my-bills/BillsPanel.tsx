@@ -30,6 +30,10 @@ interface PaymentRow {
   type: string;
   amountDue: number;
   amountPaid: number;
+  /** Unpaid bill: what's really still owed (null = all of amountDue). */
+  owed?: number | null;
+  /** The bill's own amount, when part of it is already covered by other money. */
+  billAmount?: number;
   status: string;
   dueDate: string | null;
   paidDate: string | null;
@@ -103,7 +107,16 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
     // AC top-ups live on their own 冷气充值 page now, not here.
     // Prepaid aircon top-ups (no billing month) live on the aircon page; metered aircon bills
     // from 抄表开单 carry a month and are paid here like any other bill.
-    setPayments((data.payments as PaymentRow[]).filter((p) => !(p.type === "AC" && !p.periodMonth)));
+    // An unpaid bill is shown for what's really still owed on it: part (or all) may already be
+    // covered by money paid too much on another item (docs/RULES.md 第 5 条) — fully covered ones
+    // aren't asked for at all.
+    const waiting = (p: PaymentRow) => p.status === "PENDING" || p.status === "REJECTED";
+    setPayments(
+      (data.payments as PaymentRow[])
+        .filter((p) => !(p.type === "AC" && !p.periodMonth))
+        .filter((p) => !(waiting(p) && p.owed === 0))
+        .map((p) => (waiting(p) && p.owed != null && p.owed < p.amountDue ? { ...p, billAmount: p.amountDue, amountDue: p.owed } : p))
+    );
     setBreakdown(data.breakdown ?? []);
     setTotals({ due: data.totalDue, paid: data.totalPaid, outstanding: data.totalOutstanding });
   }, [contractCode, toast]);
@@ -314,6 +327,11 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                     <div className="min-w-[160px] flex-1">
                       <b className="text-sm">{paymentTypeLabelLocale(b.type, b.customLabel, locale)}</b>{" "}
                       <span className="text-sm text-gray-600">{fmt(b.amountDue)}</span>
+                      {b.billAmount != null && (
+                        <span className="ml-1.5 text-xs text-teal-700">
+                          {t(`（账单 ${fmt(b.billAmount)}，已用多付的钱抵 ${fmt(b.billAmount - b.amountDue)}）`, `(bill ${fmt(b.billAmount)}, ${fmt(b.billAmount - b.amountDue)} covered by money paid ahead)`)}
+                        </span>
+                      )}
                       {b.periodMonth && <span className="ml-1.5 text-xs text-gray-400">({b.periodMonth})</span>}
                       {usageNote(b) && <div className="text-xs text-gray-500">{usageNote(b)}</div>}
                       <div className="text-xs text-gray-500">

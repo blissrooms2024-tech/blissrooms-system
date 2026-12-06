@@ -6,7 +6,7 @@
  * are skipped — the same as the overdue job.
  */
 import { prisma } from "@/lib/prisma";
-import { alreadyPaidBillIds } from "@/lib/contractMoney";
+import { stillOwedOnBills } from "@/lib/contractMoney";
 import { notifyTenantPaymentReminder } from "@/lib/mail";
 import { myDay } from "@/lib/tenure";
 import { overdueJobApplies } from "@/lib/lateFees";
@@ -20,7 +20,10 @@ export async function sendPaymentReminders(paymentIds: string[], kind: ReminderK
     include: { contract: { select: { status: true, contractCode: true } } },
     orderBy: [{ dueDate: "asc" }, { paymentCode: "asc" }],
   });
-  const alreadyPaid = await alreadyPaidBillIds(bills);
+  // What's really still owed on each (part may be covered by money paid too much elsewhere):
+  // nothing → no reminder; the email asks only for what's left.
+  const owed = await stillOwedOnBills(bills);
+  const alreadyPaid = new Set([...owed].filter(([, rm]) => rm === 0).map(([id]) => id));
   const tenantIds = [...new Set(bills.map((b) => b.tenantId).filter((id): id is string => !!id))];
   const tenants = new Map(
     (await prisma.user.findMany({ where: { id: { in: tenantIds } }, select: { id: true, name: true, email: true, status: true } })).map((u) => [u.id, u])
@@ -54,7 +57,7 @@ export async function sendPaymentReminders(paymentIds: string[], kind: ReminderK
         contractCode: b.contract.contractCode,
         roomCode: b.roomCode,
         type: b.type,
-        amountDue: Number(b.amountDue),
+        amountDue: owed.get(b.id) ?? Number(b.amountDue),
         amountPaid: Number(b.amountPaid),
         dueDate: b.dueDate ? b.dueDate.toISOString() : null,
         periodMonth: b.periodMonth,

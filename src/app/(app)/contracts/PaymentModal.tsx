@@ -19,6 +19,8 @@ interface Breakdown {
   outstanding: number;
   /** Tenant's slips for this item still waiting for review. */
   reviewing?: number;
+  /** Covered by money paid too much on other items (or the 预收余额). */
+  offset?: number;
 }
 interface PaymentRow {
   id: string;
@@ -26,6 +28,8 @@ interface PaymentRow {
   type: string;
   amountDue: number;
   amountPaid: number;
+  /** Unpaid bill: what's really still owed (null = all of amountDue). */
+  owed?: number | null;
   status: string;
   dueDate: string | null;
   paidDate: string | null;
@@ -69,7 +73,7 @@ export default function PaymentModal({
   const { locale, t } = useLanguage();
   const [breakdown, setBreakdown] = useState<Breakdown[] | null>(null);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
-  const [totals, setTotals] = useState({ due: 0, paid: 0, outstanding: 0 });
+  const [totals, setTotals] = useState({ due: 0, paid: 0, outstanding: 0, overpaid: 0 });
   const [hasAircon, setHasAircon] = useState(false);
   const [billForm, setBillForm] = useState({ type: "RENTAL", amountDue: "", dueDate: "", periodMonth: "", customLabel: "" });
   const [lumpForm, setLumpForm] = useState({ amount: "", paidDate: "", method: "Bank Transfer" });
@@ -101,10 +105,6 @@ export default function PaymentModal({
   const [editingMonthId, setEditingMonthId] = useState<string | null>(null);
   const [editMonth, setEditMonth] = useState("");
   const [editMonthSaving, setEditMonthSaving] = useState(false);
-  const [creditBalance, setCreditBalance] = useState(0);
-  const [editingCredit, setEditingCredit] = useState(false);
-  const [editCreditValue, setEditCreditValue] = useState("");
-  const [editCreditSaving, setEditCreditSaving] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/contracts/${contractCode}/payments`);
@@ -115,9 +115,8 @@ export default function PaymentModal({
     }
     setBreakdown(data.breakdown);
     setPayments(data.payments);
-    setTotals({ due: data.totalDue, paid: data.totalPaid, outstanding: data.totalOutstanding });
+    setTotals({ due: data.totalDue, paid: data.totalPaid, outstanding: data.totalOutstanding, overpaid: Number(data.overpaid ?? 0) });
     setHasAircon(!!data.contract?.room?.hasAircon);
-    setCreditBalance(Number(data.contract?.creditBalance ?? 0));
   }, [contractCode, toast]);
 
   useEffect(() => {
@@ -406,38 +405,6 @@ export default function PaymentModal({
     }
   }
 
-  function startEditCredit() {
-    setEditCreditValue(String(creditBalance));
-    setEditingCredit(true);
-  }
-
-  async function saveEditCredit() {
-    if (editCreditValue === "" || Number(editCreditValue) < 0) {
-      toast.warning(t("请填金额", "Please enter an amount"));
-      return;
-    }
-    setEditCreditSaving(true);
-    try {
-      const res = await fetch(`/api/contracts/${contractCode}/credit-balance`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creditBalance: Number(editCreditValue) }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message);
-        setEditingCredit(false);
-        load();
-      } else {
-        toast.danger(data.message);
-      }
-    } catch {
-      toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
-    } finally {
-      setEditCreditSaving(false);
-    }
-  }
-
   const paidHistory = payments.filter((p) => p.status === "Paid");
   const bills = payments.filter((p) => p.status !== "Paid");
   const billTypeOptions = BILL_TYPES.filter((t) => t !== "AC" || hasAircon);
@@ -451,63 +418,17 @@ export default function PaymentModal({
       <div className="my-3 grid grid-cols-3 gap-2 sm:flex sm:gap-2.5">
         <Box label={t("总款", "Total")} value={fmt(totals.due)} />
         <Box label={t("已收", "Paid")} value={fmt(totals.paid)} />
-        <Box label={t("还欠", "Owing")} value={fmt(totals.outstanding)} color="text-red-600" />
-        {(creditBalance > 0 || (role === "ADMIN" && editingCredit)) && (
-          <div className="col-span-3 flex-1 rounded-lg bg-gray-50 p-3 text-center">
-            {editingCredit ? (
-              <div className="flex items-center justify-center gap-1.5">
-                <input
-                  type="number"
-                  className="input h-7 w-24 py-0 text-center text-sm"
-                  value={editCreditValue}
-                  onChange={(e) => setEditCreditValue(e.target.value)}
-                  autoFocus
-                />
-                <button
-                  onClick={saveEditCredit}
-                  disabled={editCreditSaving}
-                  className="rounded-md bg-green-700 px-2 py-1 text-xs font-semibold text-white"
-                >
-                  ✓
-                </button>
-                <button
-                  onClick={() => setEditingCredit(false)}
-                  className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-600"
-                >
-                  ✗
-                </button>
-              </div>
-            ) : (
-              <div className="text-lg font-bold text-green-700">
-                {fmt(creditBalance)}
-                {role === "ADMIN" && (
-                  <button
-                    type="button"
-                    onClick={startEditCredit}
-                    className="ml-1.5 align-middle text-xs text-gray-400 hover:text-brand"
-                    title={t("改预收余额", "Edit Credit Balance")}
-                  >
-                    ✏️
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="text-xs text-gray-500">{t("预收余额", "Credit Balance")}</div>
-          </div>
-        )}
+        <Box label={t("还欠", "Owing")} value={fmt(totals.outstanding)} color={totals.outstanding > 0 ? "text-red-600" : "text-teal-700"} />
       </div>
-      {creditBalance > 0 && (
-        <p className="mb-1 -mt-2 text-xs text-gray-500">
+      {/* 多付 isn't a box of its own: money paid too much on one item (or kept as 预收余额) first
+          covers what's still owing (docs/RULES.md 第 5 条); only what's left after that shows. */}
+      {totals.overpaid > 0 && (
+        <p className="-mt-1.5 mb-2 text-xs text-teal-700">
           {t(
-            "租客多付的钱已记为预收余额，下次开新账单时金额够的话会自动抵扣。",
-            "Money paid ahead is kept as credit balance — the next bill opened for this contract will be automatically settled from it if the credit fully covers it."
+            `全部付清，还多付了 ${fmt(totals.overpaid)}（下次开账单时自动抵扣）`,
+            `Fully paid, with ${fmt(totals.overpaid)} paid ahead (settles the next bill automatically)`
           )}
         </p>
-      )}
-      {role === "ADMIN" && creditBalance === 0 && !editingCredit && (
-        <button type="button" onClick={startEditCredit} className="mb-2 -mt-2 block text-xs text-gray-400 hover:text-brand">
-          ✏️ {t("设置预收余额", "Set Credit Balance")}
-        </button>
       )}
 
       {breakdown && (
@@ -532,6 +453,16 @@ export default function PaymentModal({
                   ) : (
                     <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">
                       {t("欠", "Owing")} {fmt(b.outstanding)}
+                    </span>
+                  )}
+                  {b.paid > b.due && (
+                    <span className="mt-1 block text-xs text-teal-700">
+                      {t(`多付 ${fmt(b.paid - b.due)}，拿去抵还欠的项目`, `${fmt(b.paid - b.due)} paid too much — covers what's owing`)}
+                    </span>
+                  )}
+                  {(b.offset ?? 0) > 0 && (
+                    <span className="mt-1 block text-xs text-teal-700">
+                      {t(`已用多付的钱抵 ${fmt(b.offset ?? 0)}`, `${fmt(b.offset ?? 0)} covered by money paid too much`)}
                     </span>
                   )}
                   {(b.reviewing ?? 0) > 0 && (
@@ -710,7 +641,16 @@ export default function PaymentModal({
                         📄 Invoice
                       </Link>
                     </td>
-                    <td className="px-2.5 py-1.5">{fmt(b.amountDue)}</td>
+                    <td className="px-2.5 py-1.5">
+                      {fmt(b.amountDue)}
+                      {b.owed != null && b.owed < b.amountDue && (
+                        <span className="block text-xs text-teal-700">
+                          {b.owed === 0
+                            ? t("已用多付的钱抵完", "covered by money paid too much")
+                            : t(`真正还欠 ${fmt(b.owed)}（已抵 ${fmt(b.amountDue - b.owed)}）`, `${fmt(b.owed)} still owed (${fmt(b.amountDue - b.owed)} covered)`)}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-2.5 py-1.5">{fmtDate(b.dueDate)}</td>
                     <td className="px-2.5 py-1.5">
                       <span className={`rounded-full px-2 py-0.5 text-xs ${badge.cls}`}>{badge.label}</span>

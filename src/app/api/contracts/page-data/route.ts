@@ -76,17 +76,14 @@ export async function GET() {
       // Single source of truth for 总款/已收/还欠 — shared with the per-contract Payments
       // breakdown, the Contract detail page, the lump-sum form and the user-detail drill-down,
       // so this list's figures can never again drift apart from what those other pages show.
-      const { totalDue, totalPaid: paid, totalOutstanding: outstanding } = computeBillBreakdown(
+      const { totalDue, totalPaid: paid, totalOutstanding: outstanding, overpaid } = computeBillBreakdown(
         c,
         contractPayments,
         c.room.isCarpark
       );
-      // Not a stored field — same live sum of CREDIT-type rows as the Payments modal's own
-      // "预收余额" box, so a contract that's been overpaid (or given a voucher) shows that here
-      // too instead of just looking like any other fully-settled contract.
-      const creditBalance = contractPayments
-        .filter((p) => p.type === "CREDIT" && p.status === "Paid")
-        .reduce((s, p) => s + Number(p.amountPaid), 0);
+      // 预付 = paid beyond everything owed. Money paid too much on one item (or kept as 预收余额)
+      // first covers what's still owing (docs/RULES.md 第 5 条), so only what's left shows here.
+      const creditBalance = overpaid;
 
       const expiringSoon =
         c.status === "ACTIVE" && !!c.expiredDate && c.expiredDate >= startOfToday && c.expiredDate <= expiringSoonCutoff;

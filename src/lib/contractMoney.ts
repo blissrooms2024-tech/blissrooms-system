@@ -57,10 +57,18 @@ export async function loadOneContractMoney(c: ContractForMoney): Promise<Contrac
 }
 
 /** Of these unpaid bills, the ones whose money was already recorded another way (收款 that didn't
- * pick the bill, the booking receipt …): nothing is really owed on them, so they get no late fee,
- * reminder or warning letter. Returns their ids. */
+ * pick the bill, the booking receipt, money paid too much on another item …): nothing is really
+ * owed on them, so they get no late fee, reminder or warning letter. Returns their ids. */
 export async function alreadyPaidBillIds(bills: { id: string; contractId: string; type: string; paymentCode: string }[]): Promise<Set<string>> {
-  const out = new Set<string>();
+  const owed = await stillOwedOnBills(bills);
+  return new Set([...owed].filter(([, rm]) => rm === 0).map(([id]) => id));
+}
+
+/** What's really still owed on each of these unpaid bills, in RM (billsStillOwed) — keyed by id.
+ * Only move-in-package items (押金 … 房租) are worked out; any other bill (电费, 其他 …) isn't in
+ * the map: all of it is owed. */
+export async function stillOwedOnBills(bills: { id: string; contractId: string; type: string; paymentCode: string }[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
   const contractIds = [...new Set(bills.filter((b) => isBreakdownItem(b.type)).map((b) => b.contractId))];
   if (!contractIds.length) return out;
   const [contracts, payments] = await Promise.all([
@@ -72,7 +80,11 @@ export async function alreadyPaidBillIds(bills: { id: string; contractId: string
   ]);
   for (const c of contracts) {
     const owed = billsStillOwed(c, payments.filter((p) => p.contractId === c.id), c.room.isCarpark);
-    for (const b of bills) if (b.contractId === c.id && owed.get(b.paymentCode) === 0) out.add(b.id);
+    for (const b of bills) {
+      if (b.contractId !== c.id) continue;
+      const sen = owed.get(b.paymentCode);
+      if (sen !== undefined) out.set(b.id, sen / 100);
+    }
   }
   return out;
 }

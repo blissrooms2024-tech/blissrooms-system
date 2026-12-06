@@ -175,6 +175,37 @@ test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都
   assert.equal(depositsOwed(b), 475);
 });
 
+test("多付的钱拿去抵还欠：还欠 = 总款 − 已收，预收余额不另外放一格（CT-0022）", () => {
+  // 房租 RM1,500：押金 3000、水电押 750、Admin Fee 250、门卡 100 都付了；Admin Fee 多付 RM200，预收余额 RM100；
+  // 12 月房租单 RM1,500 还没付（租客上传了交易单，等审核）
+  const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, bookingForfeitedAt: null };
+  const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
+  const payments = [
+    paid("PY-0001", "DEPOSIT", 3000),
+    paid("PY-0002", "UTILITIES", 750),
+    paid("PY-0003", "ADMIN_FEE", 250),
+    paid("PY-0004", "ACCESS_CARD", 100),
+    paid("PY-0005", "RENTAL", 1500),
+    paid("PY-0006", "ADMIN_FEE", 200),
+    paid("PY-0007", "CREDIT", 100),
+    { type: "RENTAL", amountDue: 1500, amountPaid: 1500, status: "PENDING_REVIEW", dueDate: "2026-12-05T00:00:00Z", paymentCode: "PY-0008" },
+  ];
+  const b = computeBillBreakdown(contract, payments, false);
+  assert.equal(b.totalDue, 7100);
+  assert.equal(b.totalPaid, 5900); // 预收余额也是已收
+  assert.equal(b.totalOutstanding, 1200); // = 7100 − 5900，不是 1500
+  assert.equal(b.totalDue - b.totalPaid, b.totalOutstanding);
+  assert.equal(b.breakdown.find((r) => r.item === "RENTAL")!.offset, 300);
+  assert.equal(b.overpaid, 0);
+  // 12 月房租单真正还欠 RM1,200（不罚 RM1,500 的迟交、提醒信也写 RM1,200）
+  assert.equal(billsStillOwed(contract, payments, false).get("PY-0008"), 120000);
+  // 批准了那张 RM1,500 的交易单 → 全部付清，多付 RM300
+  const approved = payments.map((p) => (p.paymentCode === "PY-0008" ? { ...p, status: "Paid" } : p));
+  const a = computeBillBreakdown(contract, approved, false);
+  assert.equal(a.totalOutstanding, 0);
+  assert.equal(a.overpaid, 300);
+});
+
 test("只租车位：收车位租金、押金、Admin Fee、门卡押；没有水电押、房租", () => {
   // 车位 RM130，押金 RM130、Admin Fee 0（可以填 0），门卡 RM100；水电押、房租就算有数字也不算
   const contract = { securityDeposit: 130, utilitiesDeposit: 65, adminFee: 0, accessCardDeposit: 100, carparkRental: 130, roomRental: 0, bookingForfeitedAt: null };

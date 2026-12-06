@@ -64,6 +64,8 @@ export interface BreakdownRow {
   outstanding: number;
   /** Slips for this item still waiting for Admin's review (not counted as paid yet). */
   reviewing: number;
+  /** What was paid too much on other items (or kept as 预收余额) and covers this one. */
+  offset: number;
 }
 
 export interface BillBreakdown {
@@ -72,6 +74,8 @@ export interface BillBreakdown {
   totalDue: number;
   totalPaid: number;
   totalOutstanding: number;
+  /** Paid beyond everything owed (shown with 还欠, not as a box of its own). */
+  overpaid: number;
 }
 
 /** Money is worked out in sen, so 0.1 + 0.2 never leaves a RM0.00000001 "还欠". */
@@ -139,6 +143,32 @@ function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType
   return { dueC, paidC, reviewingC, outstandingC: Math.max(dueC - paidC, 0), toAdvance };
 }
 
+/** 预收余额: money kept from a 收款 that was more than what was owed then (CREDIT rows, the
+ * draw-downs negative). Never below 0. */
+function creditCents(payments: PaymentFieldsForBreakdown[]): number {
+  return Math.max(payments.filter((p) => p.type === "CREDIT" && p.status === "Paid").reduce((s, p) => s + cents(p.amountPaid), 0), 0);
+}
+
+/**
+ * Every item's ledger, with what was paid too much netted off (docs/RULES.md 第 5 条): money paid
+ * beyond one item's amount, and the 预收余额, cover the items still owing in the 收款 order
+ * (押金 → 水电押 → Admin Fee → 门卡押 → 车位 → 房租). So 还欠 = 总款 − 已收, and a tenant who paid
+ * too much on one item isn't asked for that money again on another. A cancelled booking owes
+ * nothing, so nothing is netted on it.
+ */
+function nettedLedgers(contract: ContractFieldsForBreakdown, payments: PaymentFieldsForBreakdown[], items: readonly BreakdownItemType[]) {
+  const ledgers = items.map((item) => ({ item, ...itemLedger(item, cents(contractAmount(contract, item)), payments.filter((p) => p.type === item)) }));
+  const forfeited = isBookingForfeited(contract);
+  const creditC = forfeited ? 0 : creditCents(payments);
+  let extraC = forfeited ? 0 : ledgers.reduce((s, l) => s + Math.max(l.paidC - l.dueC, 0), 0) + creditC;
+  const netted = ledgers.map((l) => {
+    const offsetC = Math.min(l.outstandingC, extraC);
+    extraC -= offsetC;
+    return { ...l, offsetC, owedC: l.outstandingC - offsetC };
+  });
+  return { netted, creditC, overpaidC: extraC };
+}
+
 /**
  * 总款 / 已收 / 还欠 per move-in-package item — the single source of truth for every page that
  * shows or checks what a contract owes (Admin, Agent and tenant alike: docs/RULES.md 第 5 条).
@@ -158,22 +188,22 @@ export function computeBillBreakdown(
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
   // A cancelled booking: the money already received is kept and nothing more is owed.
   const forfeited = isBookingForfeited(contract);
-  const breakdown: BreakdownRow[] = items.map((item) => {
-    const l = itemLedger(item, cents(contractAmount(contract, item)), payments.filter((p) => p.type === item));
-    return {
-      item,
-      due: rm(forfeited ? l.paidC : l.dueC),
-      paid: rm(l.paidC),
-      outstanding: forfeited ? 0 : rm(l.outstandingC),
-      reviewing: rm(l.reviewingC),
-    };
-  });
+  const { netted, creditC, overpaidC } = nettedLedgers(contract, payments, items);
+  const breakdown: BreakdownRow[] = netted.map((l) => ({
+    item: l.item,
+    due: rm(forfeited ? l.paidC : l.dueC),
+    paid: rm(l.paidC),
+    outstanding: forfeited ? 0 : rm(l.owedC),
+    reviewing: rm(l.reviewingC),
+    offset: forfeited ? 0 : rm(l.offsetC),
+  }));
 
   const totalDue = rm(breakdown.reduce((s, b) => s + cents(b.due), 0));
-  const totalPaid = rm(breakdown.reduce((s, b) => s + cents(b.paid), 0));
+  // 已收 counts the 预收余额 too: it's money received, and it covers what's owed above.
+  const totalPaid = rm(breakdown.reduce((s, b) => s + cents(b.paid), 0) + creditC);
   const totalOutstanding = rm(breakdown.reduce((s, b) => s + cents(b.outstanding), 0));
 
-  return { items, breakdown, totalDue, totalPaid, totalOutstanding };
+  return { items, breakdown, totalDue, totalPaid, totalOutstanding, overpaid: rm(overpaidC) };
 }
 
 const UNPAID_BILL = new Set(["PENDING", "PENDING_REVIEW", "REJECTED"]);
@@ -191,12 +221,24 @@ export function billsStillOwed(
   payments: PaymentFieldsForBreakdown[],
   isCarpark: boolean
 ): Map<string, number> {
+  return owedOnBills(contract, payments, isCarpark, true);
+}
+
+/** `netted`: what was paid too much on other items (and the 预收余额) covers the bills too — what
+ * the tenant really still owes. Not netted: only this item's own payments (tidying bills up). */
+function owedOnBills(
+  contract: ContractFieldsForBreakdown,
+  payments: PaymentFieldsForBreakdown[],
+  isCarpark: boolean,
+  netted: boolean
+): Map<string, number> {
   const out = new Map<string, number>();
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
+  const owedOf = new Map(nettedLedgers(contract, payments, items).netted.map((l) => [l.item, netted ? l.owedC : l.outstandingC]));
   for (const item of items) {
     const rows = payments.filter((p) => p.type === item);
     // A cancelled booking owes nothing, so no bill on it is still owed (no late fee, no letter).
-    let leftC = isBookingForfeited(contract) ? 0 : itemLedger(item, cents(contractAmount(contract, item)), rows).outstandingC;
+    let leftC = isBookingForfeited(contract) ? 0 : (owedOf.get(item) ?? 0);
     const unpaid = rows.filter((p) => isBill(p) && UNPAID_BILL.has(p.status)).sort(oldestFirst);
     for (let i = unpaid.length - 1; i >= 0; i--) {
       const owed = Math.min(cents(unpaid[i].amountDue), leftC);
@@ -234,7 +276,8 @@ export function planBillTidy<P extends PaymentFieldsForBreakdown>(
 ): HealStep<P>[] {
   const steps: HealStep<P>[] = [];
   if (isBookingForfeited(contract)) return steps; // nothing is owed on it — nothing to tidy
-  const owed = billsStillOwed(contract, payments, isCarpark);
+  // Only an item's own payment rows can become (part of) its bill, so not netted here.
+  const owed = owedOnBills(contract, payments, isCarpark, false);
   const items = isCarpark ? CARPARK_ONLY_ITEMS : BREAKDOWN_ITEMS;
   for (const item of items) {
     const rows = payments.filter((p) => p.type === item);
