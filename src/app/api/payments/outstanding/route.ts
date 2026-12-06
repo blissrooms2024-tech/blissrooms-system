@@ -39,6 +39,10 @@ export async function GET() {
         submittedDate: p.paidDate,
         reviewNote: p.reviewNote,
         customLabel: p.customLabel,
+        // 内部备注 — company-internal follow-up note (this list is Boss / Admin / 会计 only).
+        adminRemark: p.adminRemark,
+        adminRemarkBy: p.adminRemarkBy,
+        adminRemarkAt: p.adminRemarkAt ? p.adminRemarkAt.toISOString() : null,
       }))
     ),
   });

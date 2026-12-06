@@ -8,7 +8,8 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Pill, { PILL, type PillTone } from "@/components/Pill";
-import { IconCheck, IconSearch, IconTrash, IconX } from "@/components/icons";
+import { IconCheck, IconNotes, IconSearch, IconTrash, IconX } from "@/components/icons";
+import Sheet from "@/components/Sheet";
 import PaymentsTabs from "../PaymentsTabs";
 import RoomRef, { useCodeText } from "@/components/RoomRef";
 
@@ -27,6 +28,10 @@ interface Bill {
   submittedDate: string | null;
   reviewNote: string | null;
   customLabel: string | null;
+  /** 内部备注: Admin's follow-up note ("租客说 7 号才付"); only Boss / Admin / 会计 see it. */
+  adminRemark: string | null;
+  adminRemarkBy: string | null;
+  adminRemarkAt: string | null;
 }
 
 const STATUS_BADGE: Record<string, { zh: string; en: string; tone: PillTone }> = {
@@ -76,6 +81,37 @@ export default function OutstandingBillsClient({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [remarkBill, setRemarkBill] = useState<Bill | null>(null);
+  const [remarkText, setRemarkText] = useState("");
+  const [savingRemark, setSavingRemark] = useState(false);
+
+  function openRemark(p: Bill) {
+    setRemarkBill(p);
+    setRemarkText(p.adminRemark ?? "");
+  }
+
+  // 内部备注: saved on the bill itself, so it shows here, on the unit's 账单 tab and stays
+  // until someone clears it or the bill is paid.
+  async function saveRemark(text: string) {
+    if (!remarkBill) return;
+    setSavingRemark(true);
+    try {
+      const d = await fetch(`/api/payments/${remarkBill.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remark", remark: text }),
+      }).then((r) => r.json());
+      if (d.success) {
+        toast.success(d.message);
+        setRemarkBill(null);
+        load();
+      } else toast.danger(d.message);
+    } catch {
+      toast.danger(t("保存失败，请再试一次", "Couldn't save — please try again"));
+    } finally {
+      setSavingRemark(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError("");
@@ -175,7 +211,8 @@ export default function OutstandingBillsClient({
     p.contractCode.toLowerCase().includes(q) ||
     p.roomCode.toLowerCase().includes(q) ||
     codeText.room(p.roomCode).toLowerCase().includes(q) ||
-    (p.tenantName ?? "").toLowerCase().includes(q);
+    (p.tenantName ?? "").toLowerCase().includes(q) ||
+    (p.adminRemark ?? "").toLowerCase().includes(q);
   const matchesStatus = (p: Bill) => !statusFilter || (statusFilter === "OVERDUE" ? overdueDays(p, today) > 0 : p.status === statusFilter);
   const matchesType = (p: Bill) => !typeFilter || typeKey(p) === typeFilter;
   const filteredBills = all.filter((p) => matchesQ(p) && matchesStatus(p) && matchesType(p));
@@ -231,7 +268,7 @@ export default function OutstandingBillsClient({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("搜房间 / 租客 / 合同号", "Room, tenant, contract #")}
+              placeholder={t("搜房间 / 租客 / 合同号 / 备注", "Room, tenant, contract #, remark")}
               className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base shadow-sm placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm"
             />
             {search && (
@@ -398,7 +435,16 @@ export default function OutstandingBillsClient({
                             {p.dueDate ? t(`到期 ${fmtDate(p.dueDate).slice(0, 5)}`, `due ${fmtDate(p.dueDate).slice(0, 5)}`) : t("没有到期日", "no due date")}
                           </span>
                         </p>
+                        <RemarkLine bill={p} />
                       </RowLink>
+                      {!readOnly && <button
+                        type="button"
+                        onClick={() => openRemark(p)}
+                        aria-label={t(`备注 ${p.roomCode} ${label(p)}`, `Remark ${p.roomCode} ${label(p)}`)}
+                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-amber-50 hover:text-amber-700 ${p.adminRemark ? "text-amber-600" : "text-gray-400"}`}
+                      >
+                        <IconNotes size={16} />
+                      </button>}
                       {!readOnly && <button
                         type="button"
                         onClick={() => setDeletingBill(p)}
@@ -464,6 +510,7 @@ export default function OutstandingBillsClient({
                           <td className="px-2.5 py-1.5">
                             {label(p)}
                             {p.periodMonth ? ` (${p.periodMonth})` : ""}
+                            <RemarkLine bill={p} />
                           </td>
                           <td className={`px-2.5 py-1.5 font-semibold ${od > 0 ? "text-rose-600" : ""}`}>{fmt(p.amountDue)}</td>
                           <td className={`px-2.5 py-1.5 ${od > 0 ? "font-semibold text-rose-600" : ""}`}>
@@ -475,12 +522,20 @@ export default function OutstandingBillsClient({
                           </td>
                           <td className="px-2.5 py-1.5 text-gray-600">{fmtDate(p.submittedDate)}</td>
                           {!readOnly && <td className="px-2.5 py-1.5">
-                            <button
-                              onClick={() => setDeletingBill(p)}
-                              className="rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-200"
-                            >
-                              🗑️ {t("删除", "Delete")}
-                            </button>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                onClick={() => openRemark(p)}
+                                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold ${p.adminRemark ? "bg-amber-50 text-amber-800 hover:bg-amber-100" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+                              >
+                                {p.adminRemark ? t("改备注", "Edit remark") : t("备注", "Remark")}
+                              </button>
+                              <button
+                                onClick={() => setDeletingBill(p)}
+                                className="whitespace-nowrap rounded-md bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-200"
+                              >
+                                🗑️ {t("删除", "Delete")}
+                              </button>
+                            </div>
                           </td>}
                         </tr>
                       );
@@ -492,6 +547,61 @@ export default function OutstandingBillsClient({
           )}
         </>
       )}
+
+      <Sheet
+        open={!!remarkBill}
+        onClose={() => setRemarkBill(null)}
+        title={t("内部备注", "Internal remark")}
+      >
+        {remarkBill && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">
+              {remarkBill.contractCode} · {remarkBill.roomCode} · {remarkBill.tenantName}
+              <br />
+              <span className="font-medium text-gray-800">
+                {label(remarkBill)}
+                {remarkBill.periodMonth ? ` (${remarkBill.periodMonth})` : ""} · {fmt(remarkBill.amountDue)}
+              </span>
+            </p>
+            <textarea
+              value={remarkText}
+              onChange={(e) => setRemarkText(e.target.value)}
+              maxLength={500}
+              rows={3}
+              autoFocus
+              placeholder={t("例如：租客说 7 号才付", "e.g. Tenant says they'll pay on the 7th")}
+              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-base focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm"
+            />
+            <p className="text-xs text-gray-500">
+              {t(
+                "只有 Boss / Admin / 会计看得到，租客和 Agent 看不到。只是提醒自己，不会停止提醒信或迟交罚款。",
+                "Only Boss / Admin / Accountant can see this — not the tenant or Agent. It's a note for yourself; reminders and late fees still run."
+              )}
+            </p>
+            <div className="flex gap-2">
+              {remarkBill.adminRemark && (
+                <button
+                  type="button"
+                  disabled={savingRemark}
+                  onClick={() => saveRemark("")}
+                  className="h-10 rounded-xl bg-gray-100 px-4 text-sm font-semibold text-gray-600 hover:bg-gray-200 disabled:opacity-50"
+                >
+                  {t("清除备注", "Clear")}
+                </button>
+              )}
+              <span className="flex-1" />
+              <button
+                type="button"
+                disabled={savingRemark || remarkText.trim() === (remarkBill.adminRemark ?? "")}
+                onClick={() => saveRemark(remarkText)}
+                className="h-10 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {savingRemark ? t("保存中...", "Saving...") : t("保存", "Save")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
 
       <ConfirmDialog
         open={!!deletingBill}
@@ -535,6 +645,26 @@ export default function OutstandingBillsClient({
         onCancel={() => setBulkConfirmOpen(false)}
       />
     </div>
+  );
+}
+
+/** 内部备注 under a bill: what was noted, by whom and when. */
+function RemarkLine({ bill }: { bill: Bill }) {
+  if (!bill.adminRemark) return null;
+  return (
+    <p className="mt-1 flex items-start gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[12px] leading-snug text-amber-900">
+      <IconNotes size={13} className="mt-0.5 shrink-0" />
+      <span className="min-w-0 whitespace-pre-wrap break-words">
+        {bill.adminRemark}
+        {(bill.adminRemarkBy || bill.adminRemarkAt) && (
+          <span className="text-amber-700/70">
+            {" · "}
+            {bill.adminRemarkBy}
+            {bill.adminRemarkAt ? ` ${fmtDate(bill.adminRemarkAt).slice(0, 5)}` : ""}
+          </span>
+        )}
+      </span>
+    </p>
   );
 }
 

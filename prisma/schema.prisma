@@ -453,6 +453,11 @@ model Payment {
   /// Set on ELECTRIC / DRYER / AC usage bills issued from 抄表开单 — the monthly run they came from.
   utilityRunId     String?
   utilityRun       UtilityBillRun? @relation(fields: [utilityRunId], references: [id], onDelete: SetNull)
+  /// 内部备注 (docs/RULES.md 第 8 条): Admin's own follow-up note on a bill, e.g. "租客说 7 号才付".
+  /// Company-internal — never shown or sent to the tenant or Agent (unlike `notes`).
+  adminRemark      String?
+  adminRemarkBy    String?
+  adminRemarkAt    DateTime?
 
   @@index([contractId])
 }

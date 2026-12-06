@@ -46,12 +46,15 @@ export async function GET(
     .reduce((s, p) => s + Number(p.amountPaid), 0);
 
   const { agent, ...contractRest } = c;
+  // 内部备注 is company-internal: only Boss / Admin get it, never the tenant or Agent.
+  const internal = user.role === "BOSS" || user.role === "ADMIN";
+  const shown = internal ? payments : payments.map((p) => ({ ...p, adminRemark: null, adminRemarkBy: null, adminRemarkAt: null }));
   return NextResponse.json({
     success: true,
     contract: serialize({ ...contractRest, agentIc: agent.ic, creditBalance }),
     // serialize() keeps only the day; when a slip was uploaded and when Admin reviewed it are
     // shown with their time of day, so those two also go out as full timestamps.
-    payments: serialize(payments).map((p, i) => ({ ...p, paidAt: stamp(payments[i].paidDate), reviewedAtTime: stamp(payments[i].reviewedAt) })),
+    payments: serialize(shown).map((p, i) => ({ ...p, paidAt: stamp(payments[i].paidDate), reviewedAtTime: stamp(payments[i].reviewedAt) })),
     breakdown,
     totalDue,
     totalPaid,

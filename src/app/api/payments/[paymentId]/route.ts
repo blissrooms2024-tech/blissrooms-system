@@ -24,7 +24,11 @@ const editAmountSchema = z.object({
   action: z.literal("edit-amount"),
   amountDue: z.coerce.number().min(0, "请填金额"),
 });
-const patchSchema = z.union([editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
+const remarkSchema = z.object({
+  action: z.literal("remark"),
+  remark: z.string().trim().max(500, "备注最多 500 个字"),
+});
+const patchSchema = z.union([remarkSchema, editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
 
 /** Admin-side corrections to a bill after it's been created:
  * - fix-paid-date (default, no `action` needed — the original/only use case before
@@ -49,13 +53,16 @@ const patchSchema = z.union([editPeriodSchema, markPaidSchema, editAmountSchema,
  *   contract-level field alone can't bring the total back down, since the old Payment row's
  *   amountDue still counts. Works on any status; a Paid record's amountPaid is kept in sync
  *   with the corrected amountDue (a Paid row always represents a fully-settled amount, not a
- *   partial one). */
+ *   partial one).
+ * - remark: 内部备注 — Admin / Boss jot a follow-up note on the bill ("租客说 7 号才付") so it
+ *   isn't forgotten. Company-internal only (never shown to the tenant or Agent); an empty remark
+ *   clears it. Changes nothing about the money, reminders or late fees. */
 async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ paymentId: string }> }
 ) {
   const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") {
+  if (!user || (user.role !== "ADMIN" && user.role !== "BOSS")) {
     return NextResponse.json({ success: false, message: "只有 Admin 可以修改账单" }, { status: 403 });
   }
   const { paymentId } = await params;
@@ -65,6 +72,19 @@ async function handlePATCH(
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message ?? "资料不对" }, { status: 400 });
+  }
+
+  if (parsed.data.action === "remark") {
+    const remark = parsed.data.remark || null;
+    await prisma.payment.update({
+      where: { id: paymentId },
+      data: { adminRemark: remark, adminRemarkBy: remark ? user.name : null, adminRemarkAt: remark ? new Date() : null },
+    });
+    return NextResponse.json({ success: true, message: remark ? "✅ 备注已保存" : "✅ 备注已清除" });
+  }
+  // Everything else on a bill stays Admin-only (Boss can only write remarks here).
+  if (user.role !== "ADMIN") {
+    return NextResponse.json({ success: false, message: "只有 Admin 可以修改账单" }, { status: 403 });
   }
 
   if (parsed.data.action === "edit-period") {
