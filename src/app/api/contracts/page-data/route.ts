@@ -81,8 +81,7 @@ export async function GET() {
         contractPayments,
         c.room.isCarpark
       );
-      // 预付 = paid beyond everything owed. Money paid too much on one item (or kept as 预收余额)
-      // first covers what's still owing (docs/RULES.md 第 5 条), so only what's left shows here.
+      // 预付 = paid beyond everything owed. The 预收余额 first covers what's still owing (docs/RULES.md 第 5 条), so only what's left shows here.
       const creditBalance = overpaid;
 
       const expiringSoon =

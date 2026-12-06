@@ -49,8 +49,8 @@ export async function GET(
   // 内部备注 is company-internal: only Boss / Admin get it, never the tenant or Agent.
   const internal = user.role === "BOSS" || user.role === "ADMIN";
   const shown = internal ? payments : payments.map((p) => ({ ...p, adminRemark: null, adminRemarkBy: null, adminRemarkAt: null }));
-  // What's really still owed on each unpaid bill (part may be covered by money paid too much on
-  // another item): the tenant is asked for this, not the bill's whole amount.
+  // What's really still owed on each unpaid bill (part may be covered by the
+  // 预收余额): the tenant is asked for this, not the bill's whole amount.
   const owedSen = billsStillOwed(c, payments, c.room.isCarpark);
   const owedOf = (code: string) => (owedSen.has(code) ? owedSen.get(code)! / 100 : null);
   return NextResponse.json({
@@ -63,7 +63,7 @@ export async function GET(
     totalDue,
     totalPaid,
     totalOutstanding,
-    // Paid beyond everything owed (多付) — what's paid too much on one item already covers the others.
+    // 预收余额 left after covering everything owed (多付).
     overpaid,
   });
 }

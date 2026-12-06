@@ -19,7 +19,7 @@ interface Breakdown {
   outstanding: number;
   /** Tenant's slips for this item still waiting for review. */
   reviewing?: number;
-  /** Covered by money paid too much on other items (or the 预收余额). */
+  /** The part of this item's 还欠 the 预收余额 covers. */
   offset?: number;
 }
 interface PaymentRow {
@@ -420,8 +420,8 @@ export default function PaymentModal({
         <Box label={t("已收", "Paid")} value={fmt(totals.paid)} />
         <Box label={t("还欠", "Owing")} value={fmt(totals.outstanding)} color={totals.outstanding > 0 ? "text-red-600" : "text-teal-700"} />
       </div>
-      {/* 多付 isn't a box of its own: money paid too much on one item (or kept as 预收余额) first
-          covers what's still owing (docs/RULES.md 第 5 条); only what's left after that shows. */}
+      {/* 预收余额 isn't a box of its own: it first covers what's still owing (docs/RULES.md
+          第 5 条); only what's left after that shows, as 多付. */}
       {totals.overpaid > 0 && (
         <p className="-mt-1.5 mb-2 text-xs text-teal-700">
           {t(
@@ -455,14 +455,9 @@ export default function PaymentModal({
                       {t("欠", "Owing")} {fmt(b.outstanding)}
                     </span>
                   )}
-                  {b.paid > b.due && (
-                    <span className="mt-1 block text-xs text-teal-700">
-                      {t(`多付 ${fmt(b.paid - b.due)}，拿去抵还欠的项目`, `${fmt(b.paid - b.due)} paid too much — covers what's owing`)}
-                    </span>
-                  )}
                   {(b.offset ?? 0) > 0 && (
                     <span className="mt-1 block text-xs text-teal-700">
-                      {t(`已用多付的钱抵 ${fmt(b.offset ?? 0)}`, `${fmt(b.offset ?? 0)} covered by money paid too much`)}
+                      {t(`已用预收余额抵 ${fmt(b.offset ?? 0)}`, `${fmt(b.offset ?? 0)} covered by credit paid ahead`)}
                     </span>
                   )}
                   {(b.reviewing ?? 0) > 0 && (
@@ -646,7 +641,7 @@ export default function PaymentModal({
                       {b.owed != null && b.owed < b.amountDue && (
                         <span className="block text-xs text-teal-700">
                           {b.owed === 0
-                            ? t("已用多付的钱抵完", "covered by money paid too much")
+                            ? t("已用预收余额抵完", "covered by credit paid ahead")
                             : t(`真正还欠 ${fmt(b.owed)}（已抵 ${fmt(b.amountDue - b.owed)}）`, `${fmt(b.owed)} still owed (${fmt(b.amountDue - b.owed)} covered)`)}
                         </span>
                       )}

@@ -64,7 +64,7 @@ export interface BreakdownRow {
   outstanding: number;
   /** Slips for this item still waiting for Admin's review (not counted as paid yet). */
   reviewing: number;
-  /** What was paid too much on other items (or kept as 预收余额) and covers this one. */
+  /** The part of this item's 还欠 the 预收余额 covers. */
   offset: number;
 }
 
@@ -123,7 +123,9 @@ function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType
     // balance, or a second bill for the same deposit, never makes it owed twice. Only bills that
     // add up to more than the contract raise it.
     const billedC = rows.filter(isBill).reduce((s, p) => s + cents(p.amountDue), 0);
-    dueC = Math.max(refC, billedC);
+    // Money recorded as this item is a charge for it, never a 多付 (e.g. a 续约行政费 recorded as
+    // Admin Fee on top of the move-in one): 总款 covers it, so 总款 − 已收 = 还欠.
+    dueC = Math.max(refC, billedC, paidC);
   } else {
     // The contract's amount is the advance (the first full month). Every bill adds on top of it
     // (Pro-rata included, as before: it fits inside the advance month's amount until billed past
@@ -138,7 +140,7 @@ function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType
         chargedC += a;
       }
     }
-    dueC = Math.max(refC, chargedC);
+    dueC = Math.max(refC, chargedC, paidC);
   }
   return { dueC, paidC, reviewingC, outstandingC: Math.max(dueC - paidC, 0), toAdvance };
 }
@@ -150,17 +152,17 @@ function creditCents(payments: PaymentFieldsForBreakdown[]): number {
 }
 
 /**
- * Every item's ledger, with what was paid too much netted off (docs/RULES.md 第 5 条): money paid
- * beyond one item's amount, and the 预收余额, cover the items still owing in the 收款 order
- * (押金 → 水电押 → Admin Fee → 门卡押 → 车位 → 房租). So 还欠 = 总款 − 已收, and a tenant who paid
- * too much on one item isn't asked for that money again on another. A cancelled booking owes
- * nothing, so nothing is netted on it.
+ * Every item's ledger, with the 预收余额 netted off (docs/RULES.md 第 5 条): it covers the items
+ * still owing in the 收款 order (押金 → 水电押 → Admin Fee → 门卡押 → 车位 → 房租), so 还欠 =
+ * 总款 − 已收 and money paid ahead isn't a box of its own. (Money recorded as an item is that
+ * item's charge — itemLedger — so only the 预收余额 is netted.) A cancelled booking owes nothing,
+ * so nothing is netted on it.
  */
 function nettedLedgers(contract: ContractFieldsForBreakdown, payments: PaymentFieldsForBreakdown[], items: readonly BreakdownItemType[]) {
   const ledgers = items.map((item) => ({ item, ...itemLedger(item, cents(contractAmount(contract, item)), payments.filter((p) => p.type === item)) }));
   const forfeited = isBookingForfeited(contract);
   const creditC = forfeited ? 0 : creditCents(payments);
-  let extraC = forfeited ? 0 : ledgers.reduce((s, l) => s + Math.max(l.paidC - l.dueC, 0), 0) + creditC;
+  let extraC = creditC;
   const netted = ledgers.map((l) => {
     const offsetC = Math.min(l.outstandingC, extraC);
     extraC -= offsetC;
@@ -224,8 +226,8 @@ export function billsStillOwed(
   return owedOnBills(contract, payments, isCarpark, true);
 }
 
-/** `netted`: what was paid too much on other items (and the 预收余额) covers the bills too — what
- * the tenant really still owes. Not netted: only this item's own payments (tidying bills up). */
+/** `netted`: the 预收余额 covers the bills too — what the tenant really still owes. Not netted:
+ * only this item's own payments (tidying bills up). */
 function owedOnBills(
   contract: ContractFieldsForBreakdown,
   payments: PaymentFieldsForBreakdown[],

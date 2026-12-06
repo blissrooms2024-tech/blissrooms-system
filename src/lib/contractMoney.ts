@@ -57,7 +57,7 @@ export async function loadOneContractMoney(c: ContractForMoney): Promise<Contrac
 }
 
 /** Of these unpaid bills, the ones whose money was already recorded another way (收款 that didn't
- * pick the bill, the booking receipt, money paid too much on another item …): nothing is really
+ * pick the bill, the booking receipt, the 预收余额 …): nothing is really
  * owed on them, so they get no late fee, reminder or warning letter. Returns their ids. */
 export async function alreadyPaidBillIds(bills: { id: string; contractId: string; type: string; paymentCode: string }[]): Promise<Set<string>> {
   const owed = await stillOwedOnBills(bills);

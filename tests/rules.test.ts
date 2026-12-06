@@ -175,9 +175,9 @@ test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都
   assert.equal(depositsOwed(b), 475);
 });
 
-test("多付的钱拿去抵还欠：还欠 = 总款 − 已收，预收余额不另外放一格（CT-0022）", () => {
-  // 房租 RM1,500：押金 3000、水电押 750、Admin Fee 250、门卡 100 都付了；Admin Fee 多付 RM200，预收余额 RM100；
-  // 12 月房租单 RM1,500 还没付（租客上传了交易单，等审核）
+test("预收余额拿去抵还欠，不另外放一格；记在某一项的钱就是那一项的收费（CT-0022）", () => {
+  // 房租 RM1,500：押金 3000、水电押 750、Admin Fee 250、门卡 100 都付了；后来又收了续约行政费 RM200
+  // （记成 Admin Fee），预收余额 RM100；12 月房租单 RM1,500 还没付（租客上传了交易单，等审核）
   const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, bookingForfeitedAt: null };
   const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
   const payments = [
@@ -191,19 +191,22 @@ test("多付的钱拿去抵还欠：还欠 = 总款 − 已收，预收余额不
     { type: "RENTAL", amountDue: 1500, amountPaid: 1500, status: "PENDING_REVIEW", dueDate: "2026-12-05T00:00:00Z", paymentCode: "PY-0008" },
   ];
   const b = computeBillBreakdown(contract, payments, false);
-  assert.equal(b.totalDue, 7100);
+  const admin = b.breakdown.find((r) => r.item === "ADMIN_FEE")!;
+  assert.equal(admin.due, 450); // 续约行政费不是多付
+  assert.equal(admin.outstanding, 0);
+  assert.equal(b.totalDue, 7300);
   assert.equal(b.totalPaid, 5900); // 预收余额也是已收
-  assert.equal(b.totalOutstanding, 1200); // = 7100 − 5900，不是 1500
+  assert.equal(b.totalOutstanding, 1400);
   assert.equal(b.totalDue - b.totalPaid, b.totalOutstanding);
-  assert.equal(b.breakdown.find((r) => r.item === "RENTAL")!.offset, 300);
+  assert.equal(b.breakdown.find((r) => r.item === "RENTAL")!.offset, 100);
   assert.equal(b.overpaid, 0);
-  // 12 月房租单真正还欠 RM1,200（不罚 RM1,500 的迟交、提醒信也写 RM1,200）
-  assert.equal(billsStillOwed(contract, payments, false).get("PY-0008"), 120000);
-  // 批准了那张 RM1,500 的交易单 → 全部付清，多付 RM300
+  // 12 月房租单真正还欠 RM1,400（罚款、提醒信、租客页都用这个数）
+  assert.equal(billsStillOwed(contract, payments, false).get("PY-0008"), 140000);
+  // 批准了那张 RM1,500 的交易单 → 全部付清，预收余额剩 RM100 = 多付
   const approved = payments.map((p) => (p.paymentCode === "PY-0008" ? { ...p, status: "Paid" } : p));
   const a = computeBillBreakdown(contract, approved, false);
   assert.equal(a.totalOutstanding, 0);
-  assert.equal(a.overpaid, 300);
+  assert.equal(a.overpaid, 100);
 });
 
 test("只租车位：收车位租金、押金、Admin Fee、门卡押；没有水电押、房租", () => {

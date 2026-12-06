@@ -108,7 +108,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
     // Prepaid aircon top-ups (no billing month) live on the aircon page; metered aircon bills
     // from 抄表开单 carry a month and are paid here like any other bill.
     // An unpaid bill is shown for what's really still owed on it: part (or all) may already be
-    // covered by money paid too much on another item (docs/RULES.md 第 5 条) — fully covered ones
+    // covered by the 预收余额 (money paid ahead, docs/RULES.md 第 5 条) — fully covered ones
     // aren't asked for at all.
     const waiting = (p: PaymentRow) => p.status === "PENDING" || p.status === "REJECTED";
     setPayments(
@@ -329,7 +329,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                       <span className="text-sm text-gray-600">{fmt(b.amountDue)}</span>
                       {b.billAmount != null && (
                         <span className="ml-1.5 text-xs text-teal-700">
-                          {t(`（账单 ${fmt(b.billAmount)}，已用多付的钱抵 ${fmt(b.billAmount - b.amountDue)}）`, `(bill ${fmt(b.billAmount)}, ${fmt(b.billAmount - b.amountDue)} covered by money paid ahead)`)}
+                          {t(`（账单 ${fmt(b.billAmount)}，已用预收余额抵 ${fmt(b.billAmount - b.amountDue)}）`, `(bill ${fmt(b.billAmount)}, ${fmt(b.billAmount - b.amountDue)} covered by money paid ahead)`)}
                         </span>
                       )}
                       {b.periodMonth && <span className="ml-1.5 text-xs text-gray-400">({b.periodMonth})</span>}

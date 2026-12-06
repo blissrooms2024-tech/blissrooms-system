@@ -20,7 +20,7 @@ export async function sendPaymentReminders(paymentIds: string[], kind: ReminderK
     include: { contract: { select: { status: true, contractCode: true } } },
     orderBy: [{ dueDate: "asc" }, { paymentCode: "asc" }],
   });
-  // What's really still owed on each (part may be covered by money paid too much elsewhere):
+  // What's really still owed on each (part may be covered by the 预收余额):
   // nothing → no reminder; the email asks only for what's left.
   const owed = await stillOwedOnBills(bills);
   const alreadyPaid = new Set([...owed].filter(([, rm]) => rm === 0).map(([id]) => id));

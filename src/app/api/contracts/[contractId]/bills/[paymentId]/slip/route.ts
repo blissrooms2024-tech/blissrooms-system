@@ -39,7 +39,7 @@ async function handlePOST(
   }
 
   // The slip pays what's really still owed on the bill — part of it may already be covered by
-  // money paid too much on another item (docs/RULES.md 第 5 条), and that part isn't paid twice.
+  // the 预收余额 (docs/RULES.md 第 5 条), and that part isn't paid twice.
   const owed = (await stillOwedOnBills([payment])).get(payment.id) ?? Number(payment.amountDue);
 
   try {

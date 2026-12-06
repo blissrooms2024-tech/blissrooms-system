@@ -20,7 +20,7 @@ export async function GET() {
     include: { contract: { select: { contractCode: true } } },
   });
   // What's really still owed on each bill (docs/RULES.md 第 5 条): money recorded another way, or
-  // paid too much on another item, already covers part or all of it. A bill nothing is owed on
+  // the 预收余额, already covers part or all of it. A bill nothing is owed on
   // isn't unpaid — left out (one waiting for review stays: Admin still has to look at the slip).
   const owed = await stillOwedOnBills(all);
   const owedOf = (p: (typeof all)[number]) => owed.get(p.id) ?? Number(p.amountDue);
