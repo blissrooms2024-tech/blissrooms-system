@@ -1,7 +1,7 @@
-const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
+const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
 /** 只租车位 (the contract's room is a carpark): 押金, Admin Fee, 门卡押 and the carpark rent — no
  * 水电押 or room rent (docs/RULES.md 第 2 条). 押金 / Admin Fee can be 0 on the contract. */
-const CARPARK_ONLY_ITEMS = ["DEPOSIT", "ADMIN_FEE", "ACCESS_CARD", "CARPARK"] as const;
+const CARPARK_ONLY_ITEMS = ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK"] as const;
 export type BreakdownItemType = (typeof BREAKDOWN_ITEMS)[number];
 export const BREAKDOWN_ITEM_TYPES: readonly BreakdownItemType[] = BREAKDOWN_ITEMS;
 
@@ -11,7 +11,7 @@ export const DEPOSIT_ITEMS = ["DEPOSIT", "UTILITIES", "ACCESS_CARD"] as const;
 const isDepositItem = (item: string) => (DEPOSIT_ITEMS as readonly string[]).includes(item);
 
 /** Paid once, at move-in: what's owed is the amount on the contract (docs/RULES.md 第 5 条). */
-export const ONE_TIME_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD"] as const;
+export const ONE_TIME_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD"] as const;
 const isOneTime = (item: string) => (ONE_TIME_ITEMS as readonly string[]).includes(item);
 export const isBreakdownItem = (item: string): item is BreakdownItemType =>
   (BREAKDOWN_ITEMS as readonly string[]).includes(item);
@@ -102,6 +102,9 @@ export function contractAmount(contract: ContractFieldsForBreakdown, item: Break
       return contract.utilitiesDeposit;
     case "ADMIN_FEE":
       return contract.adminFee;
+    case "RENEWAL_FEE":
+      // Not on the contract: what's owed is what was billed (or recorded) for it.
+      return 0;
     case "ACCESS_CARD":
       return contract.accessCardDeposit;
     case "CARPARK":

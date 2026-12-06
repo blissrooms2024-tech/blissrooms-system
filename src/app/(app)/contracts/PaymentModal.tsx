@@ -45,7 +45,7 @@ interface PaymentRow {
   reviewedAtTime?: string | null;
 }
 
-const BILL_TYPES = ["DEPOSIT", "UTILITIES", "RENTAL", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "AC", "DRYER", "ELECTRIC", "OTHER"];
+const BILL_TYPES = ["DEPOSIT", "UTILITIES", "RENTAL", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "AC", "DRYER", "ELECTRIC", "OTHER"];
 
 function statusBadge(status: string, t: (zh: string, en: string) => string): { label: string; cls: string } {
   const map: Record<string, { label: string; cls: string }> = {
@@ -278,6 +278,32 @@ export default function PaymentModal({
       toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
     } finally {
       setEditSaving(false);
+    }
+  }
+
+  // Admin Fee ↔ 续约行政费 (docs/RULES.md 第 5 条): same money, only the item changes.
+  async function retype(p: { id: string; type: string }) {
+    const to = p.type === "ADMIN_FEE" ? "RENEWAL_FEE" : "ADMIN_FEE";
+    const ask =
+      to === "RENEWAL_FEE"
+        ? t("这笔改成「续约行政费」？金额不变。", "Change this to Renewal Admin Fee? The amount stays the same.")
+        : t("这笔改回「Admin Fee」？金额不变。", "Change this back to Admin Fee? The amount stays the same.");
+    if (!confirm(ask)) return;
+    try {
+      const res = await fetch(`/api/payments/${p.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "retype", type: to }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message);
+        load();
+      } else {
+        toast.danger(data.message);
+      }
+    } catch {
+      toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
     }
   }
 
@@ -632,6 +658,15 @@ export default function PaymentModal({
                     <td className="px-2.5 py-1.5">
                       {paymentTypeLabelLocale(b.type, b.customLabel, locale)}
                       {b.periodMonth && <span className="text-gray-400"> ({b.periodMonth})</span>}
+                      {role === "ADMIN" && (b.type === "ADMIN_FEE" || b.type === "RENEWAL_FEE") && (
+                        <button
+                          type="button"
+                          onClick={() => retype(b)}
+                          className="block text-xs text-gray-500 underline hover:text-brand"
+                        >
+                          {b.type === "ADMIN_FEE" ? t("改成续约行政费", "Make Renewal Admin Fee") : t("改回 Admin Fee", "Make Admin Fee")}
+                        </button>
+                      )}
                       <Link href={`/invoice/${b.paymentCode}`} target="_blank" className="block text-xs font-semibold text-brand underline">
                         📄 Invoice
                       </Link>
@@ -940,6 +975,15 @@ export default function PaymentModal({
                       </button>
                     )}
                   </span>
+                )}
+                {role === "ADMIN" && (p.type === "ADMIN_FEE" || p.type === "RENEWAL_FEE") && (
+                  <button
+                    type="button"
+                    onClick={() => retype(p)}
+                    className="block text-xs text-gray-500 underline hover:text-brand"
+                  >
+                    {p.type === "ADMIN_FEE" ? t("改成续约行政费", "Make Renewal Admin Fee") : t("改回 Admin Fee", "Make Admin Fee")}
+                  </button>
                 )}
               </td>
               <td className="px-2.5 py-1.5">

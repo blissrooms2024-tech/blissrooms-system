@@ -29,7 +29,13 @@ const remarkSchema = z.object({
   action: z.literal("remark"),
   remark: z.string().trim().max(500, "备注最多 500 个字"),
 });
-const patchSchema = z.union([remarkSchema, editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
+/** The two fees that get mixed up — the move-in Admin Fee and the 续约行政费 — can be swapped. */
+const RETYPEABLE = ["ADMIN_FEE", "RENEWAL_FEE"] as const;
+const retypeSchema = z.object({
+  action: z.literal("retype"),
+  type: z.enum(RETYPEABLE),
+});
+const patchSchema = z.union([remarkSchema, retypeSchema, editPeriodSchema, markPaidSchema, editAmountSchema, fixDateSchema]);
 
 /** Admin-side corrections to a bill after it's been created:
  * - fix-paid-date (default, no `action` needed — the original/only use case before
@@ -55,6 +61,8 @@ const patchSchema = z.union([remarkSchema, editPeriodSchema, markPaidSchema, edi
  *   amountDue still counts. Works on any status; a Paid record's amountPaid is kept in sync
  *   with the corrected amountDue (a Paid row always represents a fully-settled amount, not a
  *   partial one).
+ * - retype: moves a record between Admin Fee and 续约行政费 (docs/RULES.md 第 5 条) — e.g. a
+ *   renewal fee that was recorded as Admin Fee. Same money, same status; only the item changes.
  * - remark: 内部备注 — Admin / Boss jot a follow-up note on the bill ("租客说 7 号才付") so it
  *   isn't forgotten. Company-internal only (never shown to the tenant or Agent); an empty remark
  *   clears it. Changes nothing about the money, reminders or late fees. */
@@ -86,6 +94,20 @@ async function handlePATCH(
   // Everything else on a bill stays Admin-only (Boss can only write remarks here).
   if (user.role !== "ADMIN") {
     return NextResponse.json({ success: false, message: "只有 Admin 可以修改账单" }, { status: 403 });
+  }
+
+  if (parsed.data.action === "retype") {
+    if (!(RETYPEABLE as readonly string[]).includes(payment.type)) {
+      return NextResponse.json({ success: false, message: "只有 Admin Fee 和续约行政费可以互换" }, { status: 400 });
+    }
+    if (payment.type === parsed.data.type) {
+      return NextResponse.json({ success: true, message: "没有改变" });
+    }
+    await prisma.payment.update({ where: { id: paymentId }, data: { type: parsed.data.type } });
+    return NextResponse.json({
+      success: true,
+      message: parsed.data.type === "RENEWAL_FEE" ? "✅ 已改成续约行政费" : "✅ 已改成 Admin Fee",
+    });
   }
 
   if (parsed.data.action === "edit-period") {

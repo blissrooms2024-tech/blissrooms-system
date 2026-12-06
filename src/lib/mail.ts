@@ -15,6 +15,7 @@ const PAYMENT_TYPE_LABELS_EN: Record<string, string> = {
   UTILITIES: "Utilities Deposit",
   RENTAL: "Rental",
   ADMIN_FEE: "Admin Fee",
+  RENEWAL_FEE: "Renewal Admin Fee",
   ACCESS_CARD: "Access Card Deposit",
   AC: "Air-Cond Top-Up",
   DRYER: "Washer & Dryer",

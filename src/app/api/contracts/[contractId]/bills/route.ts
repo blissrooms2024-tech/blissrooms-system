@@ -19,6 +19,7 @@ const BILL_TYPES = [
   "UTILITIES",
   "RENTAL",
   "ADMIN_FEE",
+  "RENEWAL_FEE",
   "ACCESS_CARD",
   "CARPARK",
   "AC",
@@ -69,7 +70,8 @@ async function handlePOST(
   // 押金 / 水电押金 / 门卡押金 / Admin Fee: what's owed is the contract's amount — a bill only
   // asks for the part not yet paid or billed (docs/RULES.md 第 5 条). Charging more means changing
   // the contract's amount first, so the agreement, the bill and 还欠 always agree.
-  if ((ONE_TIME_ITEMS as readonly string[]).includes(d.type)) {
+  // 续约行政费 has no amount on the contract — its bill is the charge, so it isn't capped.
+  if ((ONE_TIME_ITEMS as readonly string[]).includes(d.type) && d.type !== "RENEWAL_FEE") {
     const payments = await prisma.payment.findMany({ where: { contractId: c.id } });
     const row = computeBillBreakdown(c, payments, c.room.isCarpark).breakdown.find((b) => b.item === d.type);
     const owed = billsStillOwed(c, payments, c.room.isCarpark);
