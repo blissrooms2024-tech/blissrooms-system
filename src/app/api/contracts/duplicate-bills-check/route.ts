@@ -80,7 +80,7 @@ export async function GET() {
             rows: bills.map(view),
           });
         }
-      } else {
+      } else if (b.item === "RENTAL" || b.item === "CARPARK") {
         const byMonth = new Map<string, typeof rows>();
         for (const p of rows.filter((p) => isBill(p) && p.periodMonth)) {
           byMonth.set(p.periodMonth!, [...(byMonth.get(p.periodMonth!) ?? []), p]);

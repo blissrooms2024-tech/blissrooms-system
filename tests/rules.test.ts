@@ -215,7 +215,7 @@ test("续约行政费跟 Admin Fee 分开：合同上没有金额，开了账单
   const base = [paid("PY-0001", "DEPOSIT", 3000), paid("PY-0002", "UTILITIES", 750), paid("PY-0003", "ADMIN_FEE", 250), paid("PY-0004", "ACCESS_CARD", 100), paid("PY-0005", "RENTAL", 1500)];
   // 没开续约行政费 → 不欠
   const none = computeBillBreakdown(contract, base, false);
-  assert.equal(none.breakdown.find((r) => r.item === "RENEWAL_FEE")!.due, 0);
+  assert.equal(none.breakdown.find((r) => r.item === "RENEWAL_FEE"), undefined); // 没开就不列
   assert.equal(none.totalOutstanding, 0);
   // 开了 RM200 续约行政费单（还没付）→ 还欠 RM200，Admin Fee 还是 RM250
   const bill = { type: "RENEWAL_FEE", amountDue: 200, amountPaid: 0, status: "PENDING", dueDate: "2026-12-13T00:00:00Z", paymentCode: "PY-0006" };
@@ -235,11 +235,31 @@ test("续约行政费跟 Admin Fee 分开：合同上没有金额，开了账单
   assert.equal(billsToFine([{ ...bill, type: "RENEWAL_FEE" }] as never).length, 0);
 });
 
+test("迟交罚款、电费这些账单也算进总款 / 还欠", () => {
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
+  const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
+  const base = [paid("PY-0001", "DEPOSIT", 1500), paid("PY-0002", "UTILITIES", 375), paid("PY-0003", "ADMIN_FEE", 200), paid("PY-0004", "ACCESS_CARD", 100), paid("PY-0005", "RENTAL", 750)];
+  const bill = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: 0, status: "PENDING", dueDate: "2026-12-05T00:00:00Z", paymentCode: code });
+  const rent = bill("PY-0006", "RENTAL", 750);
+  const fine = bill("PY-0007", "LATE_FEE", 30);
+  const elec = bill("PY-0008", "ELECTRIC", 45.5);
+  const b = computeBillBreakdown(contract, [...base, rent, fine, elec], false);
+  assert.equal(b.breakdown.find((r) => r.item === "LATE_FEE")!.outstanding, 30);
+  assert.equal(b.breakdown.find((r) => r.item === "ELECTRIC")!.outstanding, 45.5);
+  assert.equal(b.totalOutstanding, 825.5); // 房租 750 + 罚款 30 + 电费 45.50
+  assert.equal(b.totalDue - b.totalPaid, b.totalOutstanding);
+  assert.equal(billsStillOwed(contract, [...base, rent, fine, elec], false).get("PY-0007"), 3000);
+  // 罚款付了 → 还欠少 30；没有罚款、电费的合同不多出 RM0 的行
+  const finePaid = { ...fine, amountPaid: 30, status: "Paid" };
+  assert.equal(computeBillBreakdown(contract, [...base, rent, finePaid, elec], false).totalOutstanding, 795.5);
+  assert.deepEqual(computeBillBreakdown(contract, base, false).breakdown.map((r) => r.item), ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"]);
+});
+
 test("只租车位：收车位租金、押金、Admin Fee、门卡押；没有水电押、房租", () => {
   // 车位 RM130，押金 RM130、Admin Fee 0（可以填 0），门卡 RM100；水电押、房租就算有数字也不算
   const contract = { securityDeposit: 130, utilitiesDeposit: 65, adminFee: 0, accessCardDeposit: 100, carparkRental: 130, roomRental: 0, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [], true);
-  assert.deepEqual([...b.items], ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK"]);
+  assert.deepEqual([...b.items], ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "OTHER", "LATE_FEE"]);
   assert.equal(b.totalDue, 360);
   assert.equal(depositsOwed(b), 230);
   // 车位合同上的房租单（以前开错的 RM0 单）不算欠：不罚、不提醒、不发警告信

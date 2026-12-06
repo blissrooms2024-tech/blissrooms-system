@@ -1,7 +1,10 @@
-const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
+const BREAKDOWN_ITEMS = [
+  "DEPOSIT", "UTILITIES", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "RENTAL",
+  "ELECTRIC", "AC", "DRYER", "OTHER", "LATE_FEE",
+] as const;
 /** 只租车位 (the contract's room is a carpark): 押金, Admin Fee, 门卡押 and the carpark rent — no
  * 水电押 or room rent (docs/RULES.md 第 2 条). 押金 / Admin Fee can be 0 on the contract. */
-const CARPARK_ONLY_ITEMS = ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK"] as const;
+const CARPARK_ONLY_ITEMS = ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "OTHER", "LATE_FEE"] as const;
 export type BreakdownItemType = (typeof BREAKDOWN_ITEMS)[number];
 export const BREAKDOWN_ITEM_TYPES: readonly BreakdownItemType[] = BREAKDOWN_ITEMS;
 
@@ -13,6 +16,10 @@ const isDepositItem = (item: string) => (DEPOSIT_ITEMS as readonly string[]).inc
 /** Paid once, at move-in: what's owed is the amount on the contract (docs/RULES.md 第 5 条). */
 export const ONE_TIME_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD"] as const;
 const isOneTime = (item: string) => (ONE_TIME_ITEMS as readonly string[]).includes(item);
+/** Charged only by their bills — nothing on the contract (docs/RULES.md 第 5 条): 续约行政费 and
+ * the other charges (电费、冷气、洗衣烘干、其他、迟交罚款). Owed = what was billed (or paid). */
+export const BILLED_ONLY_ITEMS = ["RENEWAL_FEE", "ELECTRIC", "AC", "DRYER", "OTHER", "LATE_FEE"] as const;
+const isBilledOnly = (item: string) => (BILLED_ONLY_ITEMS as readonly string[]).includes(item);
 export const isBreakdownItem = (item: string): item is BreakdownItemType =>
   (BREAKDOWN_ITEMS as readonly string[]).includes(item);
 
@@ -103,6 +110,11 @@ export function contractAmount(contract: ContractFieldsForBreakdown, item: Break
     case "ADMIN_FEE":
       return contract.adminFee;
     case "RENEWAL_FEE":
+    case "ELECTRIC":
+    case "AC":
+    case "DRYER":
+    case "OTHER":
+    case "LATE_FEE":
       // Not on the contract: what's owed is what was billed (or recorded) for it.
       return 0;
     case "ACCESS_CARD":
@@ -121,7 +133,7 @@ function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType
   const reviewingC = rows.filter((p) => p.status === "PENDING_REVIEW").reduce((s, p) => s + cents(p.amountPaid), 0);
   const toAdvance = new Map<P, number>();
   let dueC: number;
-  if (isOneTime(item)) {
+  if (isOneTime(item) || isBilledOnly(item)) {
     // The contract's amount is what's owed. A bill only asks for (part of) it — so a bill for the
     // balance, or a second bill for the same deposit, never makes it owed twice. Only bills that
     // add up to more than the contract raise it.
@@ -156,7 +168,7 @@ function creditCents(payments: PaymentFieldsForBreakdown[]): number {
 
 /**
  * Every item's ledger, with the 预收余额 netted off (docs/RULES.md 第 5 条): it covers the items
- * still owing in the 收款 order (押金 → 水电押 → Admin Fee → 门卡押 → 车位 → 房租), so 还欠 =
+ * still owing in the 收款 order (押金 → 水电押 → Admin Fee → 续约行政费 → 门卡押 → 车位 → 房租 → 电费 … 罚款), so 还欠 =
  * 总款 − 已收 and money paid ahead isn't a box of its own. (Money recorded as an item is that
  * item's charge — itemLedger — so only the 预收余额 is netted.) A cancelled booking owes nothing,
  * so nothing is netted on it.
@@ -181,6 +193,7 @@ function nettedLedgers(contract: ContractFieldsForBreakdown, payments: PaymentFi
  *  - 押金 / 水电押金 / 门卡押金 / Admin Fee: owed = the amount on the contract (or the bills, if
  *    they add up to more). Bills are requests for that amount, not extra charges.
  *  - 房租 / 车位: owed = the contract's monthly amount (the advance month) + every bill on top.
+ *  - 续约行政费, 电费 / 冷气 / 洗衣烘干, 其他, 迟交罚款: owed = their bills (nothing on the contract).
  *  - Paid = every row marked Paid. A slip still waiting for review (or rejected) is neither owed
  *    nor paid — it used to be counted as a new charge, so a balance the tenant uploaded and the
  *    Agent also recorded kept showing as 还欠.
@@ -194,7 +207,10 @@ export function computeBillBreakdown(
   // A cancelled booking: the money already received is kept and nothing more is owed.
   const forfeited = isBookingForfeited(contract);
   const { netted, creditC, overpaidC } = nettedLedgers(contract, payments, items);
-  const breakdown: BreakdownRow[] = netted.map((l) => ({
+  // A bill-only charge with nothing billed, paid or under review isn't a row at all (no 电费 /
+  // 罚款 line full of RM0 on every contract).
+  const shown = netted.filter((l) => !isBilledOnly(l.item) || l.dueC > 0 || l.paidC > 0 || l.reviewingC > 0);
+  const breakdown: BreakdownRow[] = shown.map((l) => ({
     item: l.item,
     due: rm(forfeited ? l.paidC : l.dueC),
     paid: rm(l.paidC),
