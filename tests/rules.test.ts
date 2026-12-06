@@ -22,6 +22,7 @@ import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCod
 import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
+import { splitSlipMoney } from "@/lib/slipApproval";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -925,4 +926,15 @@ test("延期付款：延到 15/12 → 16 号起罚、17 号警告信、20 号终
   assert.equal(autoLetterStageFor(daysOverdue(newDue, "2026-12-17")!), "FIRST");
   assert.equal(autoLetterStageFor(daysOverdue(newDue, "2026-12-20")!), "FINAL");
   assert.equal(letterDeadline("FIRST", newDue, "2026-12-17"), "2026-12-20");
+});
+
+test("交易单：批准时按实际收到的钱分（先付最旧的单，不够留着，多的记预收余额）", () => {
+  // CT-0022：房租单 RM1,500，预收余额抵 RM100 → 还欠 RM1,400；租客转 RM1,400 → 刚好付清
+  assert.deepEqual(splitSlipMoney([140000], 140000), { gotC: [140000], creditC: 0 });
+  // 只转了一半 RM700 → 这张收 RM700，还欠 RM700 留着
+  assert.deepEqual(splitSlipMoney([140000], 70000), { gotC: [70000], creditC: 0 });
+  // 转了 RM1,500 → 付清，多出 RM100 记为预收余额
+  assert.deepEqual(splitSlipMoney([140000], 150000), { gotC: [140000], creditC: 10000 });
+  // 一起付：房租 RM850 + 车位 RM130，只转 RM900 → 房租付清，车位收 RM50
+  assert.deepEqual(splitSlipMoney([85000, 13000], 90000), { gotC: [85000, 5000], creditC: 0 });
 });

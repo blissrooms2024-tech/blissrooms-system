@@ -278,6 +278,21 @@ export async function notifyTenantBillReviewed(
   );
 }
 
+/** A slip was approved for less than the bill (docs/RULES.md 第 5 条): what came in is recorded,
+ * and the tenant is asked for the balance. `amountPaid` = received, `amountDue` = still owed. */
+export async function notifyTenantSlipShort(tenant: { name: string; email: string }, bill: BillInfo, triggeredBy: string) {
+  const what = `${bill.label || typeLabel(bill.type, bill.periodMonth)}${bill.periodMonth ? ` (${bill.periodMonth})` : ""}`;
+  const html = wrap(
+    "Payment Received — Balance Still Due",
+    `<p>Hi ${tenant.name},</p>
+     <p>We received <b>RM${bill.amountPaid.toFixed(2)}</b> for your <b>${what}</b>. <b>RM${bill.amountDue.toFixed(2)}</b> is still due on this bill.</p>
+     <p>Please pay the balance and upload the transaction slip for it.</p>
+     <p><a href="${APP_URL}/my-bills" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Pay the Balance</a></p>`,
+    "#c0392b"
+  );
+  return send(tenant.email, `Bliss Rooms — Balance Due RM${bill.amountDue.toFixed(2)}: ${what}`, html, "SlipShort", bill.paymentCode, triggeredBy);
+}
+
 /** 抄表开单 — one email per tenant listing this month's electricity / washer & dryer / aircon
  * bills with how each was worked out. These bills don't get the automatic RM30/day penalty,
  * but the email still warns that the company may charge one under the agreement if unpaid. */

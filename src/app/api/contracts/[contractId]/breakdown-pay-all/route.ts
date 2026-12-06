@@ -111,6 +111,7 @@ async function handlePOST(
           paidDate: paidDateValue,
           method: method || null,
           status: "PENDING_REVIEW",
+          slipAmount: amount,
           receiptLink: url,
           notes: eligible.length > 1 ? "合并付款 (一笔转账涵盖多个项目)" : null,
           recordedBy: user.name,

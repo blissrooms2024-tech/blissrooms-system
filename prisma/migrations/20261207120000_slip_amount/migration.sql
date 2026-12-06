@@ -1,0 +1,1 @@
+ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "slipAmount" DECIMAL(10,2);

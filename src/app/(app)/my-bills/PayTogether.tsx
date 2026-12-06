@@ -27,6 +27,9 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
   const toast = useToast();
   const [picked, setPicked] = useState<Set<string>>(() => new Set(bills.map((b) => b.id)));
   const [busy, setBusy] = useState(false);
+  // How much they transferred in total — required, so Admin checks it against the bank.
+  const [amount, setAmount] = useState("");
+  const amountN = Number(amount);
 
   const chosen = bills.filter((b) => picked.has(b.id));
   const total = Math.round(chosen.reduce((s, b) => s + b.amountDue, 0) * 100) / 100;
@@ -44,6 +47,10 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
       toast.warning(t("一起付要选 2 张或以上；只付 1 张请在下面那张账单上传。", "Pick 2 or more bills — for just one, upload on that bill below."));
       return;
     }
+    if (!(amountN > 0)) {
+      toast.warning(t("请先填转了多少钱", "Please enter how much you transferred first"));
+      return;
+    }
     if (isOversized(file)) {
       toast.warning(t("文件太大(超过3MB)，请压缩", "File too large (over 3MB) — please compress it"));
       return;
@@ -54,7 +61,7 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
       const res = await fetch(`/api/contracts/${contractCode}/bills/pay-together`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentIds: chosen.map((b) => b.id), dataUrl }),
+        body: JSON.stringify({ paymentIds: chosen.map((b) => b.id), dataUrl, amount: amountN }),
       });
       const data = await res.json();
       if (data.success) {
@@ -94,12 +101,36 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
         </li>
       </ul>
       <p className="mt-2 text-xs text-gray-600">
-        {t(`请转账 ${fmtMoney(total)}，然后上传收据：`, `Transfer ${fmtMoney(total)}, then upload the slip:`)}
+        {t(`请转账 ${fmtMoney(total)}，然后：`, `Transfer ${fmtMoney(total)}, then:`)}
       </p>
+      <label className="mt-1 block text-xs text-gray-600">
+        {t("1. 你转了多少钱？（照银行收据填）", "1. How much did you transfer? (as on the bank slip)")}
+        <div className="mt-1 flex items-center gap-1.5">
+          <span className="text-sm text-gray-500">RM</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder={total.toFixed(2)}
+            className="h-10 w-36 rounded-lg border border-gray-200 bg-white px-2.5 text-base tabular-nums focus:border-brand focus:outline-none sm:text-sm"
+          />
+        </div>
+      </label>
+      {amountN > 0 && Math.round(amountN * 100) !== Math.round(total * 100) && (
+        <p className="mt-1 text-xs text-amber-700">
+          {amountN < total
+            ? t(`比总额少 ${fmtMoney(total - amountN)}，先付最旧的账单，剩下的之后要再付。`, `${fmtMoney(total - amountN)} less than the total — the oldest bills are paid first; the rest is still due.`)
+            : t(`比总额多 ${fmtMoney(amountN - total)}，多出的会抵下次账单。`, `${fmtMoney(amountN - total)} more than the total — the extra goes to your next bills.`)}
+        </p>
+      )}
+      <p className="mt-1.5 text-xs text-gray-600">{t("2. 选收据图片", "2. Choose the slip")}</p>
       <FilePicker
         className="mt-1"
         accept="image/*,application/pdf"
-        disabled={busy || chosen.length < 2}
+        disabled={busy || chosen.length < 2 || !(amountN > 0)}
         onFiles={(f) => f[0] && upload(f[0])}
       />
       {busy && <p className="mt-1 text-xs text-gray-500">{t("上传中…", "Uploading…")}</p>}

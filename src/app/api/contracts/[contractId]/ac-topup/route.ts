@@ -61,6 +61,7 @@ async function handlePOST(
         amountPaid: amount,
         paidDate: new Date(),
         status: "PENDING_REVIEW",
+        slipAmount: amount,
         receiptLink: url,
         recordedBy: user.name,
       },

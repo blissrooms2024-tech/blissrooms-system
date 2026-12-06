@@ -28,6 +28,10 @@ interface PendingPayment {
   type: string;
   amountDue: number;
   amountPaid: number;
+  /** What the tenant says they transferred — the whole slip (same on every bill of 一起付). */
+  slipAmount: number | null;
+  /** What's really still owed on this bill. */
+  owed: number;
   periodMonth: string | null;
   dueDate: string | null;
   paidDate: string | null;
@@ -65,7 +69,10 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const [rejectingGroup, setRejectingGroup] = useState<PendingPayment[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /** Approving this slip would record money that's already been recorded — asked first. */
-  const [maybeDuplicate, setMaybeDuplicate] = useState<{ p: PendingPayment; message: string } | null>(null);
+  const [maybeDuplicate, setMaybeDuplicate] = useState<{ g: PendingPayment[]; received: number; message: string } | null>(null);
+  /** The tenant's number doesn't match what's owed (or is missing): Admin types what really came in. */
+  const [checking, setChecking] = useState<PendingPayment[] | null>(null);
+  const [receivedText, setReceivedText] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -88,58 +95,51 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
   const label = (p: PendingPayment) =>
     p.type === "AC" && !p.periodMonth ? t("冷气充值", "A/C top-up") : paymentTypeLabelLocale(p.type, p.customLabel, locale);
 
-  async function approve(p: PendingPayment, force = false) {
-    setBusy(p.id);
+  const cents = (v: number) => Math.round(v * 100);
+  const owedOf = (g: PendingPayment[]) => Math.round(g.reduce((s, x) => s + x.owed, 0) * 100) / 100;
+  /** The tenant's number for this slip — only when every bill on it is being approved. */
+  const slipOf = (g: PendingPayment[]) => (groupOf(g[0]).length === g.length ? g[0].slipAmount : null);
+
+  /** 批准: the money the tenant says they sent matches what's owed → straight through. Otherwise
+   * (less, more, or no number) Admin first types what really came in, checked against the bank. */
+  function approve(p: PendingPayment) {
+    startApprove([p]);
+  }
+  function approveAll(group: PendingPayment[]) {
+    startApprove(group);
+  }
+  function startApprove(g: PendingPayment[]) {
+    const slip = slipOf(g);
+    // One bill of a 一起付 slip on its own: that bill's amount.
+    if (g.length === 1 && groupOf(g[0]).length > 1) return submitApprove(g, g[0].owed);
+    if (slip != null && cents(slip) === cents(owedOf(g))) return submitApprove(g, slip);
+    setReceivedText(slip != null ? String(slip) : "");
+    setViewing(null);
+    setChecking(g);
+  }
+
+  async function submitApprove(g: PendingPayment[], received: number, force = false) {
+    const p = g[0];
+    setBusy(g.length > 1 ? `g-${p.id}` : p.id);
     try {
       const res = await fetch(`/api/payments/${p.id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ force }),
+        body: JSON.stringify({ received, withIds: g.slice(1).map((x) => x.id), force }),
       });
       const data = await res.json();
       if (data.needsConfirm) {
-        setMaybeDuplicate({ p, message: data.message });
+        setMaybeDuplicate({ g, received, message: data.message });
         return;
       }
-      if (data.success)
+      if (data.success) {
         toast.success(
           p.type === "AC" && !p.periodMonth
             ? `${data.message}${t(" · 记得 12 小时内更新 Smart Meter", " · top up the Smart Meter within 12 hours")}`
             : data.message
         );
-      else toast.danger(data.message);
-      setViewing(null);
-      await load();
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /** 批准全部: approve each bill on the slip in turn. Stops at one that looks like a duplicate
-   * (asks first, as for a single slip) — press 批准全部 again afterwards for the rest. */
-  async function approveAll(group: PendingPayment[]) {
-    setBusy(`g-${group[0].id}`);
-    let done = 0;
-    try {
-      for (const p of group) {
-        const res = await fetch(`/api/payments/${p.id}/approve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ force: false }),
-        });
-        const data = await res.json();
-        if (data.needsConfirm) {
-          setMaybeDuplicate({ p, message: data.message });
-          break;
-        }
-        if (!data.success) {
-          toast.danger(data.message);
-          break;
-        }
-        done++;
-      }
-      if (done === group.length) toast.success(t(`✅ 已批准 ${done} 张账单，共 ${fmtMoney(groupTotal(group))}`, `✅ Approved ${done} bills, ${fmtMoney(groupTotal(group))}`));
-      else if (done > 0) toast.success(t(`已批准 ${done} 张，剩下的请再看一下`, `Approved ${done}; please check the rest`));
+        setChecking(null);
+      } else toast.danger(data.message);
       setViewing(null);
       await load();
     } finally {
@@ -283,8 +283,9 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                     <RoomRef roomCode={p.roomCode} className="shrink-0" />
                     <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                   </Link>
-                  <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(p.amountPaid)}</b>
+                  <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(p.slipAmount ?? p.amountPaid)}</b>
                 </div>
+                <AmountCheck slip={p.slipAmount} owed={p.owed} />
                 <div className="mt-0.5 flex items-center justify-between gap-2">
                   <div className="min-w-0 text-[11.5px] leading-4 text-gray-400">
                     <p className={`truncate font-medium ${topup ? "text-sky-700" : "text-brand"}`}>
@@ -379,7 +380,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 {x.periodMonth && <span className="text-gray-500"> {x.periodMonth}</span>}
               </span>
               <span className="flex shrink-0 items-center gap-1.5">
-                <span className="tabular-nums text-gray-700">{fmtMoney(x.amountPaid)}</span>
+                <span className="tabular-nums text-gray-700">{fmtMoney(x.owed)}</span>
                 {canAct && (
                   <>
                     {/* Part of the money missing? Decide bill by bill. */}
@@ -408,9 +409,10 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           ))}
           <li className="flex items-center justify-between px-3 py-1.5 text-[13px] font-semibold">
             <span>{t("收据上应该是", "Slip should show")}</span>
-            <span className="tabular-nums">{fmtMoney(sum)}</span>
+            <span className="tabular-nums">{fmtMoney(owedOf(group))}</span>
           </li>
         </ul>
+        <AmountCheck slip={p.slipAmount} owed={owedOf(group)} />
         {canAct && (
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
@@ -429,7 +431,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
               className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-600 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
             >
               {busy === `g-${p.id}` ? <IconRefresh size={16} className="animate-spin motion-reduce:animate-none" /> : <IconCheck size={16} />}
-              {t(`批准全部 ${fmtMoney(sum)}`, `Approve all ${fmtMoney(sum)}`)}
+              {t(`批准全部`, `Approve all`)}
             </button>
           </div>
         )}
@@ -530,7 +532,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
               <p className="text-xs text-white/60">
                 {viewingGroup.length > 1
                   ? `${viewingGroup.map((x) => label(x)).join(" + ")} · ${fmtMoney(groupTotal(viewingGroup))}`
-                  : `${label(viewing)} · ${fmtMoney(viewing.amountPaid)}`}
+                  : `${label(viewing)} · ${fmtMoney(viewing.slipAmount ?? viewing.amountPaid)}`}
               </p>
             </div>
             <button type="button" onClick={() => setViewing(null)} aria-label={t("关闭", "Close")} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20">
@@ -584,13 +586,87 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                 {busy !== null
                   ? t("处理中…", "Working…")
                   : viewingGroup.length > 1
-                    ? t(`批准全部 ${fmtMoney(groupTotal(viewingGroup))}`, `Approve all ${fmtMoney(groupTotal(viewingGroup))}`)
-                    : t(`批准 ${fmtMoney(viewing.amountPaid)}`, `Approve ${fmtMoney(viewing.amountPaid)}`)}
+                    ? t("批准全部", "Approve all")
+                    : t("批准", "Approve")}
               </button>
             </div>
           )}
         </div>
       )}
+
+      <Sheet open={!!checking} onClose={() => !busy && setChecking(null)} title={t("确认收到多少钱", "How much came in?")}>
+        {checking && (() => {
+          const owed = owedOf(checking);
+          const slip = slipOf(checking);
+          const got = Number(receivedText);
+          const diff = Math.round((got - owed) * 100) / 100;
+          return (
+            <div className="space-y-3">
+              <p className="text-sm text-gray-600">
+                {checking[0].roomCode} · {checking[0].tenantName} · {checking.map((x) => label(x)).join(" + ")}
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="rounded-xl bg-gray-50 px-3 py-2">
+                  <div className="text-xs text-gray-500">{t("还欠", "Owed")}</div>
+                  <div className="font-semibold tabular-nums">{fmtMoney(owed)}</div>
+                </div>
+                <div className={`rounded-xl px-3 py-2 ${slip == null ? "bg-amber-50" : "bg-gray-50"}`}>
+                  <div className="text-xs text-gray-500">{t("租客填", "Tenant says")}</div>
+                  <div className="font-semibold tabular-nums">{slip == null ? t("没有填", "not given") : fmtMoney(slip)}</div>
+                </div>
+              </div>
+              <label className="block text-sm font-medium text-gray-700">
+                {t("实际收到多少？（看银行户口 / 收据）", "Actually received (check the bank / slip)")}
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span className="text-sm text-gray-500">RM</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    autoFocus
+                    value={receivedText}
+                    onChange={(e) => setReceivedText(e.target.value)}
+                    className="h-10 w-40 rounded-xl border border-gray-200 px-3 text-base tabular-nums focus:border-brand focus:outline-none sm:text-sm"
+                  />
+                </div>
+              </label>
+              {got > 0 && diff !== 0 && (
+                <p className={`rounded-lg px-3 py-2 text-xs ${diff < 0 ? "bg-amber-50 text-amber-800" : "bg-sky-50 text-sky-800"}`}>
+                  {diff < 0
+                    ? t(
+                        `少了 ${fmtMoney(-diff)}：收到的钱先付最旧的账单，没付完的账单留着，租客要再付 ${fmtMoney(-diff)}（系统会 email 通知）。`,
+                        `${fmtMoney(-diff)} short: the money pays the oldest bills first; the rest stays open and the tenant is emailed to pay ${fmtMoney(-diff)}.`
+                      )
+                    : t(
+                        `多了 ${fmtMoney(diff)}：多出的记为预收余额，下次账单自动抵扣。如果是同一笔钱记了两次，请改金额或拒绝。`,
+                        `${fmtMoney(diff)} extra: kept as credit for the next bills. If it's money already recorded, change the amount or reject.`
+                      )}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => setChecking(null)}
+                  className="h-10 rounded-xl bg-gray-100 px-4 text-sm font-semibold text-gray-600 hover:bg-gray-200 disabled:opacity-50"
+                >
+                  {t("取消", "Cancel")}
+                </button>
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  disabled={busy !== null || !(got > 0)}
+                  onClick={() => submitApprove(checking, got)}
+                  className="h-10 rounded-xl bg-teal-600 px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                >
+                  {busy !== null ? t("处理中…", "Working…") : t(`批准 ${got > 0 ? fmtMoney(got) : ""}`, `Approve ${got > 0 ? fmtMoney(got) : ""}`)}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </Sheet>
 
       <ConfirmDialog
         open={!!maybeDuplicate}
@@ -605,9 +681,9 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
         }
         confirmLabel={t("仍然批准", "Approve anyway")}
         onConfirm={() => {
-          const p = maybeDuplicate?.p;
+          const d = maybeDuplicate;
           setMaybeDuplicate(null);
-          if (p) approve(p, true);
+          if (d) submitApprove(d.g, d.received, true);
         }}
         onCancel={() => setMaybeDuplicate(null)}
       />
@@ -676,5 +752,18 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
         )}
       </Sheet>
     </div>
+  );
+}
+
+/** Under a slip: does the tenant's number match what's owed? Nothing shown when it does. */
+function AmountCheck({ slip, owed }: { slip: number | null; owed: number }) {
+  const { t } = useLanguage();
+  if (slip != null && Math.round(slip * 100) === Math.round(owed * 100)) return null;
+  return (
+    <p className="mt-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
+      {slip == null
+        ? t(`租客没有填金额 · 还欠 ${fmtMoney(owed)} · 批准时要填实际收到多少`, `No amount given · owed ${fmtMoney(owed)} · enter what came in when approving`)
+        : t(`租客填 ${fmtMoney(slip)} · 还欠 ${fmtMoney(owed)} · 对一下银行`, `Tenant says ${fmtMoney(slip)} · owed ${fmtMoney(owed)} · check the bank`)}
+    </p>
   );
 }

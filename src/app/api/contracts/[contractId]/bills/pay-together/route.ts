@@ -10,6 +10,8 @@ import { stillOwedOnBills } from "@/lib/contractMoney";
 const schema = z.object({
   paymentIds: z.array(z.string().min(1)).min(2).max(20),
   dataUrl: z.string().min(1),
+  /** How much the tenant transferred in total — required, so Admin checks it against the bank. */
+  amount: z.coerce.number().positive(),
 });
 
 /**
@@ -33,7 +35,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ success: false, message: "请至少选 2 张账单，再选收据图片" }, { status: 400 });
+    return NextResponse.json({ success: false, message: "请至少选 2 张账单，填转了多少钱，再选收据图片" }, { status: 400 });
   }
   const ids = [...new Set(parsed.data.paymentIds)];
   if (ids.length < 2) return NextResponse.json({ success: false, message: "请至少选 2 张账单" }, { status: 400 });
@@ -64,6 +66,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
           receiptLink: url,
           paidDate: now,
           amountPaid: owedOf(b),
+          slipAmount: parsed.data.amount,
           status: "PENDING_REVIEW",
           reviewNote: null,
           recordedBy: user.name,
@@ -88,10 +91,9 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
       user.name
     );
 
-    const total = bills.reduce((s, b) => s + owedOf(b), 0);
     return NextResponse.json({
       success: true,
-      message: `✅ 已上传，${bills.length} 张账单共 RM${total.toFixed(2)}，等 Admin 审核`,
+      message: `✅ 已上传，${bills.length} 张账单，转账 RM${parsed.data.amount.toFixed(2)}，等 Admin 审核`,
     });
   } catch (e) {
     return NextResponse.json({ success: false, message: "上传失败: " + (e instanceof Error ? e.message : String(e)) }, { status: 500 });

@@ -127,7 +127,17 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
     load();
   }, [load]);
 
+  // How much the tenant transferred, per bill — required before the slip can be picked, so
+  // Admin checks it against the bank instead of guessing (docs/RULES.md 第 5 条).
+  const [slipAmounts, setSlipAmounts] = useState<Record<string, string>>({});
+  const slipAmountOf = (id: string) => Number(slipAmounts[id] ?? "");
+
   async function uploadSlip(paymentId: string, file: File) {
+    const amount = slipAmountOf(paymentId);
+    if (!(amount > 0)) {
+      toast.warning(t("请先填转了多少钱", "Please enter how much you transferred first"));
+      return;
+    }
     if (isOversized(file)) {
       toast.warning(t("文件太大(超过3MB)，请压缩", "File too large (over 3MB) — please compress it"));
       return;
@@ -138,7 +148,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
       const res = await fetch(`/api/contracts/${contractCode}/bills/${paymentId}/slip`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataUrl }),
+        body: JSON.stringify({ dataUrl, amount }),
       });
       const data = await res.json();
       if (data.success) {
@@ -382,10 +392,34 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                       <div className="mb-1 text-xs font-semibold text-gray-600">
                         {t("📤 上传这张账单的付款证明", "📤 Upload proof of payment for this bill")}
                       </div>
+                      <label className="mb-1.5 block text-xs text-gray-600">
+                        {t("1. 你转了多少钱？（照银行收据填）", "1. How much did you transfer? (as on the bank slip)")}
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="text-sm text-gray-500">RM</span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            value={slipAmounts[b.id] ?? ""}
+                            onChange={(e) => setSlipAmounts((cur) => ({ ...cur, [b.id]: e.target.value }))}
+                            placeholder={b.amountDue.toFixed(2)}
+                            className="h-10 w-36 rounded-lg border border-gray-200 px-2.5 text-base tabular-nums focus:border-brand focus:outline-none sm:text-sm"
+                          />
+                        </div>
+                      </label>
+                      {slipAmountOf(b.id) > 0 && Math.round(slipAmountOf(b.id) * 100) !== Math.round(b.amountDue * 100) && (
+                        <p className="mb-1.5 text-xs text-amber-700">
+                          {slipAmountOf(b.id) < b.amountDue
+                            ? t(`比账单少 ${fmt(b.amountDue - slipAmountOf(b.id))}，剩下的之后要再付。`, `${fmt(b.amountDue - slipAmountOf(b.id))} less than the bill — the rest is still due.`)
+                            : t(`比账单多 ${fmt(slipAmountOf(b.id) - b.amountDue)}，多出的会抵下次账单。`, `${fmt(slipAmountOf(b.id) - b.amountDue)} more than the bill — the extra goes to your next bills.`)}
+                        </p>
+                      )}
+                      <div className="mb-1 text-xs text-gray-600">{t("2. 选收据图片", "2. Choose the slip")}</div>
                       <FilePicker
                         onFiles={(f) => f[0] && uploadSlip(b.id, f[0])}
                         accept="image/*,application/pdf"
-                        disabled={uploadingId === b.id}
+                        disabled={uploadingId === b.id || !(slipAmountOf(b.id) > 0)}
                       />
                       {uploadingId === b.id && <span className="ml-2 text-sm text-gray-500">{t("上传中...", "Uploading...")}</span>}
                     </div>

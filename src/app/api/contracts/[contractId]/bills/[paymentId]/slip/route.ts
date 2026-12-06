@@ -7,7 +7,11 @@ import { notifyAdminsSlipUploaded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { stillOwedOnBills } from "@/lib/contractMoney";
 
-const schema = z.object({ dataUrl: z.string().min(1) });
+const schema = z.object({
+  dataUrl: z.string().min(1),
+  /** How much the tenant transferred — required, so Admin checks it against the bank. */
+  amount: z.coerce.number().positive(),
+});
 
 /** Tenant uploads a payment slip against a bill Admin issued. Allowed while the bill is
  * PENDING (first upload) or REJECTED (re-upload after Admin rejected the previous slip). */
@@ -35,7 +39,7 @@ async function handlePOST(
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ success: false, message: "请先选图片" }, { status: 400 });
+    return NextResponse.json({ success: false, message: "请填转了多少钱，再选图片" }, { status: 400 });
   }
 
   // The slip pays what's really still owed on the bill — part of it may already be covered by
@@ -49,7 +53,8 @@ async function handlePOST(
       data: {
         receiptLink: url,
         paidDate: new Date(),
-        amountPaid: owed,
+        amountPaid: Math.min(owed, parsed.data.amount),
+        slipAmount: parsed.data.amount,
         status: "PENDING_REVIEW",
         reviewNote: null,
         recordedBy: user.name,
@@ -63,7 +68,7 @@ async function handlePOST(
         roomCode: payment.roomCode,
         type: payment.type,
         amountDue: Number(payment.amountDue),
-        amountPaid: owed,
+        amountPaid: parsed.data.amount,
         periodMonth: payment.periodMonth,
       },
       c.tenantName,

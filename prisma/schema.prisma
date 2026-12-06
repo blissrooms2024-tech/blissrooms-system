@@ -468,6 +468,10 @@ model Payment {
   extendReason     String?
   extendedBy       String?
   extendedAt       DateTime?
+  /// What the tenant says they transferred on the slip they uploaded (docs/RULES.md 第 5 条) — the
+  /// whole transfer, so every bill of one 一起付 slip carries the same number. Admin approves with
+  /// what was really received; null on older slips.
+  slipAmount       Decimal?  @db.Decimal(10, 2)
 
   @@index([contractId])
 }
