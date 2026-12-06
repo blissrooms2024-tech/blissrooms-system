@@ -3,9 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { PAYMENT_TYPE_LABELS, RENT_ARREARS } from "@/lib/config";
 import { notifyTenantLateFee, sendWarningLetter, notifyAdminsRentEscalation, notifyTenantBillOverdue } from "@/lib/mail";
-import { alreadyPaidBillIds } from "@/lib/contractMoney";
+import { stillOwedOnBills } from "@/lib/contractMoney";
+import { AUTO_LETTER_TRIGGER, autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { tidyContractBills } from "@/lib/allocatePayment";
-import { todayMY } from "@/lib/tenure";
+import { myDay, todayMY } from "@/lib/tenure";
 import { FINE_PER_DAY, LIVE_CONTRACT_STATUSES, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 
 const DAY = 24 * 3600 * 1000;
@@ -15,8 +16,8 @@ const DAY = 24 * 3600 * 1000;
  *   overdue rent / carpark bill), idempotent per contract per Malaysian day;
  * - every other overdue bill (deposits, admin fee, usage, other): a reminder on day 1, then
  *   every 3 days — never a fine;
- * - rent specifically escalates: a warning letter on day 2, Admins told on day 5 to decide on
- *   termination (never done automatically);
+ * - rent specifically escalates: the formal warning letter on day 2, the final warning on day 5
+ *   (lib/warningLetters), and Admins told on day 5 to decide on termination (never automatic);
  * - a contract that has ended, or a tenant whose login the system already switched off, gets
  *   nothing — what's left is taken off the deposit at refund.
  * Fines themselves are never fined. Days are Malaysian calendar days. */
@@ -45,7 +46,8 @@ export async function GET(req: NextRequest) {
 
   // A bill whose money was already recorded another way (收款 that didn't pick this bill, the
   // booking receipt …) isn't really unpaid — no fine, reminder or warning letter for it.
-  const alreadyPaid = await alreadyPaidBillIds(overdue);
+  const owed = await stillOwedOnBills(overdue);
+  const alreadyPaid = new Set([...owed].filter(([, rm]) => rm === 0).map(([id]) => id));
   // …and tidied away: the payment rows that paid them become part of them, so the tenant isn't
   // asked for that money again. 总款 / 已收 / 还欠 don't change (docs/RULES.md 第 5 条).
   let tidied = 0;
@@ -159,16 +161,33 @@ export async function GET(req: NextRequest) {
 
     if (bill.type !== "RENTAL") continue;
 
-    if (days === RENT_ARREARS.WARNING_LETTER_DAYS) {
+    // Each month's rent bill can bring the letter on (its own day 2 / day 5), once per contract per
+    // stage for that month; the letter lists every overdue rent month with what's really owed.
+    const stage = autoLetterStageFor(days);
+    const rentBills = live
+      .filter((b) => b.contractId === bill.contractId && b.type === "RENTAL")
+      .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime());
+    if (stage) {
       const alreadyWarned = await prisma.warningLetter.findFirst({
-        where: { contractId: bill.contractId, triggeredBy: "system-cron", createdAt: { gte: bill.dueDate! } },
+        where: { contractId: bill.contractId, triggeredBy: AUTO_LETTER_TRIGGER[stage], createdAt: { gte: bill.dueDate! } },
         select: { id: true },
       });
       if (!alreadyWarned) {
-        const message = `Your rent of RM${Number(bill.amountDue).toFixed(2)} (${bill.periodMonth ?? ""}) is now ${days} days overdue, and a late payment penalty of RM${FINE_PER_DAY.toFixed(2)}/day is accruing. Please upload transaction slips for the rent and penalty as soon as possible, or we will proceed further under the terms of the contract, including termination.`;
+        const message = overdueRentLetter({
+          stage,
+          periods: rentBills.map((b) => b.periodMonth).filter((p): p is string => !!p),
+          rentOwed: rentBills.reduce((s, b) => s + (owed.get(b.id) ?? Number(b.amountDue)), 0),
+          deadline: letterDeadline(stage, myDay(bill.dueDate)!, today),
+        });
         await sendWarningLetter(tenant, bill.contract.contractCode, message, "system");
         await prisma.warningLetter.create({
-          data: { letterCode: await newId("WL"), contractId: bill.contractId, message, sentBy: "System (Cron)", triggeredBy: "system-cron" },
+          data: {
+            letterCode: await newId("WL"),
+            contractId: bill.contractId,
+            message,
+            sentBy: stage === "FINAL" ? "System (Final warning)" : "System (Cron)",
+            triggeredBy: AUTO_LETTER_TRIGGER[stage],
+          },
         });
         warned++;
       }

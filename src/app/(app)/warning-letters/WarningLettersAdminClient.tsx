@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate } from "@/lib/format";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import RoomRef, { useCodeText } from "@/components/RoomRef";
+import { letterSenderLabel } from "@/lib/warningLetters";
 
 interface Letter {
   letterCode: string;
@@ -108,7 +109,7 @@ export default function WarningLettersAdminClient({ role }: { role: string }) {
                 </div>
                 <div className="text-xs text-gray-400">
                   {fmtDate(l.createdAt)} ·{" "}
-                  {l.triggeredBy === "system-cron" ? t("系统自动 (逾期提醒)", "Automated (overdue reminder)") : `Admin: ${l.sentBy}`}
+                  {letterSenderLabel(l, t)}
                 </div>
                 <div className="mt-1 whitespace-pre-wrap text-sm text-gray-700">{l.message}</div>
               </div>

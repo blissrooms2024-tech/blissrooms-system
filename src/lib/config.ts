@@ -22,6 +22,8 @@ export const FEES = {
 export const RENT_ARREARS = {
   WARNING_LETTER_DAYS: 2, // day 7 if due on the 5th: auto warning letter to tenant
   ESCALATION_DAYS: 5, // day 10 if due on the 5th: Admin gets told to consider termination
+  FINAL_WARNING_DAYS: 5, // day 10: the final warning letter goes out (lib/warningLetters)
+  FINAL_DEADLINE_DAYS: 3, // the final warning's pay-by date: 3 days after it is sent (the 13th)
 } as const;
 
 export const RULES = {

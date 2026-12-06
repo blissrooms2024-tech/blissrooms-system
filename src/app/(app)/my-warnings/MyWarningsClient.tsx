@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useT } from "@/components/LanguageProvider";
 import { fmtDate } from "@/lib/format";
 import { CARD, PageTitle } from "@/components/PageUI";
+import { letterSenderLabel } from "@/lib/warningLetters";
 
 interface Letter {
   letterCode: string;
@@ -51,7 +52,7 @@ export default function MyWarningsClient() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="text-xs text-gray-400">
                   {l.contractCode} · {fmtDate(l.createdAt)} ·{" "}
-                  {l.triggeredBy === "system-cron" ? t("系统自动 (逾期提醒)", "Automated (overdue reminder)") : `Admin: ${l.sentBy}`}
+                  {letterSenderLabel(l, t)}
                 </div>
                 <Link
                   href={`/warning-letter/${l.letterCode}`}

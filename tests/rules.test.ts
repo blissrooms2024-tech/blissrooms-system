@@ -21,6 +21,7 @@ import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults"
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
 import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
+import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -893,4 +894,20 @@ test("采购员、装修部：身份、首页、报销", async () => {
   assert.equal(c.canSubmitClaims({ role: "PURCHASER" }), true);
   assert.equal(c.canSubmitClaims({ role: "RENOVATION" }), true);
   assert.equal(c.canSeeAllClaims({ role: "PURCHASER" }), false);
+});
+
+test("房租逾期自动警告信：7 号第一封、10 号最后警告（正式模板，自动填月份、金额、期限）", () => {
+  assert.equal(autoLetterStageFor(1), null);
+  assert.equal(autoLetterStageFor(2), "FIRST"); // 到期 5 号 → 7 号
+  assert.equal(autoLetterStageFor(5), "FINAL"); // 10 号
+  assert.equal(autoLetterStageFor(30), null);
+  assert.equal(letterDeadline("FIRST", "2026-12-05", "2026-12-07"), "2026-12-10");
+  assert.equal(letterDeadline("FINAL", "2026-12-05", "2026-12-10"), "2026-12-13");
+  const first = overdueRentLetter({ stage: "FIRST", periods: ["2026-12"], rentOwed: 850, deadline: "2026-12-10" });
+  assert.match(first, /non-payment of 1 month's rental \(December 2026\), amounting to RM850\.00/);
+  assert.match(first, /by 10\/12\/2026/);
+  assert.doesNotMatch(first, /FINAL WARNING|\[X\]|\[DEADLINE DATE\]/);
+  const final = overdueRentLetter({ stage: "FINAL", periods: ["2026-11", "2026-12"], rentOwed: 1700, deadline: "2026-12-13" });
+  assert.match(final, /^FINAL WARNING/);
+  assert.match(final, /2 months' rental \(November 2026, December 2026\)/);
 });
