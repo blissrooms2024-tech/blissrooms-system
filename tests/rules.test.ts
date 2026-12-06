@@ -896,7 +896,7 @@ test("采购员、装修部：身份、首页、报销", async () => {
   assert.equal(c.canSeeAllClaims({ role: "PURCHASER" }), false);
 });
 
-test("房租逾期自动警告信：7 号第一封、10 号最后警告（正式模板，自动填月份、金额、期限）", () => {
+test("房租逾期自动警告信：7 号警告信、10 号终止通知（请搬走、没收押金）", () => {
   assert.equal(autoLetterStageFor(1), null);
   assert.equal(autoLetterStageFor(2), "FIRST"); // 到期 5 号 → 7 号
   assert.equal(autoLetterStageFor(5), "FINAL"); // 10 号
@@ -908,6 +908,9 @@ test("房租逾期自动警告信：7 号第一封、10 号最后警告（正式
   assert.match(first, /by 10\/12\/2026/);
   assert.doesNotMatch(first, /FINAL WARNING|\[X\]|\[DEADLINE DATE\]/);
   const final = overdueRentLetter({ stage: "FINAL", periods: ["2026-11", "2026-12"], rentOwed: 1700, deadline: "2026-12-13" });
-  assert.match(final, /^FINAL WARNING/);
-  assert.match(final, /2 months' rental \(November 2026, December 2026\)/);
+  assert.match(final, /^NOTICE OF TERMINATION OF TENANCY/);
+  assert.match(final, /2 months' rental \(November 2026, December 2026\), amounting to RM1,700\.00/);
+  assert.match(final, /vacate the room.*by 13\/12\/2026/);
+  assert.match(final, /deposit\(s\) held under this tenancy are forfeited/);
+  assert.doesNotMatch(final, /\[X\]|\[DEADLINE DATE\]/);
 });

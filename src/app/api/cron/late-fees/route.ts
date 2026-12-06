@@ -16,7 +16,7 @@ const DAY = 24 * 3600 * 1000;
  *   overdue rent / carpark bill), idempotent per contract per Malaysian day;
  * - every other overdue bill (deposits, admin fee, usage, other): a reminder on day 1, then
  *   every 3 days — never a fine;
- * - rent specifically escalates: the formal warning letter on day 2, the final warning on day 5
+ * - rent specifically escalates: the formal warning letter on day 2, the termination notice on day 5
  *   (lib/warningLetters), and Admins told on day 5 to decide on termination (never automatic);
  * - a contract that has ended, or a tenant whose login the system already switched off, gets
  *   nothing — what's left is taken off the deposit at refund.
@@ -185,7 +185,7 @@ export async function GET(req: NextRequest) {
             letterCode: await newId("WL"),
             contractId: bill.contractId,
             message,
-            sentBy: stage === "FINAL" ? "System (Final warning)" : "System (Cron)",
+            sentBy: stage === "FINAL" ? "System (Termination notice)" : "System (Cron)",
             triggeredBy: AUTO_LETTER_TRIGGER[stage],
           },
         });

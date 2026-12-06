@@ -2,8 +2,9 @@
  * 警告信 — docs/RULES.md 第 8 条. The formal 「拖欠房租」 letter is one text, used both by Admin's
  * hand-written letters (contract page → 警告信) and by the daily job's automatic ones:
  *  - 第一封 on day 2 of overdue rent (the 7th), with a deadline of day 5 (the 10th);
- *  - 最后警告 on day 5 (the 10th), with a deadline 3 days later (the 13th) — Admins are told the
- *    same day to consider termination (never done automatically).
+ *  - 终止通知 on day 5 (the 10th): tenancy terminated, move out by 3 days later (the 13th), the
+ *    deposit(s) forfeited. Admins are told the same day; the system doesn't end the contract
+ *    itself — Admin does it on the contract page (终止 + 没收押金).
  * A 备注 in 未清账单 doesn't stop them (same as the fine). Chloe 7/12/2026.
  */
 import { addDays } from "@/lib/tenure";
@@ -29,8 +30,8 @@ export function autoLetterStageFor(daysOverdue: number): RentLetterStage | null 
   return null;
 }
 
-/** The pay-by date printed on the letter ("YYYY-MM-DD"). First letter: the day the final warning
- * would go out (due + 5 → the 10th). Final warning: 3 days after it is sent. */
+/** The date printed on the letter ("YYYY-MM-DD"). First letter: pay by the day the termination
+ * notice would go out (due + 5 → the 10th). Termination notice: move out 3 days after it. */
 export function letterDeadline(stage: RentLetterStage, dueDay: string, sentDay: string): string {
   return stage === "FIRST" ? addDays(dueDay, RENT_ARREARS.FINAL_WARNING_DAYS) : addDays(sentDay, RENT_ARREARS.FINAL_DEADLINE_DAYS);
 }
@@ -61,30 +62,48 @@ We trust you understand the seriousness of this matter and urge you to settle th
 
 If payment has already been made, kindly disregard this letter and contact our office with proof of payment for our records.`;
 
-/** The automatic letter: the template with the months, the amount still owed and the deadline
- * filled in; the final warning says so at the top. */
+/** The 终止通知 sent on day 5 (the 10th): the tenancy is terminated, the tenant must move out by
+ * the date given, and the deposit(s) are forfeited (Chloe 7/12/2026). */
+export const TERMINATION_TEMPLATE = `NOTICE OF TERMINATION OF TENANCY
+
+In reference to the Tenancy Agreement, which was duly signed and acknowledged by you as the tenant, and to our earlier warning letter, we regret to inform you that you have failed to pay [X] by the deadline given.
+
+Breach of Tenancy Clause
+Term No. 1 states that rental payment shall be made by the 25th of every month (in advance of the actual month), or shall not be later than the 5th of the actual month, or such later day as may be agreed by BLISS ROOMS ENTERPRISE ("Bliss Rooms") in writing.
+
+As stated in the Agreement, any breach of the terms, conditions, or house rules grants the Management the right to terminate, amend, or penalise the tenant/agreement immediately, with or without refund of the deposit, as stipulated in the Agreement.
+
+Accordingly, BLISS ROOMS ENTERPRISE hereby terminates your tenancy, and the following will take effect:
+• You are required to vacate the room, remove all your belongings and return all access cards and keys to our office by [DEADLINE DATE];
+• All access cards linked to this unit will be blocked and the room door lock will be changed after that date; and
+• The deposit(s) held under this tenancy are forfeited.
+
+If you believe this notice has been issued in error, please contact our office immediately with proof of payment.`;
+
+/** The automatic letter, with the months, the rent still owed and the date filled in: the
+ * warning letter (pay by the deadline) or the termination notice (move out by the date). */
 export function overdueRentLetter(opts: {
   stage: RentLetterStage;
   /** The overdue rent months, "YYYY-MM" (oldest first). */
   periods: string[];
   /** Rent really still owed on them (RM), not counting the fines. */
   rentOwed: number;
-  /** "YYYY-MM-DD". */
+  /** "YYYY-MM-DD": pay by (first letter) / move out by (termination notice). */
   deadline: string;
 }): string {
   const n = Math.max(opts.periods.length, 1);
   const months = opts.periods.length ? ` (${opts.periods.map(monthName).join(", ")})` : "";
-  const what = `${n} month${n > 1 ? "s'" : "'s"} rental${months}, amounting to ${fmtMoney(opts.rentOwed)}, plus a late payment penalty of RM30.00 for each day of delayed payment`;
-  let text = OVERDUE_RENT_TEMPLATE.replace("[X] month's rental", what).replace("[DEADLINE DATE]", fmtDate(opts.deadline));
+  const rent = `${n} month${n > 1 ? "s'" : "'s"} rental${months}, amounting to ${fmtMoney(opts.rentOwed)}`;
   if (opts.stage === "FINAL") {
-    text = `FINAL WARNING\nThis is our final notice. We have already issued you a warning letter for this outstanding rental and have not received payment.\n\n${text}`;
+    return TERMINATION_TEMPLATE.replace("[X]", `the outstanding ${rent}, together with the late payment penalties,`).replace("[DEADLINE DATE]", fmtDate(opts.deadline));
   }
-  return text;
+  const what = `${rent}, plus a late payment penalty of RM30.00 for each day of delayed payment`;
+  return OVERDUE_RENT_TEMPLATE.replace("[X] month's rental", what).replace("[DEADLINE DATE]", fmtDate(opts.deadline));
 }
 
 /** Who sent a letter, for the lists (Admin, tenant): the automatic ones say which stage. */
 export function letterSenderLabel(l: { triggeredBy: string; sentBy: string }, t: (zh: string, en: string) => string): string {
-  if (l.triggeredBy === AUTO_LETTER_TRIGGER.FINAL) return t("系统自动（最后警告）", "Automatic (final warning)");
+  if (l.triggeredBy === AUTO_LETTER_TRIGGER.FINAL) return t("系统自动（终止通知）", "Automatic (termination notice)");
   if (l.triggeredBy === AUTO_LETTER_TRIGGER.FIRST) return t("系统自动（房租逾期）", "Automatic (overdue rent)");
   return `Admin: ${l.sentBy}`;
 }
