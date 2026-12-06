@@ -913,4 +913,7 @@ test("房租逾期自动警告信：7 号警告信、10 号终止通知（请搬
   assert.match(final, /vacate the room.*by 13\/12\/2026/);
   assert.match(final, /deposit\(s\) held under this tenancy are forfeited/);
   assert.doesNotMatch(final, /\[X\]|\[DEADLINE DATE\]/);
+  // 两封都写明是系统自动生成的（保障公司）
+  assert.match(first, /computer-generated and issued automatically.*valid without a signature\.$/);
+  assert.match(final, /computer-generated and issued automatically.*valid without a signature\.$/);
 });

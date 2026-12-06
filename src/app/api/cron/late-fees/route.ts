@@ -179,7 +179,7 @@ export async function GET(req: NextRequest) {
           rentOwed: rentBills.reduce((s, b) => s + (owed.get(b.id) ?? Number(b.amountDue)), 0),
           deadline: letterDeadline(stage, myDay(bill.dueDate)!, today),
         });
-        await sendWarningLetter(tenant, bill.contract.contractCode, message, "system");
+        await sendWarningLetter(tenant, bill.contract.contractCode, message, "system", stage === "FINAL" ? "Notice of Termination of Tenancy" : "Warning Letter");
         await prisma.warningLetter.create({
           data: {
             letterCode: await newId("WL"),

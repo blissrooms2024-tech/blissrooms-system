@@ -2,6 +2,7 @@
 
 import { COMPANY, CONTRACT_IMAGES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
+import { isAutoLetter, isTerminationLetter } from "@/lib/warningLetters";
 
 export interface WarningLetterData {
   letterCode: string;
@@ -60,10 +61,16 @@ function bulletList(lines: string[], key: number | string) {
  * letter doesn't read as one flat wall of text — Admin still just types plain text (no markup),
  * this only adds visual structure on top of blank-line-separated blocks. */
 function renderBody(message: string) {
-  const blocks = message.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const blocks = message
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
 
   return blocks.map((block, i) => {
-    const lines = block.split("\n").map((ln) => ln.trim()).filter(Boolean);
+    const lines = block
+      .split("\n")
+      .map((ln) => ln.trim())
+      .filter(Boolean);
 
     if (lines.every(isBulletLine)) {
       return bulletList(lines, i);
@@ -113,13 +120,17 @@ function renderBody(message: string) {
 }
 
 export default function WarningLetterDocument({ l }: { l: WarningLetterData }) {
+  const auto = isAutoLetter(l.triggeredBy);
+  const termination = isTerminationLetter(l.triggeredBy);
   return (
     <div className="warningDoc">
       <style>{DOC_STYLE}</style>
 
       <div className="hd">
         <div className="brand">
-          {CONTRACT_IMAGES.logo && <img src={CONTRACT_IMAGES.logo} alt="logo" />}
+          {CONTRACT_IMAGES.logo && (
+            <img src={CONTRACT_IMAGES.logo} alt="logo" />
+          )}
           <div>
             <div className="nm">{COMPANY.NAME}</div>
             <div className="meta">
@@ -132,7 +143,9 @@ export default function WarningLetterDocument({ l }: { l: WarningLetterData }) {
           </div>
         </div>
         <div className="titleBlock">
-          <div className="title">WARNING LETTER</div>
+          <div className="title">
+            {termination ? "NOTICE OF TERMINATION" : "WARNING LETTER"}
+          </div>
           <div className="titleMeta">
             Ref: <b>{l.letterCode}</b>
             <br />
@@ -143,7 +156,13 @@ export default function WarningLetterDocument({ l }: { l: WarningLetterData }) {
         </div>
       </div>
 
-      <div className="ribbon">⚠️ FORMAL WARNING NOTICE — PLEASE READ CAREFULLY</div>
+      <div className="ribbon">
+        ⚠️{" "}
+        {termination
+          ? "NOTICE OF TERMINATION OF TENANCY"
+          : "FORMAL WARNING NOTICE"}{" "}
+        — PLEASE READ CAREFULLY
+      </div>
 
       <div className="toBlock">
         To: <b>{l.tenantName}</b>
@@ -154,7 +173,8 @@ export default function WarningLetterDocument({ l }: { l: WarningLetterData }) {
           </>
         )}
         <div className="subjectBox">
-          Re: Warning Letter — {l.isCarpark ? "Car Park Code" : "Room Code"}: {l.roomCode}
+          Re: {termination ? "Termination of Tenancy" : "Warning Letter"} —{" "}
+          {l.isCarpark ? "Car Park Code" : "Room Code"}: {l.roomCode}
           {l.propertyAddress && (
             <>
               <br />
@@ -167,17 +187,26 @@ export default function WarningLetterDocument({ l }: { l: WarningLetterData }) {
       <p>Dear {l.tenantName},</p>
       <div className="body">{renderBody(l.message)}</div>
 
-      <div className="noticeBox">
-        Please treat this matter with the seriousness it deserves. Failure to rectify the above may result in
-        further action being taken against you under the terms of your Tenancy Agreement, which may include
-        termination of tenancy and forfeiture of deposit.
-      </div>
+      {!termination && (
+        <div className="noticeBox">
+          Please treat this matter with the seriousness it deserves. Failure to
+          rectify the above may result in further action being taken against you
+          under the terms of your Tenancy Agreement, which may include
+          termination of tenancy and forfeiture of deposit.
+        </div>
+      )}
 
       <div className="closing">
         Yours sincerely,
         <br />
         <br />
         <b>{COMPANY.NAME}</b>
+        {auto && (
+          <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>
+            System-generated document · Ref {l.letterCode} · issued{" "}
+            {fmtDate(l.createdAt)} · no signature required
+          </div>
+        )}
       </div>
     </div>
   );

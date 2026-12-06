@@ -404,16 +404,17 @@ export async function sendWarningLetter(
   tenant: { name: string; email: string },
   contractCode: string,
   message: string,
-  triggeredBy: string
+  triggeredBy: string,
+  title = "Warning Letter"
 ) {
   const html = wrap(
-    "Warning Letter",
+    title,
     `<p>Hi ${tenant.name},</p>
      <p>Contract: <b>${contractCode}</b></p>
      <div style="border-left:3px solid #c0392b;padding:8px 14px;margin:12px 0;background:#fdf2f2;white-space:pre-wrap;">${message}</div>
      <p>Please contact Admin if you have any questions.</p>`
   );
-  return send(tenant.email, `Bliss Rooms — Warning Letter (${contractCode})`, html, "WarningLetter", contractCode, triggeredBy);
+  return send(tenant.email, `Bliss Rooms — ${title} (${contractCode})`, html, "WarningLetter", contractCode, triggeredBy);
 }
 
 interface MaintenanceInfo {

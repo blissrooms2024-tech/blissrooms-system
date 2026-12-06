@@ -82,6 +82,14 @@ If you believe this notice has been issued in error, please contact our office i
 
 /** The automatic letter, with the months, the rent still owed and the date filled in: the
  * warning letter (pay by the deadline) or the termination notice (move out by the date). */
+/** Closes every automatic letter, so it's clear the system issued it under the agreement — valid
+ * without a signature (Chloe 7/12/2026). */
+export const AUTO_LETTER_NOTE =
+  "This letter is computer-generated and issued automatically by the BLISS ROOMS ENTERPRISE management system in accordance with the Tenancy Agreement. It is valid without a signature.";
+
+export const isAutoLetter = (triggeredBy: string) => Object.values(AUTO_LETTER_TRIGGER).includes(triggeredBy);
+export const isTerminationLetter = (triggeredBy: string) => triggeredBy === AUTO_LETTER_TRIGGER.FINAL;
+
 export function overdueRentLetter(opts: {
   stage: RentLetterStage;
   /** The overdue rent months, "YYYY-MM" (oldest first). */
@@ -95,10 +103,10 @@ export function overdueRentLetter(opts: {
   const months = opts.periods.length ? ` (${opts.periods.map(monthName).join(", ")})` : "";
   const rent = `${n} month${n > 1 ? "s'" : "'s"} rental${months}, amounting to ${fmtMoney(opts.rentOwed)}`;
   if (opts.stage === "FINAL") {
-    return TERMINATION_TEMPLATE.replace("[X]", `the outstanding ${rent}, together with the late payment penalties,`).replace("[DEADLINE DATE]", fmtDate(opts.deadline));
+    return `${TERMINATION_TEMPLATE.replace("[X]", `the outstanding ${rent}, together with the late payment penalties,`).replace("[DEADLINE DATE]", fmtDate(opts.deadline))}\n\n${AUTO_LETTER_NOTE}`;
   }
   const what = `${rent}, plus a late payment penalty of RM30.00 for each day of delayed payment`;
-  return OVERDUE_RENT_TEMPLATE.replace("[X] month's rental", what).replace("[DEADLINE DATE]", fmtDate(opts.deadline));
+  return `${OVERDUE_RENT_TEMPLATE.replace("[X] month's rental", what).replace("[DEADLINE DATE]", fmtDate(opts.deadline))}\n\n${AUTO_LETTER_NOTE}`;
 }
 
 /** Who sent a letter, for the lists (Admin, tenant): the automatic ones say which stage. */
