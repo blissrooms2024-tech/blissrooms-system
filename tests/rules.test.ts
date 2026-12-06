@@ -10,7 +10,7 @@ import { computeContractDefaults, prorataAllowed, prorataFor, CONTRACT_DEFAULT_R
 import { computeQuote, QUOTE_DEFAULTS, quoteDefaultsFor, type QuoteInput } from "@/lib/quote";
 import { autoCommission, tenureOf, autoCommissionApplies, COMMISSION_DEPOSIT_TYPES, commissionView, forfeitCommission } from "@/lib/commission";
 import { forfeitPlan } from "@/lib/forfeit";
-import { computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
+import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
@@ -173,6 +173,19 @@ test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都
   const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [{ type: "DEPOSIT", amountDue: 1500, amountPaid: 1500, status: "Paid", dueDate: null, paymentCode: "PY-0001" }], false);
   assert.equal(depositsOwed(b), 475);
+});
+
+test("只租车位：收车位租金、押金、Admin Fee、门卡押；没有水电押、房租", () => {
+  // 车位 RM130，押金 RM130、Admin Fee 0（可以填 0），门卡 RM100；水电押、房租就算有数字也不算
+  const contract = { securityDeposit: 130, utilitiesDeposit: 65, adminFee: 0, accessCardDeposit: 100, carparkRental: 130, roomRental: 0, bookingForfeitedAt: null };
+  const b = computeBillBreakdown(contract, [], true);
+  assert.deepEqual([...b.items], ["DEPOSIT", "ADMIN_FEE", "ACCESS_CARD", "CARPARK"]);
+  assert.equal(b.totalDue, 360);
+  assert.equal(depositsOwed(b), 230);
+  // 车位合同上的房租单（以前开错的 RM0 单）不算欠：不罚、不提醒、不发警告信
+  const rent0 = { type: "RENTAL", amountDue: 0, amountPaid: 0, status: "PENDING", dueDate: "2026-12-05T00:00:00Z", paymentCode: "PY-0009" };
+  assert.equal(billsStillOwed(contract, [rent0], true).get("PY-0009"), 0);
+  assert.equal(computeBillBreakdown(contract, [rent0], true).totalDue, 360);
 });
 
 test("快到期 = 60 天内（每个页面都一样）", () => {

@@ -1,5 +1,7 @@
 const BREAKDOWN_ITEMS = ["DEPOSIT", "UTILITIES", "ADMIN_FEE", "ACCESS_CARD", "CARPARK", "RENTAL"] as const;
-const CARPARK_ONLY_ITEMS = ["ACCESS_CARD", "CARPARK"] as const;
+/** 只租车位 (the contract's room is a carpark): 押金, Admin Fee, 门卡押 and the carpark rent — no
+ * 水电押 or room rent (docs/RULES.md 第 2 条). 押金 / Admin Fee can be 0 on the contract. */
+const CARPARK_ONLY_ITEMS = ["DEPOSIT", "ADMIN_FEE", "ACCESS_CARD", "CARPARK"] as const;
 export type BreakdownItemType = (typeof BREAKDOWN_ITEMS)[number];
 export const BREAKDOWN_ITEM_TYPES: readonly BreakdownItemType[] = BREAKDOWN_ITEMS;
 
@@ -201,6 +203,11 @@ export function billsStillOwed(
       out.set(unpaid[i].paymentCode, owed);
       leftC -= owed;
     }
+  }
+  // A bill for an item this contract doesn't owe (a room-rent bill on 只租车位) asks for nothing:
+  // no fine, reminder or warning letter for it.
+  for (const p of payments) {
+    if (isBreakdownItem(p.type) && !(items as readonly string[]).includes(p.type) && isBill(p) && UNPAID_BILL.has(p.status)) out.set(p.paymentCode, 0);
   }
   return out;
 }

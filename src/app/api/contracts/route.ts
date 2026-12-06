@@ -92,19 +92,17 @@ async function handlePOST(req: NextRequest) {
     );
   }
 
-  // 只租车位: the contract's room is the carpark itself. What a carpark-only contract owes is
-  // just 车位租金 + 门卡押 (CARPARK_ONLY_ITEMS in lib/billBreakdown.ts), so the rent goes in
-  // carparkRental and room rent / 押金 / 水电押 / Admin Fee / Pro-rata / 水电 are cleared — kept,
-  // they'd print on the agreement but never be collected.
+  // 只租车位: the contract's room is the carpark itself. A carpark-only contract owes 车位租金,
+  // 押金, Admin Fee and 门卡押 (CARPARK_ONLY_ITEMS in lib/billBreakdown.ts), so the rent goes in
+  // carparkRental and room rent / 水电押 / Pro-rata / 水电 are cleared — kept, they'd print on the
+  // agreement but never be collected.
   if (room.isCarpark) {
     if (d.carparkRoomCode) {
       return NextResponse.json({ success: false, message: "只租车位的合同不能再加另一个车位" }, { status: 400 });
     }
     d.carparkRental = d.carparkRental > 0 ? d.carparkRental : d.roomRental;
     d.roomRental = 0;
-    d.securityDeposit = 0;
     d.utilitiesDeposit = 0;
-    d.adminFee = 0;
     d.prorataAmount = 0;
     d.prorataDueDate = undefined;
     d.utilElectric = false;

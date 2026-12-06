@@ -185,18 +185,19 @@ export default function ContractForm({
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
-    // 只租车位 owes only 车位租金 + 门卡押: no 押金, 水电押 or Admin Fee.
+    // 只租车位: no 水电押. 押金 and Admin Fee start at 0 — fill them in if this carpark has them.
     const roomOnly = (k: AutoKey, auto: string) => (carparkOnly ? "0" : pick(k, auto));
+    const carparkStartsAt0 = (k: AutoKey, auto: string) => (carparkOnly ? pick(k, "0") : pick(k, auto));
     return {
       roomRental,
       carparkRental,
       commencementDate,
       tenureMonths,
       expiredDate: pick("expiredDate", d.expiredDate),
-      securityDeposit: roomOnly("securityDeposit", numText(d.securityDeposit)),
+      securityDeposit: carparkStartsAt0("securityDeposit", numText(d.securityDeposit)),
       utilitiesDeposit: roomOnly("utilitiesDeposit", numText(d.utilitiesDeposit)),
       accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
-      adminFee: roomOnly("adminFee", numText(d.adminFee)),
+      adminFee: carparkStartsAt0("adminFee", numText(d.adminFee)),
       prorataAmount: !prorataOn ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
       prorataDueDate: !prorataOn ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
@@ -420,8 +421,8 @@ export default function ContractForm({
           {carparkOnly && (
             <p className="text-[11px] leading-snug text-gray-500">
               {t(
-                "只租车位：选车位当作合同的「房间」。只收车位租金和门卡押，没有押金、水电押、Admin Fee、Pro-rata、水电项目。",
-                "Carpark only: the carpark is the contract's \"room\". Only carpark rent and the access card deposit — no security / utilities deposit, admin fee, pro-rata or utilities."
+                "只租车位：选车位当作合同的「房间」。收车位租金、押金、Admin Fee、门卡押（押金、Admin Fee 默认 0，要收就自己填）；没有水电押、Pro-rata、水电项目。",
+                "Carpark only: the carpark is the contract's \"room\". Carpark rent, security deposit, admin fee and access card (deposit and admin fee start at 0 — fill them in if charged); no utilities deposit, pro-rata or utilities."
               )}
             </p>
           )}
@@ -550,10 +551,10 @@ export default function ContractForm({
                   ? t("这个车位还没设定租金，请自己填", "No listed rent for this carpark — please enter it")
                   : undefined,
             })}
-          {!carparkOnly && auto("securityDeposit", t("押金 Security RM", "Security Deposit RM"))}
+          {auto("securityDeposit", t("押金 Security RM", "Security Deposit RM"))}
           {!carparkOnly && auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
           {auto("accessCardDeposit", t("门卡押 RM", "Access Card RM"))}
-          {!carparkOnly && auto("adminFee", "Admin Fee RM")}
+          {auto("adminFee", "Admin Fee RM")}
         </Grid>
         {/* Pro-rata: off unless ticked — only then does a pro-rata bill go into the payments. */}
         {!carparkOnly && (

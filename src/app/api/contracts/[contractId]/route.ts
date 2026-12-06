@@ -162,14 +162,15 @@ async function handlePATCH(
     return NextResponse.json({ success: false, message: "资料格式不对" }, { status: 400 });
   }
   const d = parsed.data;
-  // 只租车位 (the contract's room is a carpark): its rent is 车位租金 and it owes only that +
-  // 门卡押 — same as when it was opened (POST /api/contracts).
+  // 只租车位 (the contract's room is a carpark): its rent is 车位租金; no room rent or 水电押 —
+  // same as when it was opened (POST /api/contracts).
   if (contract.room.isCarpark) {
     if (d.carparkRoomCode) {
       return NextResponse.json({ success: false, message: "只租车位的合同不能再加另一个车位" }, { status: 400 });
     }
     d.carparkRental = d.carparkRental > 0 ? d.carparkRental : d.roomRental;
     d.roomRental = 0;
+    d.utilitiesDeposit = 0;
   }
 
   // A Pro-rata bill only ever opens ONCE per contract — same one-time guarantee the old
