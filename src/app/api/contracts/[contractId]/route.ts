@@ -162,6 +162,15 @@ async function handlePATCH(
     return NextResponse.json({ success: false, message: "资料格式不对" }, { status: 400 });
   }
   const d = parsed.data;
+  // 只租车位 (the contract's room is a carpark): its rent is 车位租金 and it owes only that +
+  // 门卡押 — same as when it was opened (POST /api/contracts).
+  if (contract.room.isCarpark) {
+    if (d.carparkRoomCode) {
+      return NextResponse.json({ success: false, message: "只租车位的合同不能再加另一个车位" }, { status: 400 });
+    }
+    d.carparkRental = d.carparkRental > 0 ? d.carparkRental : d.roomRental;
+    d.roomRental = 0;
+  }
 
   // A Pro-rata bill only ever opens ONCE per contract — same one-time guarantee the old
   // dedicated "开 Pro-rata 账单" action gave, just folded into the regular save now instead of
@@ -236,7 +245,7 @@ async function handlePATCH(
       carparkRental: d.carparkRental,
       securityDeposit: d.securityDeposit,
       utilitiesDeposit: d.utilitiesDeposit,
-      earnestDeposit: d.roomRental,
+      earnestDeposit: contract.room.isCarpark ? d.carparkRental : d.roomRental,
       accessCardDeposit: d.accessCardDeposit,
       adminFee: d.adminFee,
       prorataAmount: prorataAmountForTotal,

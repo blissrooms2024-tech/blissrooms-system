@@ -85,7 +85,12 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
     const existingRental = await prisma.payment.findFirst({
       where: { contractId: c.id, type: "RENTAL", periodMonth },
     });
-    if (!existingRental) {
+    // 只租车位 (the contract's room is a carpark): no room rent, so no RENTAL bill at all — an
+    // RM0 rent bill would sit in 未清账单 forever. Its rent is the CARPARK bill below.
+    if (action === "advance" && c.waiveFirstMonthRent) {
+      await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
+    }
+    if (!existingRental && rent.room > 0) {
       const paymentCode = await newId("PY");
       if (action === "advance") {
         await prisma.payment.create({
@@ -107,7 +112,6 @@ export async function runMonthlyRentJob(recordedBy = "System (Cron)") {
             notes: "第一个完整的月：入住时付的预付租金已经付了，不用再交",
           },
         });
-        if (c.waiveFirstMonthRent) await prisma.contract.update({ where: { id: c.id }, data: { waiveFirstMonthRent: false } });
         waivedByBookingFee++;
       } else {
         const payment = await prisma.payment.create({

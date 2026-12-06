@@ -39,6 +39,8 @@ export default function EditContractModal({
   const [commAlreadyPaid, setCommAlreadyPaid] = useState(false);
   // What decides whether the automatic commission applies (new tenant, agent's own contract).
   const [commTerms, setCommTerms] = useState<CommissionTerms | null>(null);
+  // 只租车位: the contract's room is the carpark — no room rent, no second carpark.
+  const [carparkOnly, setCarparkOnly] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -50,6 +52,7 @@ export default function EditContractModal({
         return;
       }
       const c = data.contract;
+      setCarparkOnly(!!c.room?.isCarpark);
       setForm({
         tenantName: c.tenantName || "",
         tenantIc: c.tenantIc || "",
@@ -222,12 +225,15 @@ export default function EditContractModal({
             </Field>
           </Row>
           <Row>
+            {!carparkOnly && (
             <Field label={t("房租 RM", "Rent RM")}>
               <input type="number" className="input" value={form.roomRental} onChange={(e) => set("roomRental", e.target.value)} />
             </Field>
-            <Field label={t("车位 RM", "Carpark RM")}>
+            )}
+            <Field label={carparkOnly ? t("车位租金 RM（只租车位）", "Carpark rent RM (carpark only)") : t("车位 RM", "Carpark RM")}>
               <input type="number" className="input" value={form.carparkRental} onChange={(e) => set("carparkRental", e.target.value)} />
             </Field>
+            {!carparkOnly && (
             <Field label={t("选车位 (可选)", "Select Carpark (optional)")}>
               <select className="input" value={form.carparkRoomCode} onChange={(e) => set("carparkRoomCode", e.target.value)}>
                 <option value="">-- {t("没有车位", "No Carpark")} --</option>
@@ -238,6 +244,7 @@ export default function EditContractModal({
                 ))}
               </select>
             </Field>
+            )}
             <Field label={t("押金 Security RM", "Security Deposit RM")}>
               <input type="number" className="input" value={form.securityDeposit} onChange={(e) => set("securityDeposit", e.target.value)} />
             </Field>

@@ -11,6 +11,11 @@ import TenantPicker, { TenantOption } from "./TenantPicker";
 import { useRoomRefs } from "@/components/RoomRef";
 import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { isTestUnit } from "@/lib/unitStatus";
+import { PillSwitch } from "@/components/PageUI";
+
+/** What's being rented: a room with a carpark, a room only, or a carpark only. On 只租车位 the
+ * contract's room is the carpark itself, and it owes only 车位租金 + 门卡押 (lib/billBreakdown.ts). */
+type RentKind = "ROOM_CARPARK" | "ROOM" | "CARPARK";
 
 interface VacantRoom {
   roomCode: string;
@@ -102,16 +107,20 @@ export default function ContractForm({
   // Pro-rata only when the Agent ticks it and types the days (move-in dates often shift, so
   // the days aren't guessed from the dates); the amount is then worked out.
   const [hasProrata, setHasProrata] = useState(false);
+  const [kind, setKind] = useState<RentKind>("ROOM");
+  const carparkOnly = kind === "CARPARK";
   // Moving in inside the first full month (e.g. start on the 1st, move in on the 2nd) has no
   // Pro-rata — that month is already the advance (docs/RULES.md 第 3 条).
   const prorataOk = prorataAllowed(form.commencementDate, form.moveInDate);
-  const prorataOn = hasProrata && prorataOk;
+  // A carpark has no Pro-rata (the Pro-rata bill is room rent).
+  const prorataOn = hasProrata && prorataOk && !carparkOnly;
   // 楼盘 → 单位号码 → 空房; the room chosen is form.roomCode.
   const tree = useUnitTree();
   const refs = useRoomRefs();
   const [roomPick, setRoomPick] = useState<UnitRoomValue>(EMPTY_PICK);
   const vacantSet = useMemo(() => new Set(vacantRooms.map((r) => r.roomCode)), [vacantRooms]);
-  const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode), [vacantSet]);
+  // The picker lists rooms, or on 只租车位 the carparks.
+  const isVacant = useCallback((r: PickRoom) => vacantSet.has(r.roomCode) && !!r.isCarpark === carparkOnly, [vacantSet, carparkOnly]);
   const [tenant, setTenant] = useState<TenantOption | null>(null);
   // The Agent's own ticks; an item not touched follows the unit (docs/RULES.md 第 19 条).
   const [utilPicks, setUtilPicks] = useState<Partial<Record<"electric" | "aircond" | "dryer", boolean>>>({});
@@ -119,7 +128,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean; booking?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; carpark?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean; booking?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -132,19 +141,19 @@ export default function ContractForm({
     };
   }, [listing, utilPicks]);
   const carparkListing = useMemo(
-    () => vacantCarparks.find((r) => r.roomCode === form.carparkRoomCode),
-    [vacantCarparks, form.carparkRoomCode]
+    () => (carparkOnly ? listing : kind === "ROOM_CARPARK" ? vacantCarparks.find((r) => r.roomCode === form.carparkRoomCode) : undefined),
+    [carparkOnly, kind, listing, vacantCarparks, form.carparkRoomCode]
   );
 
   const values = useMemo(() => {
     const isManual = (k: AutoKey) => manual.has(k);
     const num = (s: string) => (s.trim() === "" ? 0 : Number(s));
 
-    const autoRoom = listing?.roomRental && listing.roomRental > 0 ? numText(listing.roomRental) : "";
+    const autoRoom = carparkOnly ? "0" : listing?.roomRental && listing.roomRental > 0 ? numText(listing.roomRental) : "";
     const autoCarpark = carparkListing
       ? numText((carparkListing.roomRental || 0) > 0 ? carparkListing.roomRental! : carparkListing.carparkRental || 0)
       : "0";
-    const roomRental = isManual("roomRental") ? form.roomRental : autoRoom;
+    const roomRental = carparkOnly ? "0" : isManual("roomRental") ? form.roomRental : autoRoom;
     const carparkRental = isManual("carparkRental") ? form.carparkRental : autoCarpark;
 
     // First pass for the start date (needs only move-in).
@@ -176,16 +185,18 @@ export default function ContractForm({
     });
 
     const pick = (k: AutoKey, auto: string) => (isManual(k) ? form[k] : auto);
+    // 只租车位 owes only 车位租金 + 门卡押: no 押金, 水电押 or Admin Fee.
+    const roomOnly = (k: AutoKey, auto: string) => (carparkOnly ? "0" : pick(k, auto));
     return {
       roomRental,
       carparkRental,
       commencementDate,
       tenureMonths,
       expiredDate: pick("expiredDate", d.expiredDate),
-      securityDeposit: pick("securityDeposit", numText(d.securityDeposit)),
-      utilitiesDeposit: pick("utilitiesDeposit", numText(d.utilitiesDeposit)),
+      securityDeposit: roomOnly("securityDeposit", numText(d.securityDeposit)),
+      utilitiesDeposit: roomOnly("utilitiesDeposit", numText(d.utilitiesDeposit)),
       accessCardDeposit: pick("accessCardDeposit", numText(d.accessCardDeposit)),
-      adminFee: pick("adminFee", numText(d.adminFee)),
+      adminFee: roomOnly("adminFee", numText(d.adminFee)),
       prorataAmount: !prorataOn ? "0" : pick("prorataAmount", d.prorataDays > 0 ? numText(d.prorataAmount) : "0"),
       prorataDueDate: !prorataOn ? "" : pick("prorataDueDate", d.prorataDueDate),
       prorataMonthDays: d.prorataMonthDays,
@@ -193,7 +204,7 @@ export default function ContractForm({
       prorataEnd: d.prorataEnd,
       monthlyRent: num(roomRental) + num(carparkRental),
     } satisfies Record<AutoKey, string> & { commencementDate: string; prorataMonthDays: number; prorataDays: number; prorataEnd: string; monthlyRent: number };
-  }, [form, manual, listing, carparkListing, prorataOn]);
+  }, [form, manual, listing, carparkListing, prorataOn, carparkOnly]);
 
   const total = useMemo(() => {
     const n = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0);
@@ -232,7 +243,22 @@ export default function ContractForm({
   function setManualValue(key: AutoKey, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
     setManual((m) => (m.has(key) ? m : new Set(m).add(key)));
-    if (key === "roomRental") setErrors((e) => ({ ...e, rent: false }));
+    if (key === "roomRental" || key === "carparkRental") setErrors((e) => ({ ...e, rent: false }));
+  }
+
+  /** Switching what's rented starts the room / carpark pick over (a room isn't a carpark). */
+  function pickKind(k: RentKind) {
+    if (k === kind) return;
+    setKind(k);
+    setRoomPick(EMPTY_PICK);
+    setForm((f) => ({ ...f, roomCode: "", carparkRoomCode: "" }));
+    setManual((m) => {
+      const next = new Set(m);
+      for (const key of ["roomRental", "carparkRental", "securityDeposit", "utilitiesDeposit", "adminFee"] as const) next.delete(key);
+      return next;
+    });
+    setUtilPicks({});
+    setErrors((e) => ({ ...e, roomCode: false, carpark: false, rent: false }));
   }
   function backToAuto(key: AutoKey) {
     setManual((m) => {
@@ -275,16 +301,26 @@ export default function ContractForm({
       toast.warning(t("这间房还没有 Room code，不能开合同。请通知 Admin 先设好楼盘代号或单位号码。", "This room has no Room code yet — a contract can't be opened. Ask Admin to set the building code or unit number first."));
       return;
     }
-    const rentOk = Number(values.roomRental) > 0;
+    const rentOk = carparkOnly ? Number(values.carparkRental) > 0 : Number(values.roomRental) > 0;
     const prorataBad = prorataOn && !(form.moveInDate && Number(values.prorataAmount) > 0 && values.prorataDueDate);
-    const nextErrors = { roomCode: !form.roomCode, tenant: !tenant, rent: !rentOk, receipt: !receipt, prorata: prorataBad, start: !form.commencementDate, booking: !(Number(form.bookingAmount) > 0) };
+    const nextErrors = {
+      roomCode: !form.roomCode,
+      carpark: kind === "ROOM_CARPARK" && !form.carparkRoomCode,
+      tenant: !tenant,
+      rent: !rentOk,
+      receipt: !receipt,
+      prorata: prorataBad,
+      start: !form.commencementDate,
+      booking: !(Number(form.bookingAmount) > 0),
+    };
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
       const missing = [
-        nextErrors.roomCode && t("房间", "room"),
+        nextErrors.roomCode && (carparkOnly ? t("车位", "carpark") : t("房间", "room")),
+        nextErrors.carpark && t("车位", "carpark"),
         nextErrors.tenant && t("租客", "tenant"),
         nextErrors.start && t("租约开始日", "tenancy start"),
-        nextErrors.rent && t("房租", "rent"),
+        nextErrors.rent && (carparkOnly ? t("车位租金", "carpark rent") : t("房租", "rent")),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
         nextErrors.booking && t("Booking 金额", "booking amount"),
         nextErrors.prorata && t("Pro-rata 要先填 Move-in 入住日", "move-in date for pro-rata"),
@@ -299,7 +335,7 @@ export default function ContractForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           roomCode: form.roomCode,
-          carparkRoomCode: form.carparkRoomCode,
+          carparkRoomCode: kind === "ROOM_CARPARK" ? form.carparkRoomCode : "",
           agentId: form.agentId,
           moveInDate: form.moveInDate,
           commencementDate: values.commencementDate,
@@ -317,9 +353,9 @@ export default function ContractForm({
           contactNumber: form.contactNumber,
           email: form.email,
           tenantCode: tenant!.userCode,
-          utilElectric: utils.electric,
-          utilAircond: utils.aircond,
-          utilDryer: utils.dryer,
+          utilElectric: !carparkOnly && utils.electric,
+          utilAircond: !carparkOnly && utils.aircond,
+          utilDryer: !carparkOnly && utils.dryer,
           bookingReceipt: receipt!.dataUrl,
           bookingAmount: form.bookingAmount,
           bookingPaidDate: form.bookingPaidDate || new Date().toLocaleDateString("en-CA"),
@@ -332,6 +368,7 @@ export default function ContractForm({
         setForm({ ...initialForm, agentId: defaultAgentId });
         setManual(new Set());
         setHasProrata(false);
+        setKind("ROOM");
         setRoomPick(EMPTY_PICK);
         setTenant(null);
         setReceipt(null);
@@ -368,6 +405,27 @@ export default function ContractForm({
 
       {/* 1. Room & tenant */}
       <Section n={1} title={t("房间 & 租客", "Room & Tenant")} tour="contract-room">
+        <div className="space-y-1">
+          <div className="text-xs text-gray-600">{t("租什么", "Renting")}</div>
+          <PillSwitch<RentKind>
+            label={t("租什么", "Renting")}
+            value={kind}
+            onChange={pickKind}
+            items={[
+              { key: "ROOM", label: t("只租房间", "Room only") },
+              { key: "ROOM_CARPARK", label: t("房间 + 车位", "Room + carpark") },
+              { key: "CARPARK", label: t("只租车位", "Carpark only") },
+            ]}
+          />
+          {carparkOnly && (
+            <p className="text-[11px] leading-snug text-gray-500">
+              {t(
+                "只租车位：选车位当作合同的「房间」。只收车位租金和门卡押，没有押金、水电押、Admin Fee、Pro-rata、水电项目。",
+                "Carpark only: the carpark is the contract's \"room\". Only carpark rent and the access card deposit — no security / utilities deposit, admin fee, pro-rata or utilities."
+              )}
+            </p>
+          )}
+        </div>
         <UnitRoomSelect
           units={tree ?? []}
           value={roomPick}
@@ -379,9 +437,9 @@ export default function ContractForm({
           roomFilter={isVacant}
           hideEmpty
           showEmptyGroups
-          emptyGroupText={t("暂时没有空房", "no vacant room now")}
+          emptyGroupText={carparkOnly ? t("暂时没有空车位", "no vacant carpark now") : t("暂时没有空房", "no vacant room now")}
           invalid={!!errors.roomCode}
-          roomLabelText={t("空房", "Vacant room")}
+          roomLabelText={carparkOnly ? t("空车位", "Vacant carpark") : t("空房", "Vacant room")}
           roomText={(r, u) => `${roomLabel(r.roomCode, u.propertyCode)}${r.isCarpark ? ` · ${t("车位", "carpark")}` : ""}`}
         />
         <Grid>
@@ -405,7 +463,7 @@ export default function ContractForm({
                 tabIndex={-1}
                 aria-readonly="true"
                 value={form.roomCode ? (refs?.[form.roomCode] ?? "") : ""}
-                placeholder={form.roomCode ? (refs ? "—" : t("读取中...", "Loading...")) : t("选了房间就会自动显示", "Shows once a room is picked")}
+                placeholder={form.roomCode ? (refs ? "—" : t("读取中...", "Loading...")) : carparkOnly ? t("选了车位就会自动显示", "Shows once a carpark is picked") : t("选了房间就会自动显示", "Shows once a room is picked")}
                 className="input cursor-not-allowed bg-gray-100 pr-9 font-mono font-semibold tracking-wide text-indigo-700 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal"
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm" aria-hidden>🔒</span>
@@ -460,27 +518,45 @@ export default function ContractForm({
           )}
         </p>
         <Grid>
-          {auto("roomRental", t("房租 (Advance Rental) RM", "Rent (Advance Rental) RM"), "number", {
-            invalid: errors.rent,
-            hint: listing && !(listing.roomRental && listing.roomRental > 0) ? t("这间房还没设定租金，请自己填", "No listed rent for this room — please enter it") : undefined,
-          })}
-          <Field label={t("车位 (可选)", "Carpark (optional)")}>
-            <select className="input" value={form.carparkRoomCode} onChange={(e) => set("carparkRoomCode", e.target.value)}>
-              <option value="">-- {t("没有车位", "No Carpark")} --</option>
-              {vacantCarparks.map((r) => (
-                <option key={r.roomCode} value={r.roomCode}>
-                  {r.roomCode} ({r.propertyName})
-                </option>
-              ))}
-            </select>
-          </Field>
-          {auto("carparkRental", t("车位租金 RM", "Carpark RM"))}
-          {auto("securityDeposit", t("押金 Security RM", "Security Deposit RM"))}
-          {auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
+          {!carparkOnly &&
+            auto("roomRental", t("房租 (Advance Rental) RM", "Rent (Advance Rental) RM"), "number", {
+              invalid: errors.rent,
+              hint: listing && !(listing.roomRental && listing.roomRental > 0) ? t("这间房还没设定租金，请自己填", "No listed rent for this room — please enter it") : undefined,
+            })}
+          {kind === "ROOM_CARPARK" && (
+            <Field label={t("车位", "Carpark")}>
+              <select
+                className={`input ${errors.carpark ? "border-red-400 ring-1 ring-red-300" : ""}`}
+                value={form.carparkRoomCode}
+                onChange={(e) => {
+                  set("carparkRoomCode", e.target.value);
+                  setErrors((x) => ({ ...x, carpark: false }));
+                }}
+              >
+                <option value="">-- {t("请选车位", "Pick a carpark")} --</option>
+                {vacantCarparks.map((r) => (
+                  <option key={r.roomCode} value={r.roomCode}>
+                    {r.roomCode} ({r.propertyName})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {kind !== "ROOM" &&
+            auto("carparkRental", carparkOnly ? t("车位租金 (Advance Rental) RM", "Carpark Rent (Advance Rental) RM") : t("车位租金 RM", "Carpark RM"), "number", {
+              invalid: carparkOnly && errors.rent,
+              hint:
+                carparkOnly && listing && !(Number(values.carparkRental) > 0) && !manual.has("carparkRental")
+                  ? t("这个车位还没设定租金，请自己填", "No listed rent for this carpark — please enter it")
+                  : undefined,
+            })}
+          {!carparkOnly && auto("securityDeposit", t("押金 Security RM", "Security Deposit RM"))}
+          {!carparkOnly && auto("utilitiesDeposit", t("水电押 Utilities RM", "Utilities Deposit RM"))}
           {auto("accessCardDeposit", t("门卡押 RM", "Access Card RM"))}
-          {auto("adminFee", "Admin Fee RM")}
+          {!carparkOnly && auto("adminFee", "Admin Fee RM")}
         </Grid>
         {/* Pro-rata: off unless ticked — only then does a pro-rata bill go into the payments. */}
+        {!carparkOnly && (
         <div className={`rounded-lg border px-3 py-2.5 ${prorataOn ? "border-brand/40 bg-brand-light/30" : "border-gray-200"}`} data-tour="contract-prorata">
           <label className={`flex items-start gap-2.5 text-sm ${prorataOk ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
             <input
@@ -541,6 +617,8 @@ export default function ContractForm({
             </div>
           )}
         </div>
+        )}
+        {!carparkOnly && (
         <div className="mt-1 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 text-xs leading-relaxed text-gray-700">
           <div className="mb-1 font-semibold text-gray-800">
             {listing
@@ -559,6 +637,7 @@ export default function ContractForm({
             ⚠️ {t("如果金额不对，请自行更改。", "If an amount is wrong, please change it yourself.")}
           </div>
         </div>
+        )}
         <div className="mt-1 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2.5 text-sm">
           <span className="text-gray-600">{t("交钥匙前总共要收", "Total to collect before key handover")}</span>
           <b className="text-base text-brand">{fmtMoney(total)}</b>
@@ -649,6 +728,10 @@ export default function ContractForm({
 
       {/* 5. Utilities + remarks */}
       <Section n={5} title={t("水电项目 & 备注", "Utilities & Remarks")} tour="contract-utils">
+        {carparkOnly ? (
+          <div className="text-xs text-gray-500">{t("只租车位没有水电项目", "A carpark-only contract has no utilities")}</div>
+        ) : (
+        <>
         <div className="text-xs text-gray-500">{t("勾了才写进合同", "Only checked items go into the contract")}</div>
         <div className="flex flex-col gap-1">
           {(
@@ -672,6 +755,8 @@ export default function ContractForm({
             </label>
           ))}
         </div>
+        </>
+        )}
         <Field label={t("备注", "Remarks")} wide>
           <input className="input" value={form.remarks} onChange={(e) => set("remarks", e.target.value)} />
         </Field>

@@ -43,6 +43,7 @@
 - 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样
 - 只影响新开的合同；已经开好的合同不变；续约照旧（押金带过去）
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
+- **租什么**：开新合同先选「只租房间」「房间 + 车位」「只租车位」。**只租车位** = 车位当作合同的房间（`Room.isCarpark`），只收 **车位租金 + 门卡押**（`CARPARK_ONLY_ITEMS`，`src/lib/billBreakdown.ts`）：没有押金、水电押、Admin Fee、Pro-rata、水电项目；预付租金 = 1 个月车位租金；每月只开车位单，不开房租单（`monthlyRentJob`）；佣金照第 6 条（月租 = 车位租金）
 - 续约行政费 RM200、迟交 RM30/天、其他罚款：`src/lib/config.ts` 的 `FEES`
 
 ## 3. Pro-rata — `prorataFor`、`prorataAllowed`（`src/lib/contractDefaults.ts`）

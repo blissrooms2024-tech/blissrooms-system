@@ -92,6 +92,31 @@ async function handlePOST(req: NextRequest) {
     );
   }
 
+  // 只租车位: the contract's room is the carpark itself. What a carpark-only contract owes is
+  // just 车位租金 + 门卡押 (CARPARK_ONLY_ITEMS in lib/billBreakdown.ts), so the rent goes in
+  // carparkRental and room rent / 押金 / 水电押 / Admin Fee / Pro-rata / 水电 are cleared — kept,
+  // they'd print on the agreement but never be collected.
+  if (room.isCarpark) {
+    if (d.carparkRoomCode) {
+      return NextResponse.json({ success: false, message: "只租车位的合同不能再加另一个车位" }, { status: 400 });
+    }
+    d.carparkRental = d.carparkRental > 0 ? d.carparkRental : d.roomRental;
+    d.roomRental = 0;
+    d.securityDeposit = 0;
+    d.utilitiesDeposit = 0;
+    d.adminFee = 0;
+    d.prorataAmount = 0;
+    d.prorataDueDate = undefined;
+    d.utilElectric = false;
+    d.utilAircond = false;
+    d.utilDryer = false;
+    if (!(d.carparkRental > 0)) {
+      return NextResponse.json({ success: false, message: "请填车位租金" }, { status: 400 });
+    }
+  } else if (!(d.roomRental > 0)) {
+    return NextResponse.json({ success: false, message: "请填房租" }, { status: 400 });
+  }
+
   const tenant = await prisma.user.findUnique({ where: { userCode: d.tenantCode } });
   // Anyone's account can be the tenant (an Agent renting a room too); they get the 租客 identity.
   if (!tenant || tenant.status === "PENDING") {
@@ -182,7 +207,8 @@ async function handlePOST(req: NextRequest) {
       carparkRental: d.carparkRental,
       securityDeposit: d.securityDeposit,
       utilitiesDeposit: d.utilitiesDeposit,
-      earnestDeposit: d.roomRental,
+      // The booking holds the first month: the room's rent, or the carpark's on 只租车位.
+      earnestDeposit: room.isCarpark ? d.carparkRental : d.roomRental,
       accessCardDeposit: d.accessCardDeposit,
       adminFee: d.adminFee,
       prorataAmount: d.prorataAmount,
