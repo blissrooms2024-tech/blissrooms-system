@@ -7,13 +7,13 @@ import { stillOwedOnBills } from "@/lib/contractMoney";
 import { AUTO_LETTER_TRIGGER, autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { tidyContractBills } from "@/lib/allocatePayment";
 import { myDay, todayMY } from "@/lib/tenure";
-import { FINE_PER_DAY, LIVE_CONTRACT_STATUSES, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
+import { FINE_PER_DAY, LIVE_CONTRACT_STATUSES, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday } from "@/lib/lateFees";
 
 const DAY = 24 * 3600 * 1000;
 
 /** Vercel Cron hits this daily — the rules are docs/RULES.md 第 8 条, all in lib/lateFees:
- * - rent / carpark late: RM30 a day per contract (one LATE_FEE row a day, tied to its oldest
- *   overdue rent / carpark bill), idempotent per contract per Malaysian day;
+ * - rent / carpark late: RM30 a day per contract, added to the contract's one open LATE_FEE bill
+ *   (tied to its oldest overdue rent / carpark bill), idempotent per contract per Malaysian day;
  * - every other overdue bill (deposits, admin fee, usage, other): a reminder on day 1, then
  *   every 3 days — never a fine;
  * - rent specifically escalates: the formal warning letter on day 2, the termination notice on day 5
@@ -100,29 +100,58 @@ export async function GET(req: NextRequest) {
     if (finedToday) continue;
 
     const lateTypes = [...new Set(live.filter((b) => b.contractId === bill.contractId && overdueActionFor(b.type) === "FINE").map((b) => b.type))];
-    const lateFeeCode = await newId("PY");
-    await prisma.payment.create({
-      data: {
-        paymentCode: lateFeeCode,
-        contractId: bill.contractId,
-        roomCode: bill.roomCode,
-        tenantId: bill.tenantId,
-        tenantName: bill.tenantName,
-        periodMonth: bill.periodMonth,
-        type: "LATE_FEE",
-        amountDue: FINE_PER_DAY,
-        amountPaid: 0,
-        dueDate: feeDay,
-        status: "PENDING",
-        relatedPaymentId: bill.id,
-        recordedBy: "System (Cron)",
-        notes: `迟交罚款 ${today} - 账单 ${bill.paymentCode} (${PAYMENT_TYPE_LABELS[bill.type] ?? bill.type}${bill.periodMonth ? " " + bill.periodMonth : ""})`,
-      },
+    // One fine bill per contract that grows RM30 a day (lib/lateFees fineBillPlan): the tenant
+    // pays every day with one transfer and one slip.
+    const openFines = await prisma.payment.findMany({
+      where: { contractId: bill.contractId, type: "LATE_FEE", status: "PENDING", relatedPaymentId: { not: null }, receiptLink: null },
+      select: { id: true, paymentCode: true, amountDue: true, notes: true },
     });
+    const plan = fineBillPlan(openFines.map((f) => ({ id: f.id, paymentCode: f.paymentCode, amountDue: Number(f.amountDue) })), FINE_PER_DAY);
+    const billLabel = `账单 ${bill.paymentCode} (${PAYMENT_TYPE_LABELS[bill.type] ?? bill.type}${bill.periodMonth ? " " + bill.periodMonth : ""})`;
+    let lateFeeCode: string;
+    if (plan.keepId) {
+      const keep = openFines.find((f) => f.id === plan.keepId)!;
+      lateFeeCode = keep.paymentCode;
+      const merged = openFines.filter((f) => plan.mergeIds.includes(f.id)).map((f) => f.paymentCode);
+      if (plan.mergeIds.length) await prisma.payment.deleteMany({ where: { id: { in: plan.mergeIds } } });
+      const since = /罚款 (\d{4}-\d{2}-\d{2}) 起/.exec(keep.notes ?? "")?.[1] ?? /迟交罚款 (\d{4}-\d{2}-\d{2})/.exec(keep.notes ?? "")?.[1] ?? today;
+      await prisma.payment.update({
+        where: { id: keep.id },
+        data: {
+          amountDue: plan.amountDue,
+          // Today, so the job knows this contract is already fined today.
+          dueDate: feeDay,
+          relatedPaymentId: bill.id,
+          periodMonth: bill.periodMonth,
+          notes: `迟交罚款 ${since} 起，每天 RM${FINE_PER_DAY}，到 ${today} - ${billLabel}${merged.length ? ` · 合并了 ${merged.join(", ")}` : ""}`,
+        },
+      });
+    } else {
+      lateFeeCode = await newId("PY");
+      await prisma.payment.create({
+        data: {
+          paymentCode: lateFeeCode,
+          contractId: bill.contractId,
+          roomCode: bill.roomCode,
+          tenantId: bill.tenantId,
+          tenantName: bill.tenantName,
+          periodMonth: bill.periodMonth,
+          type: "LATE_FEE",
+          amountDue: FINE_PER_DAY,
+          amountPaid: 0,
+          dueDate: feeDay,
+          status: "PENDING",
+          relatedPaymentId: bill.id,
+          recordedBy: "System (Cron)",
+          notes: `迟交罚款 ${today} 起，每天 RM${FINE_PER_DAY}，到 ${today} - ${billLabel}`,
+        },
+      });
+    }
     await notifyTenantLateFee(
       tenant,
       { paymentCode: lateFeeCode, contractCode: bill.contract.contractCode, roomCode: bill.roomCode, type: "LATE_FEE", amountDue: FINE_PER_DAY, amountPaid: 0 },
-      lateTypes
+      lateTypes,
+      plan.amountDue
     );
     charged++;
   }

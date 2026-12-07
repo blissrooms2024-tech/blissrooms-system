@@ -123,7 +123,7 @@ export default function PayTogether({ contractCode, bills, onDone }: { contractC
         <p className="mt-1 text-xs text-amber-700">
           {amountN < total
             ? t(`比总额少 ${fmtMoney(total - amountN)}，先付最旧的账单，剩下的之后要再付。`, `${fmtMoney(total - amountN)} less than the total — the oldest bills are paid first; the rest is still due.`)
-            : t(`比总额多 ${fmtMoney(amountN - total)}，多出的会抵下次账单。`, `${fmtMoney(amountN - total)} more than the total — the extra goes to your next bills.`)}
+            : t(`比总额多 ${fmtMoney(amountN - total)}，多出的先付你其他还没付的账单（例如迟交罚款），再有剩就抵下次账单。`, `${fmtMoney(amountN - total)} more than the total — the extra pays your other unpaid bills (e.g. late penalties) first, then your next bills.`)}
         </p>
       )}
       <p className="mt-1.5 text-xs text-gray-600">{t("2. 选收据图片", "2. Choose the slip")}</p>

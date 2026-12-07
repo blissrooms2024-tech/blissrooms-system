@@ -93,3 +93,17 @@ export function dueReminderFor(days: number | null, slot: ReminderSlot): DueRemi
 
 /** Bill statuses still waiting for the tenant's money (a rejected slip still needs paying). */
 export const AWAITING_TENANT_STATUSES = ["PENDING", "REJECTED"] as const;
+
+// ── 罚款加在同一张单上 ── docs/RULES.md 第 8 条（Chloe 7/12/2026）─────────────────────
+/** An open fine bill the job made (LATE_FEE, still waiting for a slip). */
+export type OpenFine = { id: string; paymentCode: string; amountDue: number };
+
+/** Today's RM30 goes on the contract's one open fine bill, so the tenant pays all the days with
+ * one transfer and one slip — not a bill (and an upload) a day. Older open fine bills from before
+ * this rule are folded into it. No open fine bill (none yet, or the last one is paid / being
+ * reviewed) → a new one. Keeps the oldest bill number, so re-runs pick the same one. */
+export function fineBillPlan(open: OpenFine[], add: number): { keepId: string | null; amountDue: number; mergeIds: string[] } {
+  const sorted = [...open].sort((a, b) => a.paymentCode.localeCompare(b.paymentCode));
+  const totalC = sorted.reduce((s, f) => s + Math.round(f.amountDue * 100), 0) + Math.round(add * 100);
+  return { keepId: sorted[0]?.id ?? null, amountDue: totalC / 100, mergeIds: sorted.slice(1).map((f) => f.id) };
+}

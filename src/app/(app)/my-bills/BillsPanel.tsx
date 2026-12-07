@@ -412,7 +412,7 @@ export default function BillsPanel({ contractCode }: { contractCode: string }) {
                         <p className="mb-1.5 text-xs text-amber-700">
                           {slipAmountOf(b.id) < b.amountDue
                             ? t(`比账单少 ${fmt(b.amountDue - slipAmountOf(b.id))}，剩下的之后要再付。`, `${fmt(b.amountDue - slipAmountOf(b.id))} less than the bill — the rest is still due.`)
-                            : t(`比账单多 ${fmt(slipAmountOf(b.id) - b.amountDue)}，多出的会抵下次账单。`, `${fmt(slipAmountOf(b.id) - b.amountDue)} more than the bill — the extra goes to your next bills.`)}
+                            : t(`比账单多 ${fmt(slipAmountOf(b.id) - b.amountDue)}，多出的先付你其他还没付的账单（例如迟交罚款），再有剩就抵下次账单。`, `${fmt(slipAmountOf(b.id) - b.amountDue)} more than the bill — the extra pays your other unpaid bills (e.g. late penalties) first, then your next bills.`)}
                         </p>
                       )}
                       <div className="mb-1 text-xs text-gray-600">{t("2. 选收据图片", "2. Choose the slip")}</div>

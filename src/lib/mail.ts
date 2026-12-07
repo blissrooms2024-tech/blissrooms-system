@@ -421,18 +421,18 @@ export async function notifyTenantPaymentReminder(
 
 /** Daily cron: today's RM30 fine for a contract with rent / carpark overdue — one a day per
  * contract however many of those bills are late (docs/RULES.md 第 8 条). */
-export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, lateTypes: string | string[]) {
+export async function notifyTenantLateFee(tenant: { name: string; email: string }, bill: BillInfo, lateTypes: string | string[], totalFine = bill.amountDue) {
   if (await contractAwaitingApproval(bill.contractCode)) return null; // held until Admin approves
   const types = (Array.isArray(lateTypes) ? lateTypes : [lateTypes]).map((t) => typeLabel(t));
   const what = types.length > 1 ? `${types.slice(0, -1).join(", ")} and ${types[types.length - 1]} bills are` : `${types[0] ?? "Room Rental"} bill is`;
   const html = wrap(
     "Late Payment Penalty",
     `<p>Hi ${tenant.name},</p>
-     <p>Your <b>${what}</b> overdue, so today's late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.</p>
+     <p>Your <b>${what}</b> overdue, so today's late payment penalty of RM${bill.amountDue.toFixed(2)} has been charged.${totalFine > bill.amountDue ? ` All the penalty days are on one bill — <b>RM${totalFine.toFixed(2)}</b> in total so far — so you can pay them with one transfer and one slip.` : ""}</p>
      <p>Under your tenancy agreement this penalty is charged for each day of delayed payment — please upload the transaction slip for the overdue bill${types.length > 1 ? "s" : ""} and the penalty as soon as possible to avoid further charges.</p>
      <p><a href="${APP_URL}/my-tenancy" style="background:#c0392b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Handle Now</a></p>`
   );
-  return send(tenant.email, `Bliss Rooms — Late Payment Penalty RM${bill.amountDue.toFixed(2)}`, html, "LateFee", bill.paymentCode, "system-cron");
+  return send(tenant.email, `Bliss Rooms — Late Payment Penalty RM${totalFine.toFixed(2)}`, html, "LateFee", bill.paymentCode, "system-cron");
 }
 
 /** Admin-triggered formal warning letter (House Rules violation, repeated lateness, etc.) — free-text body. */

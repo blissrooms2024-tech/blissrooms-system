@@ -639,8 +639,8 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
                         `${fmtMoney(-diff)} short: the money pays the oldest bills first; the rest stays open and the tenant is emailed to pay ${fmtMoney(-diff)}.`
                       )
                     : t(
-                        `多了 ${fmtMoney(diff)}：多出的记为预收余额，下次账单自动抵扣。如果是同一笔钱记了两次，请改金额或拒绝。`,
-                        `${fmtMoney(diff)} extra: kept as credit for the next bills. If it's money already recorded, change the amount or reject.`
+                        `多了 ${fmtMoney(diff)}：多出的先付这份合同其他还没付的账单（例如迟交罚款，最旧的先付），再有剩记为预收余额。如果是同一笔钱记了两次，请改金额或拒绝。`,
+                        `${fmtMoney(diff)} extra: pays the contract's other unpaid bills first (late penalties …, oldest first), the rest is kept as credit. If it's money already recorded, change the amount or reject.`
                       )}
                 </p>
               )}

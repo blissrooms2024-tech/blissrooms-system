@@ -14,7 +14,7 @@ import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } fro
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
 import { roomRef, unitRef } from "@/lib/roomRef";
-import { FINE_PER_DAY, billsToFine, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
+import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
@@ -937,4 +937,26 @@ test("交易单：批准时按实际收到的钱分（先付最旧的单，不�
   assert.deepEqual(splitSlipMoney([140000], 150000), { gotC: [140000], creditC: 10000 });
   // 一起付：房租 RM850 + 车位 RM130，只转 RM900 → 房租付清，车位收 RM50
   assert.deepEqual(splitSlipMoney([85000, 13000], 90000), { gotC: [85000, 5000], creditC: 0 });
+});
+
+test("罚款加在同一张单上：一笔转账、一张交易单付全部天数", () => {
+  // 第 1 天：还没有罚款单 → 开一张 RM30
+  assert.deepEqual(fineBillPlan([], FINE_PER_DAY), { keepId: null, amountDue: 30, mergeIds: [] });
+  // 第 2 天：那张还没付 → 同一张变 RM60
+  assert.deepEqual(fineBillPlan([{ id: "a", paymentCode: "PY-0100", amountDue: 30 }], FINE_PER_DAY), { keepId: "a", amountDue: 60, mergeIds: [] });
+  // 以前一天一张的（RM30 × 2）→ 合并成最旧那张，加今天 = RM90
+  assert.deepEqual(
+    fineBillPlan(
+      [
+        { id: "b", paymentCode: "PY-0102", amountDue: 30 },
+        { id: "a", paymentCode: "PY-0100", amountDue: 30 },
+      ],
+      FINE_PER_DAY
+    ),
+    { keepId: "a", amountDue: 90, mergeIds: ["b"] }
+  );
+  // 多转的钱：交易单的单付完，剩下的再付其他没付的单（罚款），最后才记预收余额
+  const own = splitSlipMoney([150000], 156000);
+  assert.deepEqual(own, { gotC: [150000], creditC: 6000 });
+  assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
 });

@@ -7,8 +7,10 @@
  *  - only part → the part becomes its own Paid row and the bill stays open for the rest (the
  *    tenant uploads a slip for the balance);
  *  - nothing left for a bill → it goes back to waiting for a slip;
- *  - more than everything owed → the extra is the 预收余额 (taken off the next bills).
- * More than what's owed, or a bill that's already settled, is asked about first (可能重复).
+ *  - more than the slip's bills → the extra pays the contract's other open bills (罚款 …), oldest
+ *    first — a tenant often sends one transfer for everything (Chloe 7/12/2026);
+ *  - more than everything the contract owes → the rest is the 预收余额 (taken off the next bills).
+ * More than everything owed, or a bill that's already settled, is asked about first (可能重复).
  */
 import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
@@ -63,6 +65,12 @@ export async function approveSlip(ids: string[], received: number | null, force:
     ])
   );
   const totalOwedC = [...owedC.values()].reduce((s, v) => s + v, 0);
+  // The contract's other bills still waiting for money (罚款 …): money beyond the bills on the
+  // slip pays these first, oldest first — a tenant often sends one transfer for everything.
+  const others = payments
+    .filter((p) => !ids.includes(p.id) && isBill(p) && (p.status === "PENDING" || p.status === "REJECTED") && (owedOnBills.get(p.paymentCode) ?? 0) > 0)
+    .sort((a, b) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity) || a.paymentCode.localeCompare(b.paymentCode));
+  const othersOwedC = others.reduce((s, p) => s + owedOnBills.get(p.paymentCode)!, 0);
   // What was received: Admin's number; else what the tenant said; else (older slips) the bills' amounts.
   // (The tenant's number is for the whole slip — only when every bill on it is approved here.)
   const sameSlipLeft = payments.some(
@@ -81,12 +89,13 @@ export async function approveSlip(ids: string[], received: number | null, force:
         message: `${paymentTypeLabel(settled.type, settled.customLabel)}已经付清了，这张交易单可能跟已经记过的收款重复（Agent 的收款或别的交易单）。批准的话，钱会记为预收余额。`,
       };
     }
-    if (receivedC > totalOwedC) {
+    if (receivedC > totalOwedC + othersOwedC) {
+      const allC = totalOwedC + othersOwedC;
       return {
         success: false,
         needsConfirm: true,
         status: 409,
-        message: `收到 ${fmtMoney(rm(receivedC))}，比还欠的 ${fmtMoney(rm(totalOwedC))} 多 ${fmtMoney(rm(receivedC - totalOwedC))} — 可能已经记过了（Agent 的收款或别的交易单）。批准的话，多出的记为预收余额（下次账单自动抵扣）。`,
+        message: `收到 ${fmtMoney(rm(receivedC))}，比这份合同全部还欠的 ${fmtMoney(rm(allC))} 多 ${fmtMoney(rm(receivedC - allC))} — 可能已经记过了（Agent 的收款或别的交易单）。批准的话，${othersOwedC > 0 ? "先付清其他没付的账单，" : ""}多出的记为预收余额（下次账单自动抵扣）。`,
       };
     }
   }
@@ -94,7 +103,6 @@ export async function approveSlip(ids: string[], received: number | null, force:
   const now = new Date();
   const reviewed = { reviewedBy: reviewer, reviewedAt: now };
   const split = splitSlipMoney(ordered.map((b) => owedC.get(b.id)!), receivedC);
-  const leftC = split.creditC;
   const paid: typeof ordered = [];
   const short: { bill: (typeof ordered)[number]; gotC: number; stillC: number }[] = [];
   for (const [i, b] of ordered.entries()) {
@@ -112,39 +120,7 @@ export async function approveSlip(ids: string[], received: number | null, force:
       short.push({ bill: b, gotC, stillC: needC - gotC });
       continue;
     }
-    if (gotC > 0) {
-      // The part received is its own Paid row of the same bill; the bill keeps the rest.
-      const code = await newId("PY");
-      await prisma.payment.create({
-        data: {
-          paymentCode: code,
-          contractId: b.contractId,
-          roomCode: b.roomCode,
-          tenantId: b.tenantId,
-          tenantName: b.tenantName,
-          type: b.type,
-          customLabel: b.customLabel,
-          periodMonth: b.periodMonth,
-          amountDue: rm(gotC),
-          amountPaid: rm(gotC),
-          dueDate: b.dueDate,
-          paidDate: b.paidDate ?? now,
-          status: "Paid",
-          method: b.method,
-          receiptLink: b.receiptLink,
-          recordedBy: b.recordedBy,
-          notes: `部分付款 · 账单 ${b.paymentCode}`,
-          ...reviewed,
-        },
-      });
-      await prisma.payment.update({
-        where: { id: b.id },
-        data: {
-          amountDue: rm(cents(b.amountDue) - gotC),
-          notes: withNote(b.notes, `已付 RM${rm(gotC).toFixed(2)}（${code}），剩下这些`),
-        },
-      });
-    }
+    if (gotC > 0) await payPart(b, gotC, now, reviewed);
     // Back to waiting for a slip, for what's left.
     await prisma.payment.update({
       where: { id: b.id },
@@ -159,6 +135,35 @@ export async function approveSlip(ids: string[], received: number | null, force:
       },
     });
     short.push({ bill: b, gotC, stillC: needC - gotC });
+  }
+  // What's left after the slip's own bills: the contract's other open bills, oldest first.
+  const extra = splitSlipMoney(others.map((p) => owedOnBills.get(p.paymentCode)!), split.creditC);
+  const leftC = extra.creditC;
+  const alsoPaid: { bill: (typeof others)[number]; gotC: number; stillC: number }[] = [];
+  const slipRef = ordered[0];
+  for (const [i, o] of others.entries()) {
+    const gotC = extra.gotC[i];
+    if (gotC <= 0) continue;
+    const needC = owedOnBills.get(o.paymentCode)!;
+    const how = `用交易单 ${ordered.map((b) => b.paymentCode).join(", ")} 多出的钱付`;
+    if (gotC >= needC) {
+      await prisma.payment.update({
+        where: { id: o.id },
+        data: {
+          status: "Paid",
+          amountPaid: rm(needC),
+          paidDate: slipRef.paidDate ?? now,
+          receiptLink: slipRef.receiptLink,
+          method: slipRef.method,
+          reviewNote: null,
+          notes: withNote(o.notes, how),
+          ...reviewed,
+        },
+      });
+    } else {
+      await payPart({ ...o, receiptLink: slipRef.receiptLink, method: slipRef.method, paidDate: slipRef.paidDate ?? now }, gotC, now, reviewed, how);
+    }
+    alsoPaid.push({ bill: o, gotC, stillC: needC - gotC });
   }
   if (leftC > 0) {
     await prisma.payment.create({
@@ -193,6 +198,15 @@ export async function approveSlip(ids: string[], received: number | null, force:
           reviewer
         );
       }
+      for (const a of alsoPaid.filter((a) => a.stillC === 0)) {
+        await notifyTenantBillReviewed(
+          tenant,
+          { paymentCode: a.bill.paymentCode, contractCode: c.contractCode, roomCode: a.bill.roomCode, type: a.bill.type, amountDue: Number(a.bill.amountDue), amountPaid: rm(a.gotC), periodMonth: a.bill.periodMonth },
+          true,
+          null,
+          reviewer
+        );
+      }
       for (const s of short) {
         await notifyTenantSlipShort(
           tenant,
@@ -206,6 +220,47 @@ export async function approveSlip(ids: string[], received: number | null, force:
   const parts = [`收到 ${fmtMoney(rm(receivedC))}`];
   if (paid.length) parts.push(`${paid.length} 张已付清`);
   if (short.length) parts.push(`${short.map((s) => `${paymentTypeLabel(s.bill.type, s.bill.customLabel)}还欠 ${fmtMoney(rm(s.stillC))}`).join("、")}（已通知租客）`);
+  if (alsoPaid.length)
+    parts.push(
+      `多出的付了 ${alsoPaid.map((a) => `${paymentTypeLabel(a.bill.type, a.bill.customLabel)} ${fmtMoney(rm(a.gotC))}${a.stillC > 0 ? `（还欠 ${fmtMoney(rm(a.stillC))}）` : ""}`).join("、")}`
+    );
   if (leftC > 0) parts.push(`多出 ${fmtMoney(rm(leftC))} 记为预收余额`);
   return { success: true, message: `✅ ${parts.join(" · ")}` };
+}
+
+type Bill = Awaited<ReturnType<typeof prisma.payment.findMany>>[number];
+
+/** Part of a bill paid: that part becomes its own Paid row of the same bill, and the bill keeps
+ * the rest (still open). */
+async function payPart(b: Bill, gotC: number, now: Date, reviewed: { reviewedBy: string; reviewedAt: Date }, how?: string) {
+  const code = await newId("PY");
+  await prisma.payment.create({
+    data: {
+      paymentCode: code,
+      contractId: b.contractId,
+      roomCode: b.roomCode,
+      tenantId: b.tenantId,
+      tenantName: b.tenantName,
+      type: b.type,
+      customLabel: b.customLabel,
+      periodMonth: b.periodMonth,
+      amountDue: rm(gotC),
+      amountPaid: rm(gotC),
+      dueDate: b.dueDate,
+      paidDate: b.paidDate ?? now,
+      status: "Paid",
+      method: b.method,
+      receiptLink: b.receiptLink,
+      recordedBy: b.recordedBy,
+      notes: `部分付款 · 账单 ${b.paymentCode}${how ? ` · ${how}` : ""}`,
+      ...reviewed,
+    },
+  });
+  await prisma.payment.update({
+    where: { id: b.id },
+    data: {
+      amountDue: rm(cents(b.amountDue) - gotC),
+      notes: withNote(b.notes, `已付 RM${rm(gotC).toFixed(2)}（${code}），剩下这些`),
+    },
+  });
 }
