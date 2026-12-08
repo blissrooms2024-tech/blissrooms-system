@@ -549,7 +549,7 @@ export default function TodayTodo({
           {t("全部处理完了，今天没有待办", "All done — nothing waiting today")}
         </p>
       ) : (
-        <ul className="grid gap-2 md:grid-cols-2 md:items-start">
+        <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:items-start">
           {rows.map((r) => {
             const isOpen = open.includes(r.key);
             const left = r.count - r.items.length;
