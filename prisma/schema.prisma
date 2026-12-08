@@ -576,6 +576,11 @@ model MaintenanceRequest {
   status      MaintenanceStatus @default(SUBMITTED)
   assignedTo  String?
   adminNote   String?
+  /// Who opened it: the logged-in account (an Admin on the 报修 page, or the tenant / Agent / Admin
+  /// from the contract) and the role they were using. Older requests: filled from the 活动记录.
+  createdById   String?
+  createdByName String?
+  createdByRole String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   resolvedAt  DateTime?

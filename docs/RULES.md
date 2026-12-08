@@ -337,6 +337,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 「编辑」可以改报修在哪里（以前挂错房间的可以改回「整个单位」或「公共区域」）；改了就跟着新的房间重新找合同 | `PATCH /api/maintenance/[id]` 的 `location` | |
 | 报修步骤：已提交 → 已受理 → 处理中 → **完成（待审核）→ 审核通过（已完成）**。员工师傅自己按「完成」；外包的由 Admin 在报修页按「完成（交去审核）」，检查好再按「审核通过 · 已完成」（5/12/2026 定） | `PATCH /api/maintenance/[id]` 的 `status` | |
 | 租客自己报修照旧：一定是自己合同的房间 | — | |
+| **记下谁开的**：每张报修记下开单的账号和用的身份（哪一个 Admin、租客、Agent），报修页卡片显示「开单：名字（身份）」。以前的报修从活动记录补上，找不到的显示「不知道（旧的报修）」（Chloe 8/12/2026 定） | `MaintenanceRequest.createdByName` | 开单：Tan Phui Yian（Admin） |
 | 维修费照旧记在那个单位的支出（第 20 条的维修工钱也一样） | — | |
 
 ## 22. 共用电表怎么分（抄表开单）— `src/lib/utilitySplit.ts`（`splitUsage`、`sharedPayers`）、`src/lib/utilityBilling.ts`（`getTenancies`）

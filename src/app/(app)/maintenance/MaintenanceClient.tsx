@@ -9,7 +9,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import StepTimeline, { TimelineStep } from "@/components/StepTimeline";
 import { useLanguage } from "@/components/LanguageProvider";
 import UnitRoomSelect, { EMPTY_PICK, pickOf, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
-import { maintenanceStatusLabel } from "@/lib/config";
+import { ROLE_LABELS, maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
@@ -31,6 +31,9 @@ interface MaintenanceRow {
   assignedTo: string | null;
   adminNote: string | null;
   createdAt: string;
+  /** Who opened it (account name + the role they were using). */
+  createdByName: string | null;
+  createdByRole: string | null;
   resolvedAt: string | null;
   workerType: "IN_HOUSE" | "OUTSOURCED" | null;
   assignedWorkerId: string | null;
@@ -396,6 +399,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                   <div className="min-w-[220px] flex-1">
                     <div className="text-xs text-gray-400">
                       🧾 {r.requestCode} · {t("收到日期", "Received")} {fmtDate(r.createdAt)}
+                      {" · "}
+                      {t("开单", "Opened by")}：{r.createdByName ? `${r.createdByName}${r.createdByRole ? `（${ROLE_LABELS[r.createdByRole] ?? r.createdByRole}）` : ""}` : t("不知道（旧的报修）", "unknown (older request)")}
                     </div>
                     <div className="text-sm font-semibold">
                       {r.contractCode && (

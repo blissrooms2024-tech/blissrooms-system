@@ -74,7 +74,7 @@ async function handlePOST(req: NextRequest) {
 
   const { contractCode, ...data } = place;
   await prisma.maintenanceRequest.create({
-    data: { requestCode, ...data, title: d.title, description: d.description, photos: photoUrls },
+    data: { requestCode, ...data, title: d.title, description: d.description, photos: photoUrls, createdById: user.sub, createdByName: user.name, createdByRole: user.role },
   });
 
   await notifyAdminsMaintenanceSubmitted(

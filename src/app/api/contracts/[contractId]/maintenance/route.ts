@@ -99,6 +99,9 @@ async function handlePOST(
       title: d.title,
       description: d.description,
       photos: photoUrls,
+      createdById: user.sub,
+      createdByName: user.name,
+      createdByRole: user.role,
     },
   });
 
