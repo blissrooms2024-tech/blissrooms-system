@@ -7,10 +7,11 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import Pill from "@/components/Pill";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
-import { IconCalendar, IconChat, IconCheck, IconChevronLeft, IconCopy, IconMapPin, IconPen, IconPlus, IconRefresh, IconTrash, IconUsers } from "@/components/icons";
-import { minutesText, timeText, whenText } from "@/lib/meetingText";
+import { IconCalendar, IconChat, IconCheck, IconChevronLeft, IconCopy, IconListCheck, IconMapPin, IconPen, IconPlus, IconRefresh, IconTrash, IconUsers } from "@/components/icons";
+import { dueText, minutesText, timeText, whenText } from "@/lib/meetingText";
 import type { MeetingDetail, Person } from "@/lib/meetings";
 import { IssueCard, IssueSheet, MeetingFormSheet, ROLE_LABEL, card } from "../ui";
+import AgendaTodoSheet from "../AgendaTodoSheet";
 
 const REFRESH_MS = 20_000;
 
@@ -27,6 +28,7 @@ export default function MeetingClient({ code }: { code: string }) {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addingIssue, setAddingIssue] = useState(false);
+  const [givingTodos, setGivingTodos] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<"finish" | "delete" | null>(null);
   // Read inside load() (a stable callback) to know whether I'm in the middle of typing.
@@ -196,7 +198,15 @@ export default function MeetingClient({ code }: { code: string }) {
 
       {/* everyone's notes */}
       <section className={card}>
-        <h2 className="text-[15px] font-semibold text-gray-900">{t("会议内容", "Notes")}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-gray-900">{t("会议内容", "Notes")}</h2>
+          {m.can.giveTodos && (
+            <button type="button" onClick={() => setGivingTodos(true)} className="flex items-center gap-1 rounded-xl bg-brand-light px-3 py-2 text-sm font-semibold text-brand hover:brightness-95">
+              <IconListCheck size={16} />
+              {t("派待办", "To-dos")}
+            </button>
+          )}
+        </div>
         <p className="mb-3 text-xs text-gray-500">{t("每个人用自己的账号写自己的备注，合起来就是这次的会议记录。", "Everyone writes their own notes from their own account; together they're the record.")}</p>
 
         {m.can.write ? (
@@ -247,6 +257,34 @@ export default function MeetingClient({ code }: { code: string }) {
         </div>
         {open && <p className="mt-3 text-xs text-gray-400">{t("别人的备注每 20 秒自动更新。", "Others' notes refresh every 20 seconds.")}</p>}
       </section>
+
+      {/* to-dos given out from the agenda */}
+      {m.todos.length > 0 && (
+        <section className={card}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-gray-900">
+              {t(`这次派的待办 · ${m.todos.filter((x) => x.status === "OPEN").length}/${m.todos.length} 还没做`, `To-dos given out · ${m.todos.filter((x) => x.status === "OPEN").length}/${m.todos.length} open`)}
+            </h2>
+            <Link href="/todos" className="text-sm text-brand hover:underline">
+              {t("去待办", "Open to-dos")}
+            </Link>
+          </div>
+          <ul className="mt-1 divide-y divide-gray-100">
+            {m.todos.map((x) => (
+              <li key={x.code} className="flex items-start justify-between gap-2 py-2.5">
+                <span className="min-w-0">
+                  <span className={`block text-sm ${x.status === "DONE" ? "text-gray-400 line-through" : "text-gray-900"}`}>{x.title}</span>
+                  <span className="text-xs text-gray-500">
+                    {x.owner ?? t("负责人待确认", "Owner to be decided")}
+                    {x.dueDate ? t(` · ${dueText(x.dueDate)} 前`, ` · by ${dueText(x.dueDate)}`) : ""}
+                  </span>
+                </span>
+                {x.status === "DONE" ? <Pill tone="teal">{t("做好了", "Done")}</Pill> : <Pill tone="amber">{t("还没做", "Open")}</Pill>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* issues raised */}
       <section className={card}>
@@ -321,6 +359,7 @@ export default function MeetingClient({ code }: { code: string }) {
         </button>
       )}
 
+      {givingTodos && <AgendaTodoSheet open onClose={() => setGivingTodos(false)} meeting={m} myDraft={m.can.write ? draft : myNote?.body ?? ""} people={people} onSaved={load} />}
       {addingIssue && <IssueSheet open onClose={() => setAddingIssue(false)} people={people} meetingCode={m.code} onSaved={load} />}
       {editing && <MeetingFormSheet open onClose={() => setEditing(false)} people={people} me={m.me.id} meeting={m} onSaved={() => load()} />}
       <ConfirmDialog

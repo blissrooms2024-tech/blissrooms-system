@@ -193,7 +193,7 @@ export async function meetingDetail(s: SessionPayload, meetingCode: string) {
   const attending = m.attendees.some((a) => a.userId === s.sub);
   if (!isManager(s) && !attending) return null;
 
-  const [raised, closedHere, carried] = await Promise.all([
+  const [raised, closedHere, carried, todos] = await Promise.all([
     prisma.meetingIssue.findMany({ where: { meetingId: m.id }, orderBy: { createdAt: "asc" }, select: issueSelect }),
     prisma.meetingIssue.findMany({ where: { doneMeetingId: m.id, NOT: { meetingId: m.id } }, orderBy: { doneAt: "asc" }, select: issueSelect }),
     // Still open from earlier meetings — to go through at this one.
@@ -202,6 +202,13 @@ export async function meetingDetail(s: SessionPayload, meetingCode: string) {
       orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       take: 100,
       select: issueSelect,
+    }),
+    // To-dos given out at this meeting (会议议程 → 派待办).
+    prisma.todo.findMany({
+      where: { meetingCode: m.meetingCode },
+      orderBy: { createdAt: "asc" },
+      take: 200,
+      select: { todoCode: true, title: true, ownerId: true, owner: { select: { name: true } }, dueDate: true, status: true },
     }),
   ]);
 
@@ -232,6 +239,15 @@ export async function meetingDetail(s: SessionPayload, meetingCode: string) {
     raised: raised.map((i) => issueView(s, i)),
     closedHere: closedHere.map((i) => issueView(s, i)),
     carried: carried.map((i) => issueView(s, i)),
+    todos: todos.map((t) => ({
+      code: t.todoCode,
+      title: t.title,
+      ownerId: t.ownerId,
+      /** null = 待确认 */
+      owner: t.owner?.name ?? null,
+      dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
+      status: t.status as "OPEN" | "DONE",
+    })),
     me: { id: s.sub, name: s.name },
     attending,
     can: {
@@ -242,6 +258,9 @@ export async function meetingDetail(s: SessionPayload, meetingCode: string) {
       finish: canEdit && m.status === "OPEN",
       reopen: isManager(s) && m.status === "DONE",
       delete: isManager(s),
+      /** 派待办 from the agenda: for myself, or (Boss / Admin) for anyone */
+      giveTodos: attending || isManager(s),
+      giveTodosToOthers: isManager(s),
     },
   };
 }

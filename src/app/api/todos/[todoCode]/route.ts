@@ -14,8 +14,9 @@ const load = (todoCode: string) =>
     select: { id: true, title: true, note: true, dueDate: true, status: true, ownerId: true, createdById: true },
   });
 
-/** PATCH — tick done / reopen (the owner, whoever wrote it, Boss, Admin); change what it says or
- * when it's due (whoever wrote it, Boss, Admin); give it to someone else (Boss, Admin). */
+/** PATCH — tick done / reopen (the owner, whoever wrote it, Boss, Admin); change what it says
+ * (whoever wrote it, Boss, Admin); change when it's due (those, and the owner); give it to someone
+ * else, or back to 待确认 (Boss, Admin). */
 async function handlePATCH(req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!user || !canUseTodos(user)) return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
@@ -40,7 +41,18 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ success: true, message: `重新打开：${todo.title}` });
   }
 
-  if (!canEdit) return NextResponse.json({ success: false, message: "只有写这项待办的人或 Boss / Admin 可以改" }, { status: 403 });
+  // The owner may move the date of a to-do someone gave them — nothing else.
+  if (!canEdit) {
+    const onlyDate = Object.keys(d).every((k) => k === "dueDate") && d.dueDate !== undefined;
+    if (todo.ownerId !== user.sub || !onlyDate) return NextResponse.json({ success: false, message: "只有写这项待办的人或 Boss / Admin 可以改；你可以改期限" }, { status: 403 });
+    await prisma.todo.update({ where: { id: todo.id }, data: { dueDate: d.dueDate ? dayToDate(d.dueDate) : null } });
+    return NextResponse.json({ success: true, message: d.dueDate ? `期限改成 ${d.dueDate.slice(8, 10)}/${d.dueDate.slice(5, 7)}` : "已拿掉期限" });
+  }
+  if (d.unassigned) {
+    if (!manager) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改成待确认" }, { status: 403 });
+    await prisma.todo.update({ where: { id: todo.id }, data: { ownerId: null } });
+    return NextResponse.json({ success: true, message: "已改成负责人待确认" });
+  }
   let newOwner: { id: string; name: string; email: string } | null = null;
   if (d.ownerId && d.ownerId !== todo.ownerId) {
     if (!manager) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以把待办给别人" }, { status: 403 });

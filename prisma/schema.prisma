@@ -202,6 +202,8 @@ model User {
   meetingIssuesFollowed MeetingIssue[]    @relation("IssueFollowUp")
   todosOwned            Todo[]            @relation("TodoOwner")
   todosCreated          Todo[]            @relation("TodoCreator")
+  todoRepeatsOwned      TodoRepeat[]      @relation("TodoRepeatOwner")
+  todoRepeatsCreated    TodoRepeat[]      @relation("TodoRepeatCreator")
 
   @@index([role])
 }
@@ -1246,9 +1248,9 @@ model Todo {
   todoCode      String    @unique
   title         String
   note          String?
-  /// Who has to do it.
-  ownerId       String
-  owner         User      @relation("TodoOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  /// Who has to do it — empty = 待确认 (not decided yet; Boss / Admin give it to someone later).
+  ownerId       String?
+  owner         User?     @relation("TodoOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   /// The Malaysian day it's due, stored as UTC midnight like every other date-only field.
   dueDate       DateTime?
   /// OPEN | DONE
@@ -1259,11 +1261,44 @@ model Todo {
   createdById   String?
   createdBy     User?     @relation("TodoCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdByName String
+  /// The meeting it was given out at (会议议程 → 派待办), by meeting code; empty for ordinary to-dos.
+  meetingCode   String?
+  /// Made by a 每月重复 to-do (TodoRepeat), by its code; empty for one-off to-dos.
+  repeatCode    String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([ownerId, status])
   @@index([status, dueDate])
+  @@index([meetingCode])
+  @@index([repeatCode])
+}
+
+/// 每月重复的待办: on the 1st of every month (8am) it becomes that month's to-do, due on
+/// `dayOfMonth` (the last day in shorter months), and its owner gets an email.
+model TodoRepeat {
+  id            String    @id @default(cuid())
+  repeatCode    String    @unique
+  title         String
+  note          String?
+  /// Who does it each month — empty = 待确认.
+  ownerId       String?
+  owner         User?     @relation("TodoRepeatOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// 1–31
+  dayOfMonth    Int
+  /// First month it's given out, "2026-12".
+  startMonth    String
+  /// Last month it was given out, "2026-12" — so a month is never given out twice.
+  lastMonth     String?
+  active        Boolean   @default(true)
+  meetingCode   String?
+  createdById   String?
+  createdBy     User?     @relation("TodoRepeatCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([active])
 }
 
 /// A condo / apartment building. Every unit in it shows the building's 注意事项
