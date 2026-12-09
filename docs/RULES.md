@@ -474,7 +474,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 不列：已经有人订（`RESERVED`）、维修中、储物的房；测试、装修中、停用的单位；在设定里拿掉勾的单位 | `loadVacancy` | |
 | **楼盘顺序**（Chloe 9/12/2026 定）：Pixel City → Nikka City → Midah Ria Condominium → Cemara → Lestari → Lumayan → Majestic Maxim → Platinum Splendor → 1 World → Golden Triangle 1；名单以外的（Laman Midah，再来其他 A–Z）放后面 | `VACANCY_BUILDINGS`、`compareVacancyBuilding` | |
 | **同一个楼盘不管系统里怎样写，都合成一个**：先看楼盘代号，再看楼盘名字、单位名字、地址（单位还没放进楼盘也可以）；发出去用统一的名字 | `vacancyBuildingOf` | 1-World、One World → *1 World*；The Golden Triangle → *Golden Triangle 1*；Midah Ria Apartment → *Midah Ria Condominium* |
-| 每个楼盘里：单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09* |
+| 每个楼盘里：单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09*；同一个 Block 的单位，*Block C* 只写一次，下面接 *LVL 12*、*LVL 14* |
 | 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
 | 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
 

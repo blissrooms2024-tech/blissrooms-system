@@ -148,11 +148,14 @@ export function vacancyText(buildings: VacancyBuilding[], today: string, opts: {
     if (!units.length) continue;
     out.push("", `📍 *${(b.listingName ?? "").trim() || b.name}*`);
     if (opts.links !== false && b.mapsLink?.trim()) out.push(b.mapsLink.trim());
+    // Units are sorted Block → LVL, so a Block heading is written once, above its first LVL.
+    let block: string | null = null;
     for (const u of units) {
       const lv = levelOf(u.unitNo);
       const label = u.label?.trim() ? ` ${u.label.trim()}` : "";
       out.push("");
-      if (lv?.block) out.push(`*Block ${lv.block}*`);
+      if (lv?.block && lv.block !== block) out.push(`*Block ${lv.block}*`);
+      block = lv?.block ?? null;
       out.push(lv ? `*LVL ${lv.level}*${label}` : `*${u.unitName}*${label}`);
       for (const r of [...u.rooms].sort(byRoom)) out.push(roomLine(r));
     }
