@@ -96,38 +96,71 @@ export function useCodeText() {
   }, [codes]);
 }
 
-const PILL = "inline-block whitespace-nowrap rounded-md bg-indigo-50 px-1.5 py-px font-mono text-[11.5px] font-semibold tracking-wide text-indigo-700";
+const PILL_BASE = "inline-block whitespace-nowrap rounded-md bg-indigo-50 font-mono font-semibold tracking-wide text-indigo-700";
+const PILL = `${PILL_BASE} px-1.5 py-px text-[11.5px]`;
+/** `size="md"`: where the code is a card's title (it used to be the bold room number there). */
+const PILL_MD = `${PILL_BASE} px-2 py-0.5 text-[13.5px]`;
+
+type PillSize = "sm" | "md";
+/** `fallback`: true, or the classes the system code gets when there is no code (e.g. "font-semibold"). */
+type Fallback = boolean | string;
 
 /** The pill itself, for a code that's already known (e.g. returned by a search). */
-export function CodePill({ code, title = "Room code", className = "" }: { code: string | null | undefined; title?: string; className?: string }) {
+export function CodePill({ code, title = "Room code", className = "", size = "sm" }: { code: string | null | undefined; title?: string; className?: string; size?: PillSize }) {
   if (!code) return null;
   return (
-    <span title={title} className={`${PILL} ${className}`}>
+    <span title={title} className={`${size === "md" ? PILL_MD : PILL} ${className}`}>
       {code}
     </span>
   );
 }
 
+/** No code yet: the system code as plain text (fallback), else nothing. */
+function noCode(system: string | null | undefined, className: string, fallback: Fallback) {
+  if (!fallback || !system) return null;
+  return <span className={[className, typeof fallback === "string" ? fallback : ""].filter(Boolean).join(" ")}>{system}</span>;
+}
+
 /** Small pill with the Room code. Without one: nothing — or, with `fallback`, the system's room
  * code as plain text, so a row named by its room still says which room. */
-export default function RoomRef({ roomCode, className = "", fallback = false }: { roomCode: string | null | undefined; className?: string; fallback?: boolean }) {
+export default function RoomRef({
+  roomCode,
+  className = "",
+  fallback = false,
+  size = "sm",
+}: {
+  roomCode: string | null | undefined;
+  className?: string;
+  fallback?: Fallback;
+  size?: PillSize;
+}) {
   const refs = useRoomRefs();
   const ref = roomCode ? refs?.[roomCode] : undefined;
-  if (!ref) return fallback && roomCode ? <span className={className}>{roomCode}</span> : null;
+  if (!ref) return noCode(roomCode, className, fallback);
   return (
-    <span title={roomCode && roomCode !== ref ? `Room code（系统编号 ${roomCode}）` : "Room code"} className={`${PILL} ${className}`}>
+    <span title={roomCode && roomCode !== ref ? `Room code（系统编号 ${roomCode}）` : "Room code"} className={`${size === "md" ? PILL_MD : PILL} ${className}`}>
       {ref}
     </span>
   );
 }
 
-/** The same pill for a whole unit (楼盘代号-单位号码, e.g. PXC-2503); `fallback` as for RoomRef. */
-export function UnitRef({ propertyCode, className = "", fallback = false }: { propertyCode: string | null | undefined; className?: string; fallback?: boolean }) {
+/** The same pill for a whole unit (楼盘代号-单位号码, e.g. PXC-2503); `fallback`, `size` as for RoomRef. */
+export function UnitRef({
+  propertyCode,
+  className = "",
+  fallback = false,
+  size = "sm",
+}: {
+  propertyCode: string | null | undefined;
+  className?: string;
+  fallback?: Fallback;
+  size?: PillSize;
+}) {
   const units = useCodes()?.units;
   const ref = propertyCode ? units?.[propertyCode] : undefined;
-  if (!ref) return fallback && propertyCode ? <span className={className}>{propertyCode}</span> : null;
+  if (!ref) return noCode(propertyCode, className, fallback);
   return (
-    <span title={propertyCode && propertyCode !== ref ? `Unit code（系统编号 ${propertyCode}）` : "Unit code"} className={`${PILL} ${className}`}>
+    <span title={propertyCode && propertyCode !== ref ? `Unit code（系统编号 ${propertyCode}）` : "Unit code"} className={`${size === "md" ? PILL_MD : PILL} ${className}`}>
       {ref}
     </span>
   );

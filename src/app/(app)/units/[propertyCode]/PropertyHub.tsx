@@ -19,7 +19,7 @@ import UnitDetailClient from "./UnitDetailClient";
 import UnitInfoClient from "./UnitInfoClient";
 import UnitReportClient from "./UnitReportClient";
 import { tabsFor, type HubTab } from "./tabs";
-import RoomRef, { UnitRef } from "@/components/RoomRef";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type Overview = {
   property: { code: string; name: string; address: string | null; region: string | null; status: string | null; building: string | null; unitNo: string | null };
@@ -96,8 +96,7 @@ export default function PropertyHub({ propertyCode, role, initialTab, period }: 
       <div>
         <h1 className="text-lg font-semibold text-gray-900">
           {p?.name ?? propertyCode}
-          <span className="ml-1.5 text-sm font-normal text-gray-400">{propertyCode}</span>
-          <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
+          <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" fallback="text-sm font-normal text-gray-400" />
         </h1>
         {subline && <p className="truncate text-xs text-gray-500">{subline}</p>}
       </div>
@@ -151,12 +150,14 @@ export default function PropertyHub({ propertyCode, role, initialTab, period }: 
  * push (signatures) or a decision (ending within 60 days). Each number opens its tab. */
 function OverviewTab({ ov, today, propertyCode, onGo }: { ov: Overview; today: string; propertyCode: string; onGo: (t: HubTab) => void }) {
   const { t } = useLanguage();
+  const codeText = useCodeText();
   const r = ov.rooms;
+  const vacantCodes = r.vacantCodes.map((c) => codeText.roomLabel(c));
   const tiles: { l: string; v: string; sub: string; tone: string; go: HubTab }[] = [
     {
       l: t("已出租", "Let"),
       v: `${r.occupied} / ${r.total}`,
-      sub: r.vacant ? t(`${r.vacant} 间空：${r.vacantCodes.join("、")}`, `${r.vacant} vacant: ${r.vacantCodes.join(", ")}`) : t("全部住满", "Fully let"),
+      sub: r.vacant ? t(`${r.vacant} 间空：${vacantCodes.join("、")}`, `${r.vacant} vacant: ${vacantCodes.join(", ")}`) : t("全部住满", "Fully let"),
       tone: r.vacant ? "text-amber-700" : "text-teal-700",
       go: "rooms",
     },
@@ -214,7 +215,7 @@ function OverviewTab({ ov, today, propertyCode, onGo }: { ov: Overview; today: s
                 <Link href={`/contracts/${c.code}`} className="flex items-center gap-2 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] text-gray-900">
-                      <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> {c.tenantName}
+                      <RoomRef roomCode={c.roomCode} fallback="font-semibold" /> {c.tenantName}
                     </span>
                     <span className="block text-[11.5px] text-gray-400">
                       {c.code}
@@ -243,7 +244,7 @@ function OverviewTab({ ov, today, propertyCode, onGo }: { ov: Overview; today: s
                   <Link href={`/contracts/${c.code}`} className="flex items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] text-gray-900">
-                        <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> {c.tenantName}
+                        <RoomRef roomCode={c.roomCode} fallback="font-semibold" /> {c.tenantName}
                       </span>
                       <span className="block text-[11.5px] text-gray-400">{c.code}</span>
                     </span>

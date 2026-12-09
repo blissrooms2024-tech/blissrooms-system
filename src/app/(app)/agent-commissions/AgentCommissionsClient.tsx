@@ -164,7 +164,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
     return (
       c.contractCode.toLowerCase().includes(q) ||
       c.roomCode.toLowerCase().includes(q) ||
-      codeText.room(c.roomCode).toLowerCase().includes(q) ||
+      codeText.roomSearch(c.roomCode).toLowerCase().includes(q) ||
       c.tenantName.toLowerCase().includes(q) ||
       c.agentName.toLowerCase().includes(q)
     );
@@ -294,7 +294,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <Link href={`/contracts/${c.contractCode}`} className="min-w-0 truncate text-sm">
-                          <b className="font-semibold text-brand">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> <span className="text-gray-700">{c.tenantName}</span>
+                          <RoomRef roomCode={c.roomCode} fallback="font-semibold text-brand" /> <span className="text-gray-700">{c.tenantName}</span>
                         </Link>
                         <span className="shrink-0 font-semibold tabular-nums text-gray-900">{fmt(c.commAmount)}</span>
                       </div>
@@ -385,7 +385,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                           {c.contractCode}
                         </Link>
                         <div className="text-xs text-gray-500">
-                          {c.roomCode} <RoomRef roomCode={c.roomCode} /> · {c.tenantName}
+                          <RoomRef roomCode={c.roomCode} fallback /> · {c.tenantName}
                         </div>
                       </td>
                       <td className="px-2.5 py-1.5">{c.agentName}</td>
@@ -446,7 +446,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
           editing && (
             <div className="space-y-2.5">
               <p>
-                {editing.roomCode} <RoomRef roomCode={editing.roomCode} /> {editing.tenantName} · {editing.agentName}
+                <RoomRef roomCode={editing.roomCode} fallback /> {editing.tenantName} · {editing.agentName}
               </p>
               <div>
                 <label className="mb-1 block text-xs text-gray-500">{t("佣金金额 RM", "Commission RM")}</label>

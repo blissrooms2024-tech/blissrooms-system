@@ -1074,7 +1074,7 @@ export async function notifyClaimOwner(
 export interface PurchaseMailInfo {
   purchaseCode: string;
   title: string;
-  /** "RM500.00 · PXC2503 · 家具电器" */
+  /** "RM500.00 · PXC-2503 · 家具电器" */
   what: string;
 }
 

@@ -14,7 +14,7 @@ import {
   PageTitle,
   PillSwitch,
 } from "@/components/PageUI";
-import RoomRef, { UnitRef } from "@/components/RoomRef";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
@@ -185,8 +185,7 @@ export default function SetupsClient({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 font-semibold text-gray-900">
-                      {s.propertyCode}
-                      <UnitRef propertyCode={s.propertyCode} />
+                      <UnitRef propertyCode={s.propertyCode} fallback />
                     </p>
                     <p className="truncate text-xs text-gray-500">
                       {s.propertyName} · {s.setupCode}
@@ -262,6 +261,7 @@ function NewSetupSheet({
   onSaved: (code: string) => void;
 }) {
   const { t } = useLanguage();
+  const codeText = useCodeText();
   const toast = useToast();
   const [f, setF] = useState({
     propertyCode: "",
@@ -314,7 +314,7 @@ function NewSetupSheet({
             <option value="">{t("— 请选择 —", "— Choose —")}</option>
             {units.map((u) => (
               <option key={u.propertyCode} value={u.propertyCode}>
-                {u.propertyCode} · {u.name}
+                {codeText.unitLabel(u.propertyCode)} · {u.name}
               </option>
             ))}
           </select>
@@ -392,6 +392,7 @@ function SetupSheet({
   onChanged: () => void;
 }) {
   const { t } = useLanguage();
+  const codeText = useCodeText();
   const toast = useToast();
   const [data, setData] = useState<{
     setup: SetupView;
@@ -457,7 +458,7 @@ function SetupSheet({
         open
         tall
         onClose={onClose}
-        title={s ? `${s.propertyCode} · ${s.setupCode}` : setupCode}
+        title={s ? `${codeText.unitLabel(s.propertyCode)} · ${s.setupCode}` : setupCode}
       >
         {error ? (
           <p className="text-sm text-rose-600">{error}</p>
@@ -604,8 +605,7 @@ function SetupSheet({
                       className="flex items-center justify-between gap-2 py-1.5"
                     >
                       <span className="flex items-center gap-1.5">
-                        {r.roomCode}
-                        <RoomRef roomCode={r.roomCode} />
+                        <RoomRef roomCode={r.roomCode} fallback />
                       </span>
                       <span className="text-xs text-gray-500">
                         {[

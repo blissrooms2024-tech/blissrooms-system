@@ -16,7 +16,7 @@ import CodeCheckSheet from "./CodeCheckSheet";
 import DepositPlansSheet from "./DepositPlansSheet";
 import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNames";
 import { isSetupUnit, isTestUnit } from "@/lib/unitStatus";
-import { BuildingCode, UnitRef } from "@/components/RoomRef";
+import { BuildingCode, UnitRef, useCodeText } from "@/components/RoomRef";
 import type { CodeCheck } from "@/lib/codeCheck";
 
 interface PropertyRow {
@@ -42,6 +42,7 @@ interface PropertyRow {
 export default function UnitsClient({ role }: { role: string }) {
   const toast = useToast();
   const t = useT();
+  const codeText = useCodeText();
   const [properties, setProperties] = useState<PropertyRow[] | null>(null);
   const [error, setError] = useState("");
   const [editingProperty, setEditingProperty] = useState<PropertyRow | null>(null);
@@ -212,7 +213,7 @@ export default function UnitsClient({ role }: { role: string }) {
         >
           🏷{" "}
           {!codeCheck
-            ? t("代号检查 (Room code，例 PXC250305)", "Code check (Room code, e.g. PXC250305)")
+            ? t("代号检查 (Room code，例 PXC-2503-05)", "Code check (Room code, e.g. PXC-2503-05)")
             : codeCheck.ok
               ? t(`代号检查：全部 ${codeCheck.counts.rooms} 间房都有 Room code ✅`, `Code check: all ${codeCheck.counts.rooms} rooms have a Room code ✅`)
               : codeCheck.counts.rooms > codeCheck.counts.roomsWithCode
@@ -299,7 +300,7 @@ export default function UnitsClient({ role }: { role: string }) {
                 <b className="shrink-0 text-[15px] font-semibold text-gray-900">{unitNoOf.get(p.propertyCode) ?? p.name}</b>
                 <UnitRef propertyCode={p.propertyCode} className="shrink-0 self-center" />
                 <span className="truncate text-[12px] text-gray-400">
-                  {unitNoOf.get(p.propertyCode) ? `${p.name} · ${p.propertyCode}` : p.propertyCode}
+                  {unitNoOf.get(p.propertyCode) ? (codeText.unit(p.propertyCode) ? p.name : `${p.name} · ${p.propertyCode}`) : p.propertyCode}
                 </span>
               </p>
               <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400">
@@ -314,7 +315,7 @@ export default function UnitsClient({ role }: { role: string }) {
               <button
                 type="button"
                 onClick={() => setMenuFor(p)}
-                aria-label={t(`${p.propertyCode} 更多操作`, `More for ${p.propertyCode}`)}
+                aria-label={t(`${codeText.unitLabel(p.propertyCode)} 更多操作`, `More for ${codeText.unitLabel(p.propertyCode)}`)}
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"
               >
                 <IconDots size={18} />
@@ -334,7 +335,7 @@ export default function UnitsClient({ role }: { role: string }) {
         title={
           menuFor ? (
             <>
-              {menuFor.name} · {menuFor.propertyCode} <UnitRef propertyCode={menuFor.propertyCode} className="align-middle" />
+              {menuFor.name} · <UnitRef propertyCode={menuFor.propertyCode} className="align-middle" fallback />
             </>
           ) : (
             ""
@@ -415,7 +416,7 @@ export default function UnitsClient({ role }: { role: string }) {
               {depositCandidates?.map((c) => (
                 <div key={c.propertyCode} className="flex items-center justify-between gap-2 border-b border-gray-200 py-1 last:border-0">
                   <span className="truncate">
-                    {c.propertyCode} · {c.name}
+                    <UnitRef propertyCode={c.propertyCode} fallback /> · {c.name}
                   </span>
                   <span className="shrink-0 font-semibold text-brand">RM{c.parsedAmount.toFixed(2)}</span>
                 </div>

@@ -12,7 +12,7 @@ import { paymentTypeLabelLocale } from "@/lib/config";
 import { KIND_LABELS, type UtilityKind } from "@/lib/utilitySplit";
 import { whatsappText } from "@/lib/utilityText";
 import type { UnitBilling } from "@/lib/utilityBilling";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 type Run = NonNullable<UnitBilling["run"]>;
 type Details = {
@@ -32,6 +32,7 @@ const STATUS: Record<string, { zh: string; en: string; tone: PillTone }> = {
  * WhatsApp message again, and undo while nothing has been paid yet. */
 export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitBilling; run: Run; isAdmin: boolean; onChanged: () => void }) {
   const { t, locale } = useLanguage();
+  const unitCode = useCodeText().unitLabel(data.unit.propertyCode);
   const toast = useToast();
   const [confirmVoid, setConfirmVoid] = useState(false);
   const details = (run.details ?? {}) as Details;
@@ -138,8 +139,8 @@ export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitB
             return (
               <li key={r.meterId} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0">
-                  {t(KIND_LABELS[kind].zh, KIND_LABELS[kind].en)} · {m?.roomCode ?? saved?.roomCode ?? t("整个单位", "whole unit")}{" "}
-                  <RoomRef roomCode={m?.roomCode ?? saved?.roomCode} />
+                  {t(KIND_LABELS[kind].zh, KIND_LABELS[kind].en)} ·{" "}
+                  {(m?.roomCode ?? saved?.roomCode) ? <RoomRef roomCode={m?.roomCode ?? saved?.roomCode} fallback /> : t("整个单位", "whole unit")}
                   <span className="block text-xs text-gray-500">
                     {r.previous !== null && r.reading !== null ? `${r.previous} → ${r.reading} = ` : ""}
                     {r.usage} {t("度", "kWh")} × RM{r.rate.toFixed(2)}
@@ -198,8 +199,8 @@ export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitB
         danger
         title={t("撤销这次开单", "Undo these bills")}
         message={t(
-          `会删除 ${data.unit.propertyCode} ${data.period} 的 ${run.payments.length} 张账单和这个月的读数，然后可以重新抄表开单。已经发出的 email 收不回，记得在 WhatsApp 群说一声。`,
-          `This deletes the ${run.payments.length} bills and readings for ${data.unit.propertyCode} ${data.period} so you can bill again. Emails already sent can't be recalled — let the WhatsApp group know.`
+          `会删除 ${unitCode} ${data.period} 的 ${run.payments.length} 张账单和这个月的读数，然后可以重新抄表开单。已经发出的 email 收不回，记得在 WhatsApp 群说一声。`,
+          `This deletes the ${run.payments.length} bills and readings for ${unitCode} ${data.period} so you can bill again. Emails already sent can't be recalled — let the WhatsApp group know.`
         )}
         confirmLabel={t("确定撤销", "Undo")}
         onConfirm={doVoid}

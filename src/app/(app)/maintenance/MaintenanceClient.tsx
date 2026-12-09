@@ -365,7 +365,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       r.requestCode.toLowerCase().includes(closedQ) ||
       (r.contractCode ?? "").toLowerCase().includes(closedQ) ||
       r.roomCode.toLowerCase().includes(closedQ) ||
-      codeText.room(r.roomCode).toLowerCase().includes(closedQ) ||
+      codeText.roomSearch(r.roomCode).toLowerCase().includes(closedQ) ||
       r.title.toLowerCase().includes(closedQ) ||
       (r.assignedTo ?? "").toLowerCase().includes(closedQ) ||
       (r.tenantName ?? "").toLowerCase().includes(closedQ)
@@ -920,13 +920,13 @@ function Where({ r }: { r: MaintenanceRow }) {
   if (area) {
     return (
       <>
-        {r.propertyCode ?? r.roomCode} <UnitRef propertyCode={r.propertyCode} /> · <span className="font-semibold text-amber-700">{area}</span>
+        {r.propertyCode ? <UnitRef propertyCode={r.propertyCode} fallback /> : r.roomCode} · <span className="font-semibold text-amber-700">{area}</span>
       </>
     );
   }
   return (
     <>
-      {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName ?? (r.contractCode ? "" : <span className="text-gray-500">{t("空房", "Vacant")}</span>)}
+      <RoomRef roomCode={r.roomCode} fallback /> · {r.tenantName ?? (r.contractCode ? "" : <span className="text-gray-500">{t("空房", "Vacant")}</span>)}
     </>
   );
 }

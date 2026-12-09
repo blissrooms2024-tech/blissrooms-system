@@ -537,7 +537,7 @@ export default function ContractForm({
                 <option value="">-- {t("请选车位", "Pick a carpark")} --</option>
                 {vacantCarparks.map((r) => (
                   <option key={r.roomCode} value={r.roomCode}>
-                    {r.roomCode} ({r.propertyName})
+                    {refs?.[r.roomCode] ?? r.roomCode} ({r.propertyName})
                   </option>
                 ))}
               </select>

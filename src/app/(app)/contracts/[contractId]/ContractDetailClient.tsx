@@ -176,15 +176,15 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <Info label={t("房间", "Room")}>
             <Link href={`/rooms/${c.room.roomCode}`} className="text-brand hover:underline">
-              {c.room.roomCode} <RoomRef roomCode={c.room.roomCode} />
+              <RoomRef roomCode={c.room.roomCode} fallback />
             </Link>
           </Info>
           <Info label={t("楼盘地址", "Property Address")}>{c.propertyAddress || c.room.propertyName}</Info>
           <Info label={t("车位", "Carpark")}>
             {c.carparkRoom ? (
               <Link href={`/rooms/${c.carparkRoom.roomCode}`} className="text-brand hover:underline">
-                {c.carparkRoom.roomCode}
-                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""} <RoomRef roomCode={c.carparkRoom.roomCode} />
+                <RoomRef roomCode={c.carparkRoom.roomCode} fallback />
+                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""}
               </Link>
             ) : (
               "-"

@@ -99,7 +99,7 @@ export default function PropertyEditModal({
   return (
     <Modal onClose={onClose}>
       <h3 className="mb-3.5 text-lg font-bold text-brand">
-        {t("✏️ 编辑楼盘", "✏️ Edit Property")} — {property.propertyCode} <UnitRef propertyCode={property.propertyCode} className="align-middle" />
+        {t("✏️ 编辑楼盘", "✏️ Edit Property")} — <UnitRef propertyCode={property.propertyCode} className="align-middle" fallback />
       </h3>
       <div className="space-y-3">
         <div>

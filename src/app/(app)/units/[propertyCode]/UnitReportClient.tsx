@@ -15,7 +15,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { REPORT_DOC_STYLE } from "@/lib/reportDocStyle";
-import { RoomRefText, UnitRef, UnitRefText } from "@/components/RoomRef";
+import { RoomRefText, UnitRef, UnitRefText, useCodeText } from "@/components/RoomRef";
 
 interface Property {
   propertyCode: string;
@@ -71,6 +71,7 @@ function today() {
 }
 
 export default function UnitReportClient({ propertyCode, role }: { propertyCode: string; role: string }) {
+  const unitCode = useCodeText().unitLabel(propertyCode);
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [month, setMonth] = useState(currentMonth());
@@ -120,7 +121,7 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
       return;
     }
     w.document.write(
-      `<html><head><title>${t("楼盘月报", "Property Monthly Report")} - ${propertyCode}</title><meta charset="utf-8">` +
+      `<html><head><title>${t("楼盘月报", "Property Monthly Report")} - ${unitCode}</title><meta charset="utf-8">` +
         `<style>body{margin:0;padding:34px;max-width:820px;margin:auto;}@media print{@page{margin:14mm;}}</style>` +
         `</head><body>${html}</body></html>`
     );
@@ -182,8 +183,7 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
     <div className="rounded-xl bg-white p-5 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 no-print">
         <h3 className="text-base font-semibold text-brand">
-          {t("📊 楼盘月报", "📊 Property Monthly Report")} — {propertyCode}
-          <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
+          {t("📊 楼盘月报", "📊 Property Monthly Report")} — <UnitRef propertyCode={propertyCode} className="align-middle" fallback />
         </h3>
         <div className="flex items-center gap-2.5">
           <input
@@ -293,8 +293,7 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
               <div>
                 <div className="nm">{COMPANY.NAME}</div>
                 <div className="sub">
-                  {report.property.name} · {t("楼盘号", "Property Code")}: {report.property.propertyCode}
-                  <UnitRefText propertyCode={report.property.propertyCode} />
+                  {report.property.name} · {t("单位代号", "Unit code")}: <UnitRefText propertyCode={report.property.propertyCode} fallback />
                   {report.property.address && ` · ${report.property.address}`}
                 </div>
               </div>
@@ -402,8 +401,9 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
               {report.rooms.map((r) => (
                 <tr key={r.roomCode}>
                   <td>
-                    <b>{r.roomCode}</b>
-                    <RoomRefText roomCode={r.roomCode} />
+                    <b>
+                      <RoomRefText roomCode={r.roomCode} fallback />
+                    </b>
                   </td>
                   <td>{r.tenantName || "-"}</td>
                   {typeKeys.map((k) => (
@@ -440,8 +440,7 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
                         {t("维修 (报修工单", "Maintenance (Ticket")} {m.requestCode})
                       </td>
                       <td>
-                        {m.roomCode}
-                        <RoomRefText roomCode={m.roomCode} /> · {m.title}
+                        <RoomRefText roomCode={m.roomCode} fallback /> · {m.title}
                       </td>
                       <td className="num">{fmtMoney(m.amount)}</td>
                       {canManageExpenses && <td className="no-print"></td>}

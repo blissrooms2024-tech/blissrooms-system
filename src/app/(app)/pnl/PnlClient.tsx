@@ -304,7 +304,7 @@ export default function PnlClient({ canOpenUnits = true }: { canOpenUnits?: bool
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold">
-                          {u.propertyCode ?? t("未分配单位", "No unit")} <UnitRef propertyCode={u.propertyCode} />{" "}
+                          {u.propertyCode ? <UnitRef propertyCode={u.propertyCode} fallback /> : t("未分配单位", "No unit")}{" "}
                           <span className="font-normal text-gray-500">{u.name}</span>
                         </div>
                         <div className="mt-0.5 text-xs text-gray-500">

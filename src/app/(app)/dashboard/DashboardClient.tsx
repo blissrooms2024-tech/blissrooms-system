@@ -22,7 +22,7 @@ import CollectionCard from "./CollectionCard";
 import FabMenu from "./FabMenu";
 import TodayTodo, { OPEN_TODO_EVENT, todoCountsOf } from "./TodayTodo";
 import { ListRow, MoreLink, myClock, Pill, rm, Section } from "./ui";
-import RoomRef, { UnitRef } from "@/components/RoomRef";
+import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type Bill = DashboardData["todo"]["bills"][number];
 
@@ -90,6 +90,7 @@ export default function DashboardClient({
   hour: number;
 }) {
   const { t, locale } = useLanguage();
+  const codeText = useCodeText();
   const router = useRouter();
   const toast = useToast();
   const isAdmin = role === "ADMIN";
@@ -215,7 +216,7 @@ export default function DashboardClient({
               tone="teal"
               value={moveIns30}
               label={t("30 天内入住", "Moving in, 30 days")}
-              sub={nextMoveIn ? `${nextMoveIn.roomCode} · ${relDay(nextMoveIn.daysUntil)}` : t("暂时没有", "None coming up")}
+              sub={nextMoveIn ? `${codeText.roomLabel(nextMoveIn.roomCode)} · ${relDay(nextMoveIn.daysUntil)}` : t("暂时没有", "None coming up")}
             />
             <Tile
               href="#expiring"
@@ -290,7 +291,7 @@ export default function DashboardClient({
                         </>
                       }
                     >
-                      <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> <span className="text-gray-600">{c.tenantName}</span>
+                      <RoomRef roomCode={c.roomCode} fallback="font-semibold" /> <span className="text-gray-600">{c.tenantName}</span>
                       <span className="block truncate text-xs text-gray-400">
                         {c.contractCode} · {c.agentName === COMPANY.NAME ? t("公司续约", "Company renewal") : c.agentName}
                       </span>
@@ -328,7 +329,7 @@ export default function DashboardClient({
                         </Pill>
                       }
                     >
-                      <b className="font-semibold">{c.roomCode}</b> <RoomRef roomCode={c.roomCode} /> <span className="text-gray-600">{c.tenantName}</span>
+                      <RoomRef roomCode={c.roomCode} fallback="font-semibold" /> <span className="text-gray-600">{c.tenantName}</span>
                       <span className="block text-xs text-gray-400">
                         {fmtDate(c.expiredDate)} · {relDay(c.daysLeft)}
                       </span>
@@ -366,7 +367,7 @@ export default function DashboardClient({
                     <div key={u.propertyCode} className="rounded-2xl border border-gray-100">
                       <div className="flex items-center justify-between gap-2 rounded-t-2xl bg-gray-50 px-3 py-1.5 text-xs">
                         <b className="truncate">
-                          {u.propertyCode} <UnitRef propertyCode={u.propertyCode} /> <span className="font-normal text-gray-500">{u.name}</span>
+                          <UnitRef propertyCode={u.propertyCode} fallback /> <span className="font-normal text-gray-500">{u.name}</span>
                         </b>
                         <span className="shrink-0 text-gray-500">{t(`${u.items.length} 单`, `${u.items.length} open`)}</span>
                       </div>
@@ -384,7 +385,7 @@ export default function DashboardClient({
                                 </>
                               }
                             >
-                              <b className="font-semibold">{m.roomCode}</b> <RoomRef roomCode={m.roomCode} /> {m.title}
+                              <RoomRef roomCode={m.roomCode} fallback="font-semibold" /> {m.title}
                               <span className="block truncate text-xs text-gray-400">
                                 {m.requestCode} · {m.assignedTo ?? t("还没指派", "unassigned")}
                               </span>
@@ -499,7 +500,7 @@ export default function DashboardClient({
         <Modal onClose={() => !saving && setPaying(null)}>
           <h3 className="mb-2 text-base font-semibold text-brand">{t("标记已付", "Mark as paid")}</h3>
           <p className="mb-3 text-sm text-gray-700">
-            <b>{paying.propertyCode}</b> <UnitRef propertyCode={paying.propertyCode} /> {billLabel(paying)} · {t("账单月份", "Bill month")} <b>{paying.period}</b>
+            <UnitRef propertyCode={paying.propertyCode} fallback="font-bold" /> {billLabel(paying)} · {t("账单月份", "Bill month")} <b>{paying.period}</b>
             <span className="block text-xs text-gray-500">
               {t("到期", "Due")} {fmtDate(paying.dueDate)}
               {paying.provider ? ` · ${paying.provider}` : ""}
