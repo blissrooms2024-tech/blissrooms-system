@@ -11,6 +11,20 @@
 4. 开 PR 前跑 `npm run test:rules`。GitHub 上每个 PR 也会自动跑「Rules check」。跑不过 = 有规则被改了或改坏了。
 5. 发现两个地方算法不一样：不要自己挑一个，改成都用这份文件里的函数，PR 里写清楚。
 
+### 改数据库（`prisma/migrations`）— Chloe 9/12/2026 定
+
+**所有 branch 的 Vercel preview 共用同一个 preview 数据库**（Neon branch「preview」），每次部署都先跑 `prisma migrate deploy`。一个 migration 在那里失败，**全部 branch 的 preview 都会卡住**（P3009）。9/12/2026 就这样卡了一个下午：维修工名单的 migration 要建 `Contractor` 表，preview 本来就有一个旧的同名空表，失败了，之后每个 session 都部署不了。
+
+6. **改数据库的工作，同一时间只有一个 session 做。** 开工前先问 Chloe 现在有没有别的 session 在改数据库；有的话，等它的 preview 部署成功了才推自己的 migration。只改页面、计算、文字（没有新 migration）的 session 照常同时做、同时 preview。
+7. **每个 migration 都要写成可以重跑**（跑到一半失败，再跑一次也不会出错）：
+   - `CREATE TABLE IF NOT EXISTS`、`CREATE INDEX IF NOT EXISTS`、`ADD COLUMN IF NOT EXISTS`、`DROP ... IF EXISTS`
+   - 新的 enum 类型用 `DO $$ BEGIN CREATE TYPE ...; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`
+   - 外键用 `DO $$ BEGIN ALTER TABLE ... ADD CONSTRAINT ...; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`
+   - 新表的名字先确认数据库里没有同名的旧表（preview 可能有正式版没有的旧表）
+   - **migration 推上去之后就不要再改它的内容**（preview 已经跑过的会对不上）；要改就再开一个新的 migration
+8. **谁的 migration 弄坏 preview，谁马上修**，不用等 Chloe 来问：preview 部署失败先看 Vercel 的 log；是自己的 migration → 在 preview 数据库清掉做了一半的东西，跑 `prisma migrate resolve --rolled-back <migration 名字>`，把 migration 改成可以重跑，重新部署；然后跟 Chloe 说其他 branch 要重新部署（没有 preview 数据库的连接，就写好要跑的 SQL，请 Chloe 在 Neon 的 SQL Editor 选「preview」branch 跑）。是别人的 migration → 跟 Chloe 说是哪一个、错误是什么，不要去改别人的 migration。
+   - 上线前确认正式版数据库也不会撞到同样的问题（正式版跟 preview 不一定一样）。
+
 ---
 
 ## 1. 合约日期和月数 — `src/lib/tenure.ts`
