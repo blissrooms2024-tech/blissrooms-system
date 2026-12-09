@@ -49,6 +49,7 @@ export interface VacancyBuilding {
 export const VACANCY_BUILDINGS: readonly { key: string; name: string; words: RegExp }[] = [
   { key: "PXC", name: "Pixel City Sentral", words: /pixel|piksel/i },
   { key: "NCS", name: "Nikka City Sentral", words: /nikka/i },
+  { key: "MR", name: "Midah Ria Condominium", words: /midah\s*ria/i },
   { key: "PC", name: "Pangsapuri Cemara", words: /cemara/i },
   { key: "PL", name: "Pangsapuri Lestari", words: /lestari/i },
   { key: "TLA", name: "The Lumayan Apartment", words: /lumayan/i },
@@ -57,7 +58,6 @@ export const VACANCY_BUILDINGS: readonly { key: string; name: string; words: Reg
   { key: "1W", name: "1 World", words: /(^|[^a-z0-9])(1|one)\s*-?\s*world/i },
   { key: "GT1", name: "Golden Triangle 1", words: /golden\s*triangle|(^|[^a-z0-9])gt\s*-?\s*1([^0-9]|$)/i },
   // Not in Chloe's list — after it, before the rest.
-  { key: "MR", name: "Midah Ria Condominium", words: /midah\s*ria/i },
   { key: "LMA", name: "Laman Midah", words: /laman\s*midah/i },
 ];
 

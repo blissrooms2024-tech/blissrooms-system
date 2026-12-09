@@ -184,7 +184,7 @@ export async function dueFollowUps(today: string) {
 
 /**
  * 快到期 rooms an Agent sees (docs/RULES.md 第 7、18 条): roomId → that contract's end date. 60 天内
- * 到期, but not when the tenant is renewing, and earlier once the tenant (or the company) has
+ * 到期 (and the carpark rented with it), but not when the tenant is renewing, and earlier once the tenant (or the company) has
  * said they won't renew. Shared by the Agent 空房 page and the 空房 Update (第 25 条).
  */
 export async function expiringRoomDates(today: string = todayMY()): Promise<Map<string, Date>> {
@@ -196,14 +196,17 @@ export async function expiringRoomDates(today: string = todayMY()): Promise<Map<
       expiredDate: { gte: new Date(Date.parse(`${today}T00:00:00+08:00`) - 24 * 3600 * 1000) },
       OR: [{ expiredDate: { lt: soon } }, { renewalFollowUps: { some: {} } }, { moveOutNoticeDate: { not: null } }],
     },
-    select: { id: true, contractCode: true, roomId: true, expiredDate: true, renewalRequestedAt: true, moveOutNoticeDate: true },
+    select: { id: true, contractCode: true, roomId: true, carparkRoomId: true, expiredDate: true, renewalRequestedAt: true, moveOutNoticeDate: true },
   });
   const [latest, opened] = await Promise.all([latestFollowUps(live.map((c) => c.id)), renewalOpenedFor(live)]);
   for (const c of live) {
     const day = myDay(c.expiredDate);
     if (!c.expiredDate || !day) continue;
     const state = renewalState({ ...c, renewalOpened: opened.has(c.id) }, latest.get(c.id) ?? null);
-    if (agentSeesExpiring(day, state, today)) out.set(c.roomId, c.expiredDate);
+    if (!agentSeesExpiring(day, state, today)) continue;
+    out.set(c.roomId, c.expiredDate);
+    // The carpark rented with the room frees up with it.
+    if (c.carparkRoomId) out.set(c.carparkRoomId, c.expiredDate);
   }
   return out;
 }

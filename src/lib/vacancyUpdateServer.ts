@@ -75,7 +75,8 @@ export async function loadVacancy(today: string = todayMY()): Promise<VacancyBui
       roomNo: roomPart(r.roomCode, p.propertyCode),
       roomType: r.roomType,
       hasAircon: r.hasAircon,
-      rent: Number(r.isCarpark ? r.carparkRental : r.roomRental),
+      // A carpark added on 加房间 keeps its rent in roomRental (carparkRental stays 0).
+      rent: Number(r.isCarpark ? Number(r.carparkRental) || r.roomRental : r.roomRental),
       isCarpark: r.isCarpark,
       carparkLotNumber: r.carparkLotNumber,
       availableFrom: end ? dayAfter(end) : null,
