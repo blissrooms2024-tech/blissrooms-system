@@ -13,13 +13,13 @@ import { forfeitPlan } from "@/lib/forfeit";
 import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
-import { agreementRoomCode, codeHit, codeKey, roomRef, unitRef } from "@/lib/roomRef";
+import { agreementRoomCode, codeHit, codeKey, roomNo, roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
-import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
+import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, staffSeesExpiring, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
@@ -281,6 +281,11 @@ test("Room code = 楼盘代号-单位号码-房间号；单位代号 = 楼盘代
   assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC-2503-05");
   assert.equal(roomRef({ ...unit, roomCode: "PXC-3" }), "PXC-2503-03");
   assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC-2503-CP1");
+  // 楼盘页的房间格子 show the Room code's last part (roomNo): 05, CP1; an old code keeps only its own number.
+  assert.equal(roomNo("PXC-5", "PXC"), "05");
+  assert.equal(roomNo("PXC-CP1", "PXC", true), "CP1");
+  assert.equal(roomNo("PXC-1", "PXC", true), "CP01");
+  assert.equal(roomNo("AMS-R1", "PCA0907"), "R1");
   assert.equal(unitRef(unit), "PXC-2503");
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PC-A0907");
   assert.equal(roomRef({ buildingCode: "PC", unitNo: "A-09-07", propertyCode: "PCA0907", roomCode: "PCA0907-02" }), "PC-A0907-02");
@@ -656,6 +661,16 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
   assert.equal(agentSeesExpiring("2027-03-31", "MOVING_OUT", today), true); // 不到 60 天也显示
   assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
   assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
+});
+
+test("楼盘页的「快到期」小点（管理层）：60 天内到期、还没开续约合同（第 7 条）", () => {
+  const today = "2026-12-09";
+  assert.equal(staffSeesExpiring("2026-12-31", false, today), true);
+  assert.equal(staffSeesExpiring("2027-02-07", false, today), true); // 第 60 天
+  assert.equal(staffSeesExpiring("2027-02-08", false, today), false); // 第 61 天
+  assert.equal(staffSeesExpiring("2026-12-09", false, today), true); // 今天到期
+  assert.equal(staffSeesExpiring("2026-12-08", false, today), false); // 过了到期日：房间已经放回空房
+  assert.equal(staffSeesExpiring("2026-12-31", true, today), false); // 续约合同已经开了
 });
 
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Sheet from "@/components/Sheet";
-import { useT } from "@/components/LanguageProvider";
-import { IconBuilding, IconChart, IconChevronRight, IconDots, IconPen, IconPlus, IconSliders, IconTrash } from "@/components/icons";
+import { useLanguage } from "@/components/LanguageProvider";
+import { PageTitle } from "@/components/PageUI";
+import { IconBuilding, IconChart, IconChevronRight, IconPen, IconPlus, IconSearch, IconTrash } from "@/components/icons";
 import { EMPTY_PICK, invalidateUnitTree, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { groupOf } from "@/lib/receiptMatch";
 import PropertyEditModal from "./PropertyEditModal";
@@ -18,6 +19,9 @@ import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNa
 import { isSetupUnit, isTestUnit } from "@/lib/unitStatus";
 import { BuildingCode, UnitRef, useCodeText } from "@/components/RoomRef";
 import type { CodeCheck } from "@/lib/codeCheck";
+import { codeKey, roomNo } from "@/lib/roomRef";
+import { depositPlanOf, depositPlanSummary } from "@/lib/contractDefaults";
+import { BuildingCard, GridLegend, StatusChips, addCounts, cellKind, countCells, type Cell, type CellCounts, type CellFilter, type UnitView } from "./UnitGrid";
 
 interface PropertyRow {
   propertyCode: string;
@@ -41,7 +45,7 @@ interface PropertyRow {
 
 export default function UnitsClient({ role }: { role: string }) {
   const toast = useToast();
-  const t = useT();
+  const { t, locale } = useLanguage();
   const codeText = useCodeText();
   const [properties, setProperties] = useState<PropertyRow[] | null>(null);
   const [error, setError] = useState("");
@@ -73,6 +77,26 @@ export default function UnitsClient({ role }: { role: string }) {
     { propertyCode: string; name: string; notes: string | null; parsedAmount: number }[] | null
   >(null);
   const [applyingDeposit, setApplyingDeposit] = useState(false);
+  // Left: which 楼盘 ("" = all); top: which kind of room is lit; the search box; 找房间 (the old quick find).
+  const [bld, setBld] = useState("");
+  const [only, setOnly] = useState<CellFilter>("ALL");
+  const [q, setQ] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [expiring, setExpiring] = useState<Set<string>>(() => new Set());
+  const [plans, setPlans] = useState<Map<string, string | null>>(() => new Map());
+  useEffect(() => {
+    fetch("/api/properties/expiring")
+      .then((r) => r.json())
+      .then((d) => d?.success && setExpiring(new Set(d.roomCodes as string[])))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!canPlace) return;
+    fetch("/api/buildings")
+      .then((r) => r.json())
+      .then((d) => d?.success && setPlans(new Map((d.buildings as { name: string; depositPlan: string | null }[]).map((b) => [b.name, b.depositPlan]))))
+      .catch(() => {});
+  }, [canPlace]);
 
   async function load() {
     setError("");
@@ -150,105 +174,121 @@ export default function UnitsClient({ role }: { role: string }) {
     }
   }
 
-  const filteredProperties = properties?.filter((p) => !pick.group || groupOf(p) === pick.group) ?? [];
+  // 楼盘页的房间格子 (docs/RULES.md 第 15 条): one cell per room, from the unit tree; 快到期 from
+  // /api/properties/expiring (第 7 条); each 楼盘's 押金规则 for its heading (Boss / Admin).
   const unitNoOf = new Map((tree ?? []).map((u) => [u.propertyCode, u.unitNo]));
-  // The list goes 楼盘 by 楼盘, like the dropdowns.
-  const grouped = [...new Set(filteredProperties.map(groupOf))]
-    .sort(compareBuilding)
-    .map(
-      (g) =>
-        [
-          g,
-          filteredProperties
-            .filter((p) => groupOf(p) === g)
-            .sort((a, b) => compareUnitNo(unitNoOf.get(a.propertyCode) ?? a.name, unitNoOf.get(b.propertyCode) ?? b.name)),
-        ] as const
-    );
+  const roomsOf = new Map((tree ?? []).map((u) => [u.propertyCode, u.rooms ?? []]));
+  const views = new Map<string, UnitView & { hay: string }>();
+  for (const p of properties ?? []) {
+    const rs = [...(roomsOf.get(p.propertyCode) ?? [])].sort((a, b) => a.roomCode.localeCompare(b.roomCode, undefined, { numeric: true }));
+    const cellOf = (r: { roomCode: string; status?: string; isCarpark?: boolean }): Cell => ({
+      roomCode: r.roomCode,
+      label: roomNo(r.roomCode, p.propertyCode, r.isCarpark),
+      kind: cellKind(r.status, expiring.has(r.roomCode)),
+    });
+    const rooms = rs.filter((r) => !r.isCarpark).map(cellOf);
+    const carparks = rs.filter((r) => r.isCarpark).map(cellOf);
+    const unitNo = unitNoOf.get(p.propertyCode) ?? p.name;
+    views.set(p.propertyCode, {
+      propertyCode: p.propertyCode,
+      unitNo,
+      unitCode: codeText.unitLabel(p.propertyCode),
+      noteCount: p.noteCount,
+      test: isTestUnit(p),
+      setup: isSetupUnit(p),
+      rooms,
+      carparks,
+      counts: countCells(rooms, carparks),
+      hay: [unitNo, p.name, groupOf(p), codeText.unitSearch(p.propertyCode), ...rs.map((r) => `${r.roomCode} ${codeText.roomSearch(r.roomCode)}`)].join(" "),
+    });
+  }
+  // 楼盘 by 楼盘, like the dropdowns; units by number inside.
+  const groups = [...new Set((properties ?? []).map(groupOf))].sort(compareBuilding).map((name) => {
+    const units = (properties ?? [])
+      .filter((p) => groupOf(p) === name)
+      .sort((a, b) => compareUnitNo(unitNoOf.get(a.propertyCode) ?? a.name, unitNoOf.get(b.propertyCode) ?? b.name))
+      .map((p) => views.get(p.propertyCode)!);
+    return { name, units, counts: addCounts(units.map((u) => u.counts)) };
+  });
+  const allCounts = addCounts(groups.map((g) => g.counts));
+  const current = groups.some((g) => g.name === bld) ? bld : "";
+  const scope = current ? groups.filter((g) => g.name === current) : groups;
+  const scopeCounts = current ? scope[0].counts : allCounts;
+  // Search: unit number, name, 楼盘 or any Room code — with or without the dashes.
+  const qLow = q.trim().toLowerCase();
+  const qKey = codeKey(q);
+  const hit = (u: UnitView & { hay: string }) => u.hay.toLowerCase().includes(qLow) || (qKey.length >= 2 && codeKey(u.hay).includes(qKey));
+  const shown = scope.map((g) => ({ ...g, units: qLow ? g.units.filter(hit) : g.units })).filter((g) => g.units.length > 0);
+  const pct = (c: CellCounts) => (c.rentable ? Math.round((c.let_ / c.rentable) * 100) : 0);
+  const letLine = (c: CellCounts) =>
+    t(`${c.let_} / ${c.rentable} 间房已出租`, `${c.let_} of ${c.rentable} rooms let`) +
+    (c.carparks ? t(` · 车位 ${c.carparksLet} / ${c.carparks}`, ` · carparks ${c.carparksLet} of ${c.carparks}`) : "");
+  const planText = (name: string) => {
+    const plan = depositPlanOf(plans.get(name));
+    const text = depositPlanSummary(plan, locale);
+    return plan.key === "STANDARD" ? `${t("标准", "Standard")}：${text}` : text;
+  };
+  const missingCodes = codeCheck ? codeCheck.counts.rooms - codeCheck.counts.roomsWithCode : 0;
 
-  const total = (properties ?? []).reduce((n, p) => n + p.roomCount, 0);
-  const let_ = (properties ?? []).reduce((n, p) => n + p.occupiedCount, 0);
+  const searchBox = (
+    <label className="flex h-10 items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-gray-500">
+      <IconSearch size={16} />
+      <span className="sr-only">{t("搜单位号码或 Room code", "Search a unit number or Room code")}</span>
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={t("搜单位、Room code", "Unit or Room code")}
+        className="min-w-0 flex-1 bg-transparent text-[14px] text-gray-900 outline-none placeholder:text-gray-400"
+      />
+    </label>
+  );
+  const findButton = (cls: string) => (
+    <button type="button" onClick={() => setFinding(true)} className={cls}>
+      {t("找房间 · 看租客电话", "Find a room · tenant contact")}
+    </button>
+  );
+  const tool = (label: string, onClick: () => void, note?: string, warn?: boolean) => (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13.5px] text-gray-800 hover:bg-gray-50">
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {note && <span className={`shrink-0 text-[12px] font-semibold ${warn ? "text-amber-700" : "text-cyan-700"}`}>{note}</span>}
+    </button>
+  );
+  const toolsCard = canPlace && (
+    <nav aria-label={t("楼盘工具", "Building tools")} className="card space-y-0.5 p-3 sm:p-3">
+      <p className="px-2.5 pb-1 text-[12.5px] font-semibold text-gray-600">{t("楼盘工具", "Building tools")}</p>
+      {tool(
+        t("代号检查", "Code check"),
+        () => setCoding(true),
+        !codeCheck ? undefined : codeCheck.ok ? t("都有 Room code", "All coded") : missingCodes > 0 ? t(`${missingCodes} 间没有`, `${missingCodes} missing`) : t("要整理", "Needs tidying"),
+        !!codeCheck && !codeCheck.ok
+      )}
+      {tree && tree.length > 0 && tool(t("改楼盘 / 单位号码", "Buildings & unit numbers"), () => setPlacing(true), unplaced ? t(`${unplaced} 个要设`, `${unplaced} to set`) : undefined, unplaced > 0)}
+      {tool(t("押金规则", "Deposit rules"), () => setPlanning(true))}
+      {canEdit && tool(t("从备注填 Owner 押金", "Fill Owner deposit from notes"), loadDepositCandidates)}
+    </nav>
+  );
 
   return (
     <div className="app-type mx-auto max-w-6xl space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-gray-900">
-            {t("楼盘", "Properties")}
-            {properties && <span className="ml-1.5 text-sm font-normal text-gray-400">{properties.length}</span>}
-          </h1>
-          {properties && total > 0 && (
-            <p className="text-xs text-gray-500">{t(`${let_} / ${total} 间已出租 · 点楼盘看房间、合同、账单、资料`, `${let_} of ${total} rooms let · open a unit for its rooms, contracts, bills, info`)}</p>
-          )}
-        </div>
-        {canEdit && (
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={loadDepositCandidates}
-              aria-label={t("从备注自动算押金", "Fill deposit from notes")}
-              title={t(
-                "找出有备注但还没填 Owner 押金的楼盘，从备注里的金额自动填",
-                "Find properties with notes but no Owner Deposit on file yet, and fill it from the amount in the notes"
-              )}
-              className="grid h-9 w-9 place-items-center rounded-xl bg-white text-gray-700 shadow-sm hover:bg-gray-50"
-            >
-              <IconSliders size={17} />
-            </button>
+      <PageTitle
+        title={t("楼盘", "Properties")}
+        count={properties?.length}
+        subtitle={
+          properties && allCounts.rentable > 0
+            ? t(`${allCounts.let_} / ${allCounts.rentable} 间房已出租 · 一格一间房，实心红格是空房`, `${allCounts.let_} of ${allCounts.rentable} rooms let · one square per room, solid red = vacant`)
+            : undefined
+        }
+        action={
+          canEdit && (
             <Link href="/units/new" className="flex h-9 items-center gap-1 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-dark">
               <IconPlus size={16} />
               {t("新单位", "New unit")}
             </Link>
-          </div>
-        )}
-      </div>
+          )
+        }
+      />
 
-      {tree && tree.length > 0 && <UnitQuickFind units={tree} value={pick} onChange={setPick} />}
-      {canPlace && (
-        <button
-          type="button"
-          onClick={() => setCoding(true)}
-          className={`block w-full rounded-xl px-3 py-2 text-left text-[13px] md:max-w-2xl ${
-            codeCheck && !codeCheck.ok ? "bg-amber-50 font-medium text-amber-900 hover:bg-amber-100" : "text-brand hover:bg-brand-light/50"
-          }`}
-        >
-          🏷{" "}
-          {!codeCheck
-            ? t("代号检查 (Room code，例 PXC-2503-05)", "Code check (Room code, e.g. PXC-2503-05)")
-            : codeCheck.ok
-              ? t(`代号检查：全部 ${codeCheck.counts.rooms} 间房都有 Room code ✅`, `Code check: all ${codeCheck.counts.rooms} rooms have a Room code ✅`)
-              : codeCheck.counts.rooms > codeCheck.counts.roomsWithCode
-                ? t(
-                    `代号检查：还有 ${codeCheck.counts.rooms - codeCheck.counts.roomsWithCode} 间房没有 Room code。点这里一次设好 →`,
-                    `Code check: ${codeCheck.counts.rooms - codeCheck.counts.roomsWithCode} room(s) have no Room code. Tap to fix →`
-                  )
-                : t("代号检查：还有几个单位的代号要整理 →", "Code check: a few units' codes need tidying →")}
-        </button>
-      )}
-      {canPlace && tree && tree.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setPlacing(true)}
-          className={`block w-full rounded-xl px-3 py-2 text-left text-[13px] md:max-w-2xl ${
-            unplaced ? "bg-amber-50 text-amber-900 hover:bg-amber-100" : "text-brand hover:bg-brand-light/50"
-          }`}
-        >
-          {unplaced
-            ? t(
-                `${unplaced} 个单位的楼盘或单位号码还没设好。点这里，系统会先帮你自动填好 →`,
-                `${unplaced} unit(s) still need a building or unit number. Tap here — they're filled in for you to check →`
-              )
-            : t("改楼盘 / 单位号码", "Edit buildings & unit numbers")}
-        </button>
-      )}
-      {canPlace && (
-        <button
-          type="button"
-          onClick={() => setPlanning(true)}
-          className="block w-full rounded-xl px-3 py-2 text-left text-[13px] text-brand hover:bg-brand-light/50 md:max-w-2xl"
-        >
-          💰 {t("押金规则（每个楼盘默认的押金和 Admin Fee）", "Deposit rules (each building's default deposits and admin fee)")}
-        </button>
-      )}
       {coding && (
         <CodeCheckSheet
           onClose={() => setCoding(false)}
@@ -271,63 +311,139 @@ export default function UnitsClient({ role }: { role: string }) {
           }}
         />
       )}
+      <Sheet open={finding} onClose={() => setFinding(false)} title={t("找房间 · 看租客电话", "Find a room · tenant contact")}>
+        {tree && tree.length > 0 ? (
+          <UnitQuickFind units={tree} value={pick} onChange={setPick} />
+        ) : (
+          <p className="py-6 text-center text-sm text-gray-500">{t("载入中…", "Loading…")}</p>
+        )}
+      </Sheet>
 
-      {error && <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {!properties && !error && (
-        <ul className="space-y-2" aria-label={t("载入中", "Loading")}>
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="h-16 animate-pulse rounded-2xl bg-white/80 motion-reduce:animate-none" />
-          ))}
-        </ul>
-      )}
-      {properties && filteredProperties.length === 0 && (
-        <p className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-gray-400">{t("还没有楼盘", "No properties yet")}</p>
-      )}
+      {/* Phone: the 楼盘 list becomes a dropdown at the top. */}
+      <div className="space-y-2 md:hidden">
+        <div className="flex gap-2">
+          <select aria-label={t("楼盘", "Building")} value={current} onChange={(e) => setBld(e.target.value)} className="input min-w-0 flex-1 bg-white">
+            <option value="">{t(`全部楼盘 · ${allCounts.let_}/${allCounts.rentable} 已出租`, `All buildings · ${allCounts.let_}/${allCounts.rentable} let`)}</option>
+            {groups.map((g) => (
+              <option key={g.name} value={g.name}>
+                {g.name}
+                {g.counts.VACANT ? t(` · ${g.counts.VACANT} 空`, ` · ${g.counts.VACANT} vacant`) : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+        {searchBox}
+        {findButton("text-[13px] font-semibold text-brand")}
+      </div>
 
-      {/* 楼盘 by 楼盘: one short card per unit; the whole card opens its page. */}
-      {grouped.map(([g, rows]) => (
-      <section key={g} aria-label={g} className="space-y-1.5">
-      <h2 className="flex items-baseline gap-1.5 px-1 pt-1 text-[13px] font-semibold text-gray-700">
-        {g}
-        <BuildingCode name={g} />
-        <span className="text-[11.5px] font-normal text-gray-400">{t(`${rows.length} 个单位`, `${rows.length} unit${rows.length === 1 ? "" : "s"}`)}</span>
-      </h2>
-      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-        {rows.map((p) => (
-          <li key={p.propertyCode} className="flex min-w-0 items-center gap-1 rounded-2xl bg-white py-2 pl-3 pr-1.5 shadow-[0_1px_2px_rgba(30,27,46,0.05)]">
-            <Link href={`/units/${p.propertyCode}`} className="min-w-0 flex-1 py-0.5">
-              <p className="flex min-w-0 items-baseline gap-1.5">
-                <b className="shrink-0 text-[15px] font-semibold text-gray-900">{unitNoOf.get(p.propertyCode) ?? p.name}</b>
-                <UnitRef propertyCode={p.propertyCode} className="shrink-0 self-center" />
-                <span className="truncate text-[12px] text-gray-400">
-                  {unitNoOf.get(p.propertyCode) ? (codeText.unit(p.propertyCode) ? p.name : `${p.name} · ${p.propertyCode}`) : p.propertyCode}
-                </span>
-              </p>
-              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400">
-                <span className="shrink-0 tabular-nums text-gray-600">{t(`${p.occupiedCount}/${p.roomCount} 已出租`, `${p.occupiedCount}/${p.roomCount} let`)}</span>
-                {p.vacantCount > 0 && <span className="shrink-0 font-medium text-amber-700">{t(`${p.vacantCount} 空`, `${p.vacantCount} vacant`)}</span>}
-                {p.noteCount > 0 && <span className="shrink-0 font-medium text-amber-700">⚠ {p.noteCount}</span>}
-                {isTestUnit(p) && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 font-medium text-gray-500">{t("测试用 · Agent 看不到", "Test · hidden from agents")}</span>}
-                {isSetupUnit(p) && <span className="shrink-0 rounded-full bg-amber-50 px-1.5 font-medium text-amber-700">{t("装修中 · Agent 看不到", "Setting up · hidden from agents")}</span>}
-              </p>
-            </Link>
-            {canEdit ? (
-              <button
-                type="button"
-                onClick={() => setMenuFor(p)}
-                aria-label={t(`${codeText.unitLabel(p.propertyCode)} 更多操作`, `More for ${codeText.unitLabel(p.propertyCode)}`)}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"
-              >
-                <IconDots size={18} />
-              </button>
-            ) : (
-              <IconChevronRight size={16} className="mr-1.5 shrink-0 text-gray-300" />
-            )}
-          </li>
-        ))}
-      </ul>
-      </section>
-      ))}
+      <div className="md:flex md:items-start md:gap-5">
+        <aside className="hidden w-[260px] shrink-0 space-y-3 md:block">
+          <nav aria-label={t("选楼盘", "Pick a building")} className="card space-y-0.5 p-3 sm:p-3">
+            {searchBox}
+            {findButton("mb-1 w-full rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-semibold text-brand hover:bg-brand-light/60")}
+            {[{ name: "", units: properties?.length ?? 0, counts: allCounts }, ...groups.map((g) => ({ name: g.name, units: g.units.length, counts: g.counts }))].map((g, i) => (
+              <Fragment key={g.name || "__all"}>
+                {i === 1 && <div className="mx-2 my-1 h-px bg-gray-100" />}
+                <button
+                  type="button"
+                  aria-pressed={current === g.name}
+                  onClick={() => setBld(g.name)}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${current === g.name ? "bg-brand-light ring-1 ring-inset ring-violet-300" : "hover:bg-gray-50"}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-1.5 text-[14px] font-semibold text-gray-900">
+                      <span className="truncate">{g.name || t("全部楼盘", "All buildings")}</span>
+                      {g.name && <BuildingCode name={g.name} className="shrink-0" />}
+                    </span>
+                    <span className="mt-0.5 block text-[12px] tabular-nums text-gray-600">
+                      {g.name
+                        ? t(`${g.units} 个单位 · ${g.counts.let_}/${g.counts.rentable} 已出租`, `${g.units} unit${g.units === 1 ? "" : "s"} · ${g.counts.let_}/${g.counts.rentable} let`)
+                        : t(`${groups.length} 个楼盘 · ${g.counts.let_}/${g.counts.rentable} 已出租`, `${groups.length} buildings · ${g.counts.let_}/${g.counts.rentable} let`)}
+                    </span>
+                  </span>
+                  {g.counts.VACANT > 0 && (
+                    <span className="shrink-0 rounded-full bg-red-600 px-2 text-[12px] font-bold text-white">{t(`${g.counts.VACANT} 空`, `${g.counts.VACANT} vacant`)}</span>
+                  )}
+                </button>
+              </Fragment>
+            ))}
+          </nav>
+          {toolsCard}
+        </aside>
+
+        <div className="min-w-0 flex-1 space-y-3">
+          {/* Codes or 楼盘 to sort out: said at the top, on the phone too. */}
+          {canPlace && codeCheck && !codeCheck.ok && (
+            <button type="button" onClick={() => setCoding(true)} className="block w-full rounded-xl bg-amber-50 px-3 py-2 text-left text-[13px] font-medium text-amber-900 hover:bg-amber-100">
+              {missingCodes > 0
+                ? t(`代号检查：还有 ${missingCodes} 间房没有 Room code。点这里一次设好 →`, `Code check: ${missingCodes} room(s) have no Room code. Tap to fix →`)
+                : t("代号检查：还有几个单位的代号要整理 →", "Code check: a few units' codes need tidying →")}
+            </button>
+          )}
+          {canPlace && unplaced > 0 && (
+            <button type="button" onClick={() => setPlacing(true)} className="block w-full rounded-xl bg-amber-50 px-3 py-2 text-left text-[13px] text-amber-900 hover:bg-amber-100">
+              {t(
+                `${unplaced} 个单位的楼盘或单位号码还没设好。点这里，系统会先帮你自动填好 →`,
+                `${unplaced} unit(s) still need a building or unit number. Tap here — they're filled in for you to check →`
+              )}
+            </button>
+          )}
+
+          {error && <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+          {!properties && !error && (
+            <ul className="space-y-2" aria-label={t("载入中", "Loading")}>
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="h-16 animate-pulse rounded-2xl bg-white/80 motion-reduce:animate-none" />
+              ))}
+            </ul>
+          )}
+          {properties && properties.length === 0 && <p className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-gray-400">{t("还没有楼盘", "No properties yet")}</p>}
+
+          {properties && properties.length > 0 && (
+            <section className="card space-y-3" aria-label={current || t("全部楼盘", "All buildings")}>
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                <div className="min-w-0">
+                  <h2 className="flex flex-wrap items-baseline gap-x-2 text-[20px] font-bold text-gray-900">
+                    {current || t("全部楼盘", "All buildings")}
+                    {current && <BuildingCode name={current} className="text-[15px]" />}
+                    <span className="text-[13.5px] font-medium text-gray-500">
+                      {current
+                        ? t(`${scope[0].units.length} 个单位`, `${scope[0].units.length} unit${scope[0].units.length === 1 ? "" : "s"}`)
+                        : t(`${groups.length} 个楼盘 · ${properties.length} 个单位`, `${groups.length} buildings · ${properties.length} units`)}
+                    </span>
+                  </h2>
+                  {current && plans.has(current) && <p className="mt-1 text-[13px] text-gray-600">{t("押金规则：", "Deposit rules: ")}{planText(current)}</p>}
+                </div>
+                <p className="flex items-baseline gap-2.5">
+                  <span className="text-[32px] font-bold leading-none tracking-tight text-gray-900 tabular-nums">{pct(scopeCounts)}%</span>
+                  <span className="text-[13.5px] text-gray-600">{letLine(scopeCounts)}</span>
+                </p>
+              </div>
+              <StatusChips counts={scopeCounts} only={only} onPick={setOnly} />
+              <GridLegend staff={canPlace} />
+            </section>
+          )}
+
+          {qLow && properties && shown.length === 0 && (
+            <p className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-gray-500">{t(`找不到「${q.trim()}」`, `Nothing matches “${q.trim()}”`)}</p>
+          )}
+          <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))]">
+            {shown.map((g) => (
+              <BuildingCard
+                key={g.name}
+                name={g.name}
+                units={g.units}
+                only={only}
+                wide={g.units.length >= 4 || !!current}
+                onMenu={canEdit ? (u) => setMenuFor(properties?.find((p) => p.propertyCode === u.propertyCode) ?? null) : undefined}
+              />
+            ))}
+          </div>
+
+          {/* Phone: the tools go at the bottom. */}
+          {toolsCard && <div className="md:hidden">{toolsCard}</div>}
+        </div>
+      </div>
 
       <Sheet
         open={!!menuFor}

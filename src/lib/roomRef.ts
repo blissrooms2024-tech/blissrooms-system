@@ -33,12 +33,17 @@ export function roomPart(roomCode: string, propertyCode: string): string {
   return /^\d$/.test(clean) ? `0${clean}` : clean;
 }
 
+/** The room's own part of its Room code: 05 in PXC-2503-05, CP1 for a carpark. 楼盘页的房间格子 show it. */
+export function roomNo(roomCode: string, propertyCode: string, isCarpark?: boolean): string {
+  const room = roomPart(roomCode, propertyCode);
+  return room && isCarpark && !room.startsWith("CP") ? `CP${room}` : room;
+}
+
 export function roomRef(i: RoomRefInput): string | null {
   const unit = unitRef(i);
   if (!unit) return null;
-  const room = roomPart(i.roomCode, i.propertyCode);
-  if (!room) return null;
-  return `${unit}-${i.isCarpark && !room.startsWith("CP") ? "CP" : ""}${room}`;
+  const room = roomNo(i.roomCode, i.propertyCode, i.isCarpark);
+  return room ? `${unit}-${room}` : null;
 }
 
 /**
