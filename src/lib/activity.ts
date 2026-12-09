@@ -30,6 +30,7 @@ const AREAS: [RegExp, string][] = [
   [/^\/api\/undo\//, "撤回"],
   [/^\/api\/activity\/[^/]+\/restore/, "恢复"],
   [/^\/api\/claims/, "报销"],
+  [/^\/api\/owner-reports/, "屋主报表"],
   [/^\/api\/purchases/, "采购"],
   [/^\/api\/setups/, "新单位进度"],
   [/^\/api\/utilities/, "抄表开单"],

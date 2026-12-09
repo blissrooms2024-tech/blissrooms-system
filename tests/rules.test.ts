@@ -999,3 +999,91 @@ test("维修工名单：WhatsApp 号码", () => {
   assert.equal(waNumber("+60 12-439 2491"), "60124392491");
   assert.equal(waNumber("123"), null);
 });
+
+// 第 26 条 屋主报表
+import { managementFeeFor, paymentBucket, expenseSection, unitTotals, reportTotals, ownerKey, previousMonth, waNumber as ownerWaNumber, pdfSafe, type OwnerReportUnit } from "@/lib/ownerReport";
+
+const nikka: OwnerReportUnit = {
+  propertyCode: "NCS2203", title: "Nikka City · Unit 22-03", unitRef: "NCS2203", feeRate: 0.15,
+  rooms: [1600, 650, 1050, 850, 1100, 750].map((rent, i) => ({ roomCode: `R${i}`, roomRef: `R${i}`, label: "", tenantName: "x", status: "RECEIVED" as const, rent })),
+  lines: [
+    { id: "a", section: "OTHER_INCOME", label: "Aircond", amount: 470 },
+    { id: "b", section: "OTHER_INCOME", label: "Washer & dryer", amount: 60.3 },
+    { id: "c", section: "SERVICES", label: "Cleaning", amount: 80 },
+    { id: "d", section: "SERVICES", label: "Aircond service", amount: 150 },
+    { id: "e", section: "SERVICES", label: "RFID", amount: 50 },
+    { id: "f", section: "BILLS", label: "Internet", amount: 99.65 },
+    { id: "g", section: "BILLS", label: "Electricity", amount: 590.55 },
+    { id: "h", section: "BILLS", label: "Water", amount: 22.7 },
+  ],
+};
+const platinum: OwnerReportUnit = {
+  propertyCode: "PSC2621", title: "Platinum Splendor · Unit C-26-21", unitRef: "PSC2621", feeRate: 0.1,
+  rooms: [650, 700, 600, 750, 0, 400].map((rent, i) => ({ roomCode: `P${i}`, roomRef: `P${i}`, label: "", tenantName: rent ? "x" : null, status: rent ? ("RECEIVED" as const) : ("VACANT" as const), rent })),
+  lines: [
+    { id: "a", section: "OTHER_INCOME", label: "Electricity", amount: 166.5 },
+    { id: "b", section: "SERVICES", label: "Cleaning", amount: 80 },
+    { id: "c", section: "SERVICES", label: "Tap", amount: 85 },
+    { id: "d", section: "SERVICES", label: "Placement Room 1", amount: 650 },
+    { id: "e", section: "SERVICES", label: "Placement Room 6", amount: 400 },
+    { id: "f", section: "BILLS", label: "Internet", amount: 147.35 },
+    { id: "g", section: "BILLS", label: "Electricity", amount: 79.25 },
+    { id: "h", section: "BILLS", label: "Water", amount: 44.3 },
+    { id: "i", section: "DEPOSIT", label: "Received Room 1", amount: 850 },
+    { id: "j", section: "DEPOSIT", label: "Received Room 6", amount: 700 },
+    { id: "k", section: "DEPOSIT", label: "Refunded Room 5", amount: -925 },
+  ],
+};
+
+test("屋主报表：管理费只按 房租 + 车位 算 %", () => {
+  assert.equal(managementFeeFor(6000, 0.15), 900);
+  assert.equal(managementFeeFor(3100, 0.1), 310);
+  assert.equal(managementFeeFor(6530.3, 0.15), 979.55); // 以前连水电一起抽，现在不这样算
+  assert.equal(unitTotals(nikka).managementFee, 900);
+});
+
+test("屋主报表：收到的钱分到哪里", () => {
+  assert.equal(paymentBucket("RENTAL"), "RENT");
+  assert.equal(paymentBucket("CARPARK"), "RENT");
+  assert.equal(paymentBucket("AC"), "OTHER_INCOME");
+  assert.equal(paymentBucket("DRYER"), "OTHER_INCOME");
+  assert.equal(paymentBucket("DEPOSIT"), "DEPOSIT");
+  assert.equal(paymentBucket("UTILITIES"), "DEPOSIT");
+  assert.equal(paymentBucket("ACCESS_CARD"), "DEPOSIT");
+  assert.equal(paymentBucket("ADMIN_FEE"), null);
+  assert.equal(paymentBucket("RENEWAL_FEE"), null);
+  assert.equal(paymentBucket("LATE_FEE"), null);
+  assert.equal(paymentBucket("CREDIT"), null);
+  assert.equal(expenseSection("WIFI"), "BILLS");
+  assert.equal(expenseSection("WATER"), "BILLS");
+  assert.equal(expenseSection("CLEANING"), "SERVICES");
+  assert.equal(expenseSection("VOUCHER"), null);
+});
+
+test("屋主报表：Payout = 收入 − 管理费和服务 − 账单 + 押金净额，到仙", () => {
+  const n = unitTotals(nikka);
+  assert.equal(n.totalIncome, 6530.3);
+  assert.equal(n.services, 1180);
+  assert.equal(n.bills, 712.9);
+  assert.equal(n.payout, 4637.4);
+  const p = unitTotals(platinum);
+  assert.equal(p.roomsLet, 5);
+  assert.equal(p.rentalNet, 1470.6);
+  assert.equal(p.depositIn, 1550);
+  assert.equal(p.depositOut, 925);
+  assert.equal(p.depositNet, 625);
+  assert.equal(p.payout, 2095.6);
+  const t = reportTotals({ units: [nikka, platinum], highlights: [] });
+  assert.equal(t.payout, 6733);
+  assert.equal(t.payout, Math.round((t.totalIncome - t.deductions + t.depositNet) * 100) / 100);
+});
+
+test("屋主报表：同一位屋主、上个月、WhatsApp 号码、PDF 只印英文", () => {
+  assert.equal(ownerKey("  Lim  Ah Kow "), ownerKey("lim ah kow"));
+  assert.equal(previousMonth("2026-10-01"), "2026-09");
+  assert.equal(previousMonth("2027-01-01"), "2026-12");
+  assert.equal(ownerWaNumber("012-345 6789"), "60123456789");
+  assert.equal(ownerWaNumber("+6012 345 6789"), "60123456789");
+  assert.equal(ownerWaNumber(""), null);
+  assert.equal(pdfSafe("Room 5 退押金 refund"), "Room 5 refund");
+});

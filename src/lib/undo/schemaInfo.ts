@@ -18,6 +18,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   ExpenseClaim: ["history"],
   UnitSetup: ["steps"],
   PurchaseRequest: ["history"],
+  OwnerReport: ["data"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -104,6 +105,7 @@ export const MODEL_ORDER: readonly string[] = [
   "Commission",
   "Expense",
   "ExpenseClaim",
+  "OwnerReport",
   "RepairContractor",
   "RepairContractorMember",
   "MaintenanceRequest",
