@@ -1022,6 +1022,20 @@ test("空房 Update（第 28 条）：楼盘 → LVL → 房间，快到期写�
   );
 });
 
+test("空房 Update（第 28 条）：同一个 Block 只写一次", async () => {
+  const { vacancyText } = await import("@/lib/vacancyUpdate");
+  const room = (roomNo: string) => ({ roomNo, roomType: "Single", hasAircon: false, rent: 480, isCarpark: false, carparkLotNumber: null, availableFrom: null });
+  const unit = (unitNo: string) => ({ unitNo, unitName: unitNo, label: null, rooms: [room("01")] });
+  const text = vacancyText(
+    [{ key: "PC", name: "Pangsapuri Cemara", listingName: null, mapsLink: null, units: [unit("C-14-01"), unit("B-02-20"), unit("C-12-11")] }],
+    "2026-12-09"
+  );
+  assert.equal(
+    text,
+    ["*Latest update 9/12/2026*", "", "📍 *Pangsapuri Cemara*", "", "*Block B*", "*LVL 02*", "01 Single Room RM480", "", "*Block C*", "*LVL 12*", "01 Single Room RM480", "", "*LVL 14*", "01 Single Room RM480"].join("\n")
+  );
+});
+
 test("空房 Update（第 28 条）：楼盘顺序照 Chloe 的，名字不同的同一个楼盘合在一起", async () => {
   const { vacancyBuildingOf, compareVacancyBuilding } = await import("@/lib/vacancyUpdate");
   // 1-World、One World、1 World 都是同一个楼盘
