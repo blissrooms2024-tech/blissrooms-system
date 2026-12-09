@@ -25,11 +25,13 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ meet
   const manager = isManager(user);
   const people = new Map((await todoPeople()).map((p) => [p.id, p]));
   for (const it of items) {
+    if (!it.ownerId && !manager) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以开「待确认」的待办" }, { status: 403 });
+    if (!it.ownerId) continue;
     if (it.ownerId !== user.sub && !manager) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以派待办给别人" }, { status: 403 });
     if (it.ownerId !== user.sub && !people.has(it.ownerId)) return NextResponse.json({ success: false, message: "有人不在员工名单里" }, { status: 400 });
   }
 
-  const created: { todoCode: string; title: string; dueDate: string | null; ownerId: string }[] = [];
+  const created: { todoCode: string; title: string; dueDate: string | null; ownerId: string | null }[] = [];
   for (const it of items) {
     const todoCode = await newId("TD");
     await prisma.todo.create({
@@ -49,7 +51,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ meet
 
   // One email per person, listing everything they were given (not for what you took yourself).
   const byOwner = new Map<string, typeof created>();
-  for (const c of created) if (c.ownerId !== user.sub) byOwner.set(c.ownerId, [...(byOwner.get(c.ownerId) ?? []), c]);
+  for (const c of created) if (c.ownerId && c.ownerId !== user.sub) byOwner.set(c.ownerId, [...(byOwner.get(c.ownerId) ?? []), c]);
   if (byOwner.size) {
     const users = await prisma.user.findMany({ where: { id: { in: [...byOwner.keys()] } }, select: { id: true, name: true, email: true } });
     after(async () => {
@@ -60,7 +62,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ meet
     });
   }
 
-  const names = [...new Set(created.map((c) => (c.ownerId === user.sub ? "自己" : people.get(c.ownerId)?.name ?? "")))].filter(Boolean);
+  const names = [...new Set(created.map((c) => (!c.ownerId ? "待确认" : c.ownerId === user.sub ? "自己" : people.get(c.ownerId)?.name ?? "")))].filter(Boolean);
   return NextResponse.json({
     success: true,
     message: `已派 ${created.length} 项待办（${names.join("、")}）${byOwner.size ? "，已寄 email 通知" : ""}`,

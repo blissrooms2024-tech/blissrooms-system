@@ -46,7 +46,8 @@ export const meetingTodosSchema = z.object({
     .array(
       z.object({
         title: z.string().trim().min(1, "请填要做什么").max(200),
-        ownerId: z.string().min(1, "请选谁做"),
+        /** null = 待确认 (Boss / Admin only) */
+        ownerId: z.string().min(1).nullable(),
         dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日期不对").nullable().optional(),
       })
     )

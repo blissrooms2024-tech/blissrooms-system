@@ -275,7 +275,7 @@ export default function MeetingClient({ code }: { code: string }) {
                 <span className="min-w-0">
                   <span className={`block text-sm ${x.status === "DONE" ? "text-gray-400 line-through" : "text-gray-900"}`}>{x.title}</span>
                   <span className="text-xs text-gray-500">
-                    {x.owner}
+                    {x.owner ?? t("负责人待确认", "Owner to be decided")}
                     {x.dueDate ? t(` · ${dueText(x.dueDate)} 前`, ` · by ${dueText(x.dueDate)}`) : ""}
                   </span>
                 </span>

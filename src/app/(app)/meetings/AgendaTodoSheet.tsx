@@ -9,6 +9,9 @@ import { agendaLines, sameItemKey } from "@/lib/meetingAgenda";
 import type { MeetingDetail, Person } from "@/lib/meetings";
 import { ROLE_LABEL } from "./ui";
 
+/** Select value for 待确认 (no owner yet). */
+const TBD = "__TBD__";
+
 type Row = { key: number; title: string; ownerId: string; due: string; given: string[] };
 
 /** 会议议程 → 派待办: every line of the meeting's notes as an item; pick who does it (and by
@@ -38,7 +41,7 @@ export default function AgendaTodoSheet({
       title,
       ownerId: "",
       due: "",
-      given: meeting.todos.filter((td) => sameItemKey(td.title) === sameItemKey(title)).map((td) => td.owner),
+      given: meeting.todos.filter((td) => sameItemKey(td.title) === sameItemKey(title)).map((td) => td.owner ?? t("待确认", "TBD")),
     }));
   });
   const [saving, setSaving] = useState(false);
@@ -56,7 +59,7 @@ export default function AgendaTodoSheet({
   async function save() {
     setSaving(true);
     try {
-      const items = picked.map((r) => ({ title: r.title.trim(), ownerId: r.ownerId, dueDate: r.due || null }));
+      const items = picked.map((r) => ({ title: r.title.trim(), ownerId: r.ownerId === TBD ? null : r.ownerId, dueDate: r.due || null }));
       const d = await fetch(`/api/meetings/${meeting.code}/todos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) }).then((r) => r.json());
       if (!d.success) return toast.danger(d.message);
       toast.success(d.message);
@@ -112,6 +115,7 @@ export default function AgendaTodoSheet({
                         ))}
                       </optgroup>
                     )}
+                    <option value={TBD}>{t("待确认（之后再定谁做）", "To be decided")}</option>
                     {rest.length > 0 && (
                       <optgroup label={t("其他员工", "Other staff")}>
                         {rest.map((p) => (

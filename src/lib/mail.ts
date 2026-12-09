@@ -950,6 +950,22 @@ export async function notifyMeetingTodos(
   return send(person.email, subject, html, "TodoAssigned", todos[0].todoCode, givenBy);
 }
 
+/** This month's 每月重复 to-dos, given out on the 1st (or when the repeat is made) — one email each. */
+export async function notifyMonthlyTodos(person: { name: string; email: string }, todos: { todoCode: string; title: string; dueDate: string }[]) {
+  const items = todos.map((t) => `<li style="margin:4px 0;"><b>${esc(t.title)}</b> <span style="color:#555;">期限 ${longDateZh(t.dueDate)}</span></li>`).join("");
+  const html = wrap(
+    "这个月的固定待办",
+    `<p>${esc(person.name)} 你好，</p>
+     <p>这个月要做的固定事项（每个月都会派）：</p>
+     <ul style="margin:0;padding-left:20px;">${items}</ul>
+     <p>做好之后请在系统里打勾。到期那天早上还没打勾，系统会再寄 email 提醒你。</p>
+     ${TODO_BTN("/todos", "打开我的待办")}`,
+    "#7c3aed"
+  );
+  const subject = todos.length === 1 ? `Bliss Rooms — 这个月的待办：${todos[0].title}` : `Bliss Rooms — 这个月的固定待办 ${todos.length} 项`;
+  return send(person.email, subject, html, "TodoMonthly", todos[0].todoCode, "system");
+}
+
 /** The 8am email: what's due today or late, for one person. `key` stops a second send that day. */
 export async function sendTodoDigest(person: { name: string; email: string }, d: Digest, key: string) {
   const li = (title: string, extra: string, color = "#555") => `<li style="margin:4px 0;"><b>${esc(title)}</b> <span style="color:${color};">${extra}</span></li>`;

@@ -243,7 +243,8 @@ export async function meetingDetail(s: SessionPayload, meetingCode: string) {
       code: t.todoCode,
       title: t.title,
       ownerId: t.ownerId,
-      owner: t.owner.name,
+      /** null = 待确认 */
+      owner: t.owner?.name ?? null,
       dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
       status: t.status as "OPEN" | "DONE",
     })),
