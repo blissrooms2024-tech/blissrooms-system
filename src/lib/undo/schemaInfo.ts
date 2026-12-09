@@ -18,6 +18,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   ExpenseClaim: ["history"],
   UnitSetup: ["steps"],
   PurchaseRequest: ["history"],
+  OwnerReport: ["data"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -51,6 +52,7 @@ export const CASCADES: Record<string, readonly { model: string; fk: string }[]> 
     { model: "Todo", fk: "ownerId" },
   ],
   Building: [{ model: "PropertyNote", fk: "buildingId" }],
+  RepairContractor: [{ model: "RepairContractorMember", fk: "contractorId" }],
 };
 
 /** Columns the database empties when the row they point at is deleted (onDelete: SetNull — also
@@ -67,6 +69,8 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "PurchaseRequest", fk: "expenseId" },
   ],
   UnitSetup: [{ model: "PurchaseRequest", fk: "setupId" }],
+  RepairContractor: [{ model: "MaintenanceRequest", fk: "contractorId" }],
+  RepairContractorMember: [{ model: "MaintenanceRequest", fk: "contractorMemberId" }],
   Room: [
     { model: "AccessCard", fk: "roomId" },
     { model: "UtilityMeter", fk: "roomId" },
@@ -103,6 +107,9 @@ export const MODEL_ORDER: readonly string[] = [
   "Commission",
   "Expense",
   "ExpenseClaim",
+  "OwnerReport",
+  "RepairContractor",
+  "RepairContractorMember",
   "MaintenanceRequest",
   "MoveInOutForm",
   "Voucher",

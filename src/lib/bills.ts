@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { ownerPayTo } from "@/lib/unitInfo";
 
 /**
  * Due-bill reminders for the dashboard: utility/WiFi accounts and owner rent that are due
@@ -82,7 +83,15 @@ export interface BillReminder extends DueInfo {
   provider: string | null;
   accountNo: string | null;
   payTo: string | null;
+  /** Owner rent only: the 收租人 when someone other than the owner receives it (null = the owner). */
+  payee: string | null;
+  payeePhone: string | null;
   amount: number | null;
+}
+
+function payeeOf(info: { ownerPayeeName: string | null; ownerPayeePhone: string | null }, landlord: string | null) {
+  const to = ownerPayTo({ landlord, ownerPayeeName: info.ownerPayeeName, ownerPayeePhone: info.ownerPayeePhone });
+  return to.isPayee ? { payee: to.name, payeePhone: to.phone } : { payee: null, payeePhone: null };
 }
 
 const activeProperty = { OR: [{ status: null }, { status: { not: "Inactive" } }] };
@@ -114,6 +123,8 @@ export async function getBillReminders(today?: Date): Promise<BillReminder[]> {
       provider: u.provider,
       accountNo: u.accountNo,
       payTo: u.payTo,
+      payee: null,
+      payeePhone: null,
       amount: u.fixedAmount === null ? null : Number(u.fixedAmount),
     });
   }
@@ -131,6 +142,7 @@ export async function getBillReminders(today?: Date): Promise<BillReminder[]> {
       provider: i.property.landlord,
       accountNo: null,
       payTo: "OWNER",
+      ...payeeOf(i, i.property.landlord),
       amount: i.property.ownerRentalAmount === null ? null : Number(i.property.ownerRentalAmount),
     });
   }
