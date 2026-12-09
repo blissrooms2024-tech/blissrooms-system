@@ -999,3 +999,35 @@ test("维修工名单：WhatsApp 号码", () => {
   assert.equal(waNumber("+60 12-439 2491"), "60124392491");
   assert.equal(waNumber("123"), null);
 });
+
+// 第 26 条 屋主清单、公司付出去的押金
+import { groupOwners, leaseState, depositBackOn, depositTotals, OWNER_LEASE_NOTICE_DAYS } from "@/lib/ownerLedger";
+
+test("屋主清单：同名合一行、快到期、合计", () => {
+  assert.equal(OWNER_LEASE_NOTICE_DAYS, 90);
+  assert.equal(leaseState("2027-02-28", "2026-12-09"), "EXPIRING");
+  assert.equal(leaseState("2027-07-31", "2026-12-09"), "OK");
+  assert.equal(leaseState("2027-07-31", "2026-12-09", 240), "EXPIRING");
+  assert.equal(leaseState("2026-12-08", "2026-12-09"), "ENDED");
+  assert.equal(leaseState(null, "2026-12-09"), "NO_DATE");
+  const u = (code: string, landlord: string, rent: number, end: string) => ({
+    landlord, propertyCode: code, unitRef: code, name: code, kind: "LEASED" as const, rent, deposit: rent * 2.5,
+    feeRate: null, leaseStart: null, leaseEnd: end, noticeDays: null, phone: null, payeeName: null,
+  });
+  const rows = groupOwners([u("PXC1902", "ZULKEFLI B HJ MANSOR", 2500, "2028-04-30"), u("PXC2303", " zulkefli  b hj mansor ", 2500, "2028-04-30"), u("GT1", "FOO OW KEAN SHEN", 1900, "2027-02-28")], "2026-12-09");
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].name, "FOO OW KEAN SHEN"); // 快到期排前面
+  assert.equal(rows[1].units.length, 2);
+  assert.equal(rows[1].monthlyRent, 5000);
+  assert.equal(rows[1].deposit, 12500);
+});
+
+test("公司付出去的押金：几时拿回来、合计", () => {
+  assert.equal(depositBackOn("2027-06-30", "2028-04-30"), "2027-06-30");
+  assert.equal(depositBackOn(null, "2028-04-30"), "2028-04-30");
+  const r = (kind: "OWNER" | "CARD" | "UTILITY", amount: number, state: "ENDED" | "OK") => ({ kind, amount, state, propertyCode: "X", unitRef: null, unitName: "X", heldBy: null, label: "", backOn: null });
+  const t = depositTotals([r("OWNER", 6155, "OK"), r("CARD", 500, "OK"), r("UTILITY", 300, "ENDED")]);
+  assert.deepEqual(t.by, { OWNER: 6155, CARD: 500, UTILITY: 300 });
+  assert.equal(t.total, 6955);
+  assert.equal(t.due, 300);
+});

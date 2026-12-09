@@ -69,6 +69,8 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   // 维修工名单 — IC and bank inside (docs/RULES.md 第 25 条).
   { prefix: "/technicians", roles: ["BOSS", "ADMIN"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/owners", roles: ["BOSS", "ADMIN"] },
+  { prefix: "/deposits-out", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/activity", roles: ["BOSS", "ADMIN"] },

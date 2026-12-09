@@ -50,6 +50,7 @@ interface Utility {
   lastPaidPeriod: string | null;
   meterNo: string | null;
   contractEnd: string | null;
+  deposit: number | null;
   notes: string | null;
 }
 interface InfoData {
@@ -79,6 +80,7 @@ const emptyUtility = {
   lastPaidPeriod: "",
   meterNo: "",
   contractEnd: "",
+  deposit: "",
   notes: "",
 };
 
@@ -487,6 +489,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                     lastPaidPeriod: u.lastPaidPeriod ?? "",
                     meterNo: u.meterNo ?? "",
                     contractEnd: u.contractEnd ?? "",
+                    deposit: u.deposit === null ? "" : String(u.deposit),
                     notes: u.notes ?? "",
                   })
                 }
@@ -521,6 +524,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                     {u.contractEnd && `${t("合约到期", "Contract ends")} ${fmtDate(u.contractEnd)}`}
                   </div>
                 )}
+                {u.deposit !== null && <div className="text-xs text-gray-500">{t("押金", "Deposit")} {fmtMoney(u.deposit)}</div>}
                 {u.notes && <div className="text-xs text-gray-500">📝 {u.notes}</div>}
               </button>
             ))}
@@ -707,6 +711,9 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
             </Field>
             <Field label={t("合约到期（例如 WiFi 24 个月）", "Contract end (e.g. 24-month WiFi)")}>
               <input className="input" type="date" value={utilForm.contractEnd} onChange={(e) => setUtilForm({ ...utilForm, contractEnd: e.target.value })} />
+            </Field>
+            <Field label={t("押金 RM（公司付的，没有就留空）", "Deposit RM (paid by us; blank if none)")}>
+              <input className="input" type="number" inputMode="decimal" value={utilForm.deposit} onChange={(e) => setUtilForm({ ...utilForm, deposit: e.target.value })} />
             </Field>
             <Field label={t("已付到（月份）", "Paid up to (month)")}>
               <input className="input" type="month" value={utilForm.lastPaidPeriod} onChange={(e) => setUtilForm({ ...utilForm, lastPaidPeriod: e.target.value })} />

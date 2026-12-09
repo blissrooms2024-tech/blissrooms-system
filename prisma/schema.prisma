@@ -969,6 +969,9 @@ model UtilityAccount {
   meterNo       String?
   /// Contract end (e.g. WiFi 24-month plan).
   contractEnd   DateTime?
+  /// Deposit the company paid for this account (WiFi / TNB / water) — back when it closes
+  /// (docs/RULES.md 第 26 条, 公司付出去的押金).
+  deposit       Decimal?  @db.Decimal(10, 2)
   notes         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

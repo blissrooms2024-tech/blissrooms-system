@@ -64,6 +64,8 @@ export const utilitySchema = z.object({
   autoDebit: z.boolean().default(false),
   meterNo: optText(80),
   contractEnd: optDate,
+  /** Deposit the company paid for this account (RULES 第 26 条). */
+  deposit: optMoney,
   notes: optText(300),
   /** Latest billing month marked paid (YYYY-MM) — editable in case someone marked it by mistake. */
   lastPaidPeriod: z

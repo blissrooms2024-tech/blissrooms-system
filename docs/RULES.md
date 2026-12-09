@@ -421,3 +421,17 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **报修指派外包**：先选 Contractor，再选下面的分包商 / 工人（或「Contractor 自己做」）；不在名单的选「其他（手填名字）」 | `PATCH /api/maintenance/[id]` 的 `contractorCode`、`contractorMemberCode` | |
 | 报修上记的名字 = 「Contractor · 那个人」，所以会计导出的维修工钱照人合计（第 20 条）；Contractor 改名、删除，以前的报修名字不变 | `assigneeLabel` | Anson Renovation · Ali |
 | 谁看到：维修工名单（有 IC、银行）只有 Boss / Admin；报修页外包的电话只有 Boss / Admin 看到（采购员、装修部看不到） | `canManageTechnicians` | |
+
+## 26. 屋主清单、公司付出去的押金 — `src/lib/ownerLedger.ts`（`groupOwners`、`leaseState`、`depositBackOn`、`depositTotals`）、`src/lib/ownerLedgerServer.ts`、`/owners`、`/deposits-out`
+
+只看、不另外存：资料全部从单位拉过来（屋主名字、屋主押金在「编辑单位」；电话、租约日期、续约通知期在「单位资料」；门卡押金在「单位资料 → 门卡」；水电 / WiFi 押金在「单位资料 → 水电网户口」）。Chloe 9/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **屋主清单**：屋主名字一样（不分大小写、多余空格）的单位合一行；停用、测试单位不列 | `groupOwners` | ZULKEFLI → 19-02、23-03 一行 |
+| 每月付屋主 = 包租单位的屋主租金加起来；押金 = 包租单位的屋主押金加起来；代管单位显示管理费 % | `groupOwners`、`unitKind` | |
+| **快到期** = 租约结束日在「续约通知期」之内（单位没填 = 90 天）；过了结束日 = 已到期；最急的排最前面 | `leaseState`、`OWNER_LEASE_NOTICE_DAYS` | 今天 9/12/2026、结束 28/2/2027、没填通知期 → 快到期 |
+| **公司付出去的押金**：屋主押金（包租单位，停用的也列，到拿回来为止）+ 门卡押金（遗失的不算）+ 水电 / WiFi 押金 | `depositsOut` | |
+| 几时拿回来：水电 / WiFi 有合约到期日用它，没有就用屋主租约结束日；门卡、屋主押金用屋主租约结束日 | `depositBackOn` | |
+| 合计：总共、每一类、已到期应该拿回来的 | `depositTotals` | |
+| 谁：屋主清单 Boss / Admin；押金清单 Boss / Admin / 会计（只看） | `canSeeOwners`、`canSeeDepositsOut` | |
