@@ -960,3 +960,50 @@ test("罚款加在同一张单上：一笔转账、一张交易单付全部天�
   assert.deepEqual(own, { gotC: [150000], creditC: 6000 });
   assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
 });
+
+test("空房 Update（第 25 条）：楼盘 → LVL → 房间，快到期写哪天可以入住", async () => {
+  const { vacancyText, levelOf, roomText } = await import("@/lib/vacancyUpdate");
+  assert.deepEqual(levelOf("25-03"), { block: null, level: "25" });
+  assert.deepEqual(levelOf("c-9-7"), { block: "C", level: "09" });
+  assert.equal(levelOf(null), null);
+  assert.equal(roomText({ roomType: "Single", hasAircon: true }), "Single Room with AC");
+  assert.equal(roomText({ roomType: "Medium Balcony Room AC", hasAircon: true }), "Medium Balcony Room AC");
+  const text = vacancyText(
+    [
+      {
+        name: "Pixel City Sentral",
+        listingName: "PIXEL CITY",
+        mapsLink: "https://maps.app.goo.gl/x",
+        units: [
+          {
+            unitNo: "25-03",
+            unitName: "PXC 25-03",
+            label: null,
+            rooms: [
+              { roomNo: "CP1", roomType: null, hasAircon: false, rent: 150, isCarpark: true, carparkLotNumber: "lvl 2", availableFrom: null },
+              { roomNo: "05", roomType: "Single", hasAircon: false, rent: 550, isCarpark: false, carparkLotNumber: null, availableFrom: "2027-01-01" },
+            ],
+          },
+          { unitNo: "09-06", unitName: "PXC 09-06", label: "Mix Race Male Unit", rooms: [{ roomNo: "05", roomType: "Single", hasAircon: false, rent: 500, isCarpark: false, carparkLotNumber: null, availableFrom: null }] },
+        ],
+      },
+    ],
+    "2026-12-09"
+  );
+  assert.equal(
+    text,
+    [
+      "*Latest update 9/12/2026*",
+      "",
+      "📍 *PIXEL CITY*",
+      "https://maps.app.goo.gl/x",
+      "",
+      "*LVL 09* Mix Race Male Unit",
+      "05 Single Room RM500",
+      "",
+      "*LVL 25*",
+      "05 Single Room RM550 (1/1/2027)",
+      "Carpark lvl 2 RM150",
+    ].join("\n")
+  );
+});

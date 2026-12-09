@@ -387,3 +387,16 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **采购用公司的钱**（公司户口 / 公司卡）。自己垫钱的照旧用「报销」（第 17 条），不要两边都记 | — | |
 | 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
 
+## 25. 空房 Update（发到 Agent WhatsApp 群）— `src/lib/vacancyUpdate.ts`（`vacancyText`）、`src/lib/vacancyUpdateServer.ts`（`loadVacancy`）、`/vacancy-update`
+
+每天把空房排成 WhatsApp 的格式，Boss / Admin 复制发到 Agent 群，Agent 拿到第一手资料（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 列出：**现在空的房**（`VACANT`）+ **快到期的房**（跟 Agent「空房」页同一个规则：60 天内到期，租客要续约的不列，租客说不续约的不到 60 天也列 —— 第 7、18 条） | `expiringRoomDates`（`renewalFollowUpServer.ts`） | |
+| 快到期的房后面写**哪天开始可以入住** = 合约到期日的第二天 | `loadVacancy` | 到期 31/12/2026 → (1/1/2027) |
+| 不列：已经有人订（`RESERVED`）、维修中、储物的房；测试、装修中、停用的单位；在设定里拿掉勾的单位 | `loadVacancy` | |
+| 排法：楼盘（照楼盘顺序）→ 单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09* |
+| 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金 | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
+| 楼盘发出去的名字、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin） | `PUT /api/vacancy-update` | |
+

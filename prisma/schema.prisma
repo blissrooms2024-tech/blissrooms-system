@@ -235,6 +235,10 @@ model Property {
   setups        UnitSetup[]
   /// 采购 (docs/RULES.md 第 24 条).
   purchases     PurchaseRequest[]
+  /// 空房 Update (docs/RULES.md 第 25 条): written after LVL, e.g. "Mix Race Male Unit".
+  listingLabel  String?
+  /// 空房 Update leaves this unit out.
+  listingHidden Boolean  @default(false)
 
   createdAt DateTime @default(now())
 }
@@ -1202,6 +1206,10 @@ model Building {
   /// TWO_MONTHS (Pixel City, Nikka City), TWO_MONTHS_NO_UTILITIES (Midah Ria, 1 World);
   /// null = STANDARD. Boss / Admin pick it on 楼盘 → 押金规则.
   depositPlan String?
+  /// 空房 Update (docs/RULES.md 第 25 条): the name written in the WhatsApp post, e.g. "Midah Ria
+  /// Apartment, Taman Midah" (empty = name), and its Google Maps link.
+  listingName String?
+  mapsLink    String?
   units     Property[]
   notes     PropertyNote[]
   createdAt DateTime       @default(now())
