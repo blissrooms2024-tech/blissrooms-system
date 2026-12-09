@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ success: false, message: "只有 Admin 可以看" }, { status: 403 });
   }
 
-  const [users, properties, rooms, contracts, payments, commissions, moveForms, maintenance, warningLetters, logs, expenses, claims, vouchers, unitInfo, accessCards, utilityAccounts, activity, meters, meterReadings, utilityExemptions, utilityRuns, utilityCredits, meetings, todos, buildings, propertyNotes, settings, amendments, renewalFollowUps] =
+  const [users, properties, rooms, contracts, payments, commissions, moveForms, maintenance, warningLetters, logs, expenses, claims, vouchers, unitInfo, accessCards, utilityAccounts, activity, meters, meterReadings, utilityExemptions, utilityRuns, utilityCredits, meetings, todos, buildings, propertyNotes, settings, amendments, renewalFollowUps, todoRepeats] =
     await Promise.all([
       prisma.user.findMany({ where: { role: { not: "ADMIN" } } }),
       prisma.property.findMany(),
@@ -42,6 +42,7 @@ export async function GET() {
       prisma.appSetting.findMany(),
       prisma.contractAmendment.findMany(),
       prisma.renewalFollowUp.findMany(),
+      prisma.todoRepeat.findMany(),
     ]);
 
   return NextResponse.json(
@@ -71,6 +72,7 @@ export async function GET() {
       utilityCredits,
       meetings,
       todos,
+      todoRepeats,
       buildings,
       propertyNotes,
       settings,

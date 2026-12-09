@@ -1,5 +1,5 @@
 /**
- * Database side of the 空房 Update (docs/RULES.md 第 25 条, lib/vacancyUpdate.ts).
+ * Database side of the 空房 Update (docs/RULES.md 第 28 条, lib/vacancyUpdate.ts).
  */
 import { prisma } from "./prisma";
 import { roomPart } from "./roomRef";

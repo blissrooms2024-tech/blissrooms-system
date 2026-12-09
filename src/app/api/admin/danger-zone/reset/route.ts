@@ -47,6 +47,7 @@ async function handlePOST(req: NextRequest) {
     // Meeting records go too (their attendees, notes and issues with them).
     await tx.meeting.deleteMany({});
     await tx.todo.deleteMany({});
+    await tx.todoRepeat.deleteMany({});
     await tx.counter.deleteMany({});
     // Nothing from before the reset can be put back afterwards.
     await tx.undoJournal.deleteMany({});

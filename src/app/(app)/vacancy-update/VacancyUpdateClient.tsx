@@ -17,7 +17,7 @@ interface Data {
 }
 
 /**
- * 空房 Update (docs/RULES.md 第 25 条): today's vacant rooms + rooms coming free in the next 60
+ * 空房 Update (docs/RULES.md 第 28 条): today's vacant rooms + rooms coming free in the next 60
  * days, written out in the WhatsApp format the team posts in the agents' groups — copy, paste, send.
  */
 export default function VacancyUpdateClient() {

@@ -185,7 +185,7 @@ export async function dueFollowUps(today: string) {
 /**
  * 快到期 rooms an Agent sees (docs/RULES.md 第 7、18 条): roomId → that contract's end date. 60 天内
  * 到期 (and the carpark rented with it), but not when the tenant is renewing, and earlier once the tenant (or the company) has
- * said they won't renew. Shared by the Agent 空房 page and the 空房 Update (第 25 条).
+ * said they won't renew. Shared by the Agent 空房 page and the 空房 Update (第 28 条).
  */
 export async function expiringRoomDates(today: string = todayMY()): Promise<Map<string, Date>> {
   const out = new Map<string, Date>();

@@ -10,7 +10,7 @@ import { loadVacancy, loadVacancySettings } from "@/lib/vacancyUpdateServer";
 const canUse = (u: { role: string } | null) => !!u && (u.role === "BOSS" || u.role === "ADMIN");
 
 /** GET /api/vacancy-update — today's 空房 Update text for the agents' WhatsApp groups
- * (docs/RULES.md 第 25 条), plus the names / links / labels it's written with. Boss / Admin. */
+ * (docs/RULES.md 第 28 条), plus the names / links / labels it's written with. Boss / Admin. */
 export async function GET() {
   const user = await getCurrentUser();
   if (!canUse(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以看" }, { status: 403 });

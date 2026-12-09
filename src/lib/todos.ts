@@ -7,8 +7,10 @@ import { addDays, todayMY } from "@/lib/todoText";
  *
  *  - Every staff account (Boss, Admin, Agent, Worker) keeps its own list.
  *  - Boss and Admin also see everyone's list, and can give someone a to-do (they get an email).
- *  - Ticking it done: the owner, whoever wrote it, Boss, Admin. Changing or deleting it: whoever
- *    wrote it, Boss, Admin — so a to-do from the Boss can't quietly get its date pushed back.
+ *  - Ticking it done: the owner, whoever wrote it, Boss, Admin. Changing what it says or deleting
+ *    it: whoever wrote it, Boss, Admin. The owner can change its date (Chloe 9/12/2026).
+ *  - A to-do can have no owner yet (待确认): Boss / Admin write it down and decide who later.
+ *  - 每月重复 to-dos (TodoRepeat) are given out on the 1st of every month (src/lib/todoRepeatServer.ts).
  *  - Open to-dos that are due today or late are emailed to their owner every morning at 8am.
  */
 
@@ -35,6 +37,8 @@ const todoSelect = {
   doneByName: true,
   createdById: true,
   createdByName: true,
+  meetingCode: true,
+  repeatCode: true,
   createdAt: true,
 } as const;
 
@@ -42,14 +46,16 @@ type TodoRow = {
   todoCode: string;
   title: string;
   note: string | null;
-  ownerId: string;
-  owner: { name: string; role: string };
+  ownerId: string | null;
+  owner: { name: string; role: string } | null;
   dueDate: Date | null;
   status: string;
   doneAt: Date | null;
   doneByName: string | null;
   createdById: string | null;
   createdByName: string;
+  meetingCode: string | null;
+  repeatCode: string | null;
   createdAt: Date;
 };
 
@@ -60,17 +66,23 @@ export function todoView(s: SessionPayload, t: TodoRow) {
     title: t.title,
     note: t.note,
     ownerId: t.ownerId,
-    owner: t.owner.name,
-    ownerRole: t.owner.role as string,
+    /** null = 待确认 */
+    owner: t.owner?.name ?? null,
+    ownerRole: (t.owner?.role ?? null) as string | null,
     dueDate: dayOf(t.dueDate),
     status: t.status as "OPEN" | "DONE",
     doneAt: t.doneAt ? t.doneAt.toISOString() : null,
     doneByName: t.doneByName,
     /** Who gave it, when it isn't the owner's own. */
     givenBy: t.createdById === t.ownerId ? null : t.createdByName,
+    meetingCode: t.meetingCode,
+    /** Given out by a 每月重复 to-do */
+    monthly: !!t.repeatCode,
     createdAt: t.createdAt.toISOString(),
     canToggle: isManager(s) || t.ownerId === s.sub || t.createdById === s.sub,
     canEdit: isManager(s) || t.createdById === s.sub,
+    /** The owner may move the date of a to-do someone gave them. */
+    canEditDate: isManager(s) || t.createdById === s.sub || t.ownerId === s.sub,
   };
 }
 export type TodoView = ReturnType<typeof todoView>;
@@ -127,7 +139,8 @@ export type MeetingItem = Awaited<ReturnType<typeof myMeetingItems>>[number];
 export async function todoCounts(viewer: { id: string; role: string }, peek = 10) {
   const today = dayToDate(todayMY());
   const manager = viewer.role === "BOSS" || viewer.role === "ADMIN";
-  const teamLateWhere = { status: "OPEN", dueDate: { lt: today }, ownerId: { not: viewer.id } };
+  // 待确认 ones (no owner) are on the 团队 tab, not counted as someone's late work.
+  const teamLateWhere = { status: "OPEN", dueDate: { lt: today }, AND: [{ ownerId: { not: null } }, { ownerId: { not: viewer.id } }] };
   const [mine, teamLate, teamLateRows] = await Promise.all([
     prisma.todo.findMany({
       where: { ownerId: viewer.id, status: "OPEN" },
@@ -154,6 +167,30 @@ export async function todoCounts(viewer: { id: string; role: string }, peek = 10
       dueDate: dayOf(t.dueDate),
       givenBy: t.createdById === t.ownerId ? null : t.createdByName,
     })),
-    teamLate: teamLateRows.map((t) => ({ code: t.todoCode, title: t.title, dueDate: dayOf(t.dueDate), owner: t.owner.name })),
+    teamLate: teamLateRows.map((t) => ({ code: t.todoCode, title: t.title, dueDate: dayOf(t.dueDate), owner: t.owner?.name ?? "待确认" })),
   };
 }
+
+/** 每月重复的待办, for the page: everyone's for Boss / Admin, otherwise the ones that are mine. */
+export async function listRepeats(s: SessionPayload) {
+  const rows = await prisma.todoRepeat.findMany({
+    where: isManager(s) ? {} : { ownerId: s.sub },
+    orderBy: [{ active: "desc" }, { dayOfMonth: "asc" }, { createdAt: "asc" }],
+    take: 200,
+    select: { repeatCode: true, title: true, note: true, ownerId: true, owner: { select: { name: true } }, dayOfMonth: true, startMonth: true, lastMonth: true, active: true, createdByName: true },
+  });
+  return rows.map((r) => ({
+    code: r.repeatCode,
+    title: r.title,
+    note: r.note,
+    ownerId: r.ownerId,
+    owner: r.owner?.name ?? null,
+    dayOfMonth: r.dayOfMonth,
+    startMonth: r.startMonth,
+    lastMonth: r.lastMonth,
+    active: r.active,
+    createdByName: r.createdByName,
+    canEdit: isManager(s),
+  }));
+}
+export type RepeatView = Awaited<ReturnType<typeof listRepeats>>[number];

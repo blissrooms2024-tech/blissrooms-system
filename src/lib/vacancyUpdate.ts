@@ -1,6 +1,6 @@
 /**
  * 空房 Update — the daily vacant-room list posted in the agents' WhatsApp groups (docs/RULES.md
- * 第 25 条). Built from the system, so agents get it first-hand: rooms that are empty now, plus
+ * 第 28 条). Built from the system, so agents get it first-hand: rooms that are empty now, plus
  * rooms coming free in the next 60 days (快到期, same rule as the Agent 空房 page — tenants who
  * are renewing don't show), grouped 楼盘 → 层数 (LVL), in the format the team already posts.
  *
