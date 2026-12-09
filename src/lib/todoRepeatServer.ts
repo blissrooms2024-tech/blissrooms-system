@@ -11,7 +11,7 @@ export async function issueRepeats(today: string, onlyCode?: string) {
   const month = monthOf(today);
   const repeats = await prisma.todoRepeat.findMany({
     where: { active: true, ...(onlyCode ? { repeatCode: onlyCode } : {}) },
-    select: { id: true, repeatCode: true, title: true, note: true, ownerId: true, dayOfMonth: true, startMonth: true, lastMonth: true, meetingCode: true, createdById: true, createdByName: true },
+    select: { id: true, active: true, repeatCode: true, title: true, note: true, ownerId: true, dayOfMonth: true, startMonth: true, lastMonth: true, meetingCode: true, createdById: true, createdByName: true },
   });
 
   const issued: { todoCode: string; title: string; dueDate: string; ownerId: string | null }[] = [];

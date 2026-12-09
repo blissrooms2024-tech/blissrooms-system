@@ -99,7 +99,8 @@ export async function GET(req: NextRequest) {
   if (weekdayOf(today) === 1) {
     const roleOf = new Map(staff.map((u) => [u.id, u]));
     const late: TeamLateItem[] = [
-      ...todos.map((t) => ({ ownerId: t.ownerId, title: t.title, dueDate: day(t.dueDate), kind: "TODO" as const })),
+      // (the query only picks to-dos with an owner on the staff list)
+      ...todos.map((t) => ({ ownerId: t.ownerId!, title: t.title, dueDate: day(t.dueDate), kind: "TODO" as const })),
       ...issues.flatMap((i) =>
         // An item handled by one person and followed up by another is late for both.
         [i.ownerId, i.followUpId]
