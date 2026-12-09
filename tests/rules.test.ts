@@ -23,6 +23,7 @@ import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewal
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
+import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -961,8 +962,46 @@ test("罚款加在同一张单上：一笔转账、一张交易单付全部天�
   assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
 });
 
-// 第 25 条 屋主报表
-import { managementFeeFor, paymentBucket, expenseSection, unitTotals, reportTotals, ownerKey, previousMonth, waNumber, pdfSafe, type OwnerReportUnit } from "@/lib/ownerReport";
+// 第 25 条 — 维修工名单
+
+test("维修工名单：只有 Boss / Admin", () => {
+  assert.equal(canManageTechnicians({ role: "BOSS" }), true);
+  assert.equal(canManageTechnicians({ role: "ADMIN" }), true);
+  for (const role of ["ACCOUNTANT", "AGENT", "TENANT", "WORKER", "PURCHASER", "RENOVATION"]) assert.equal(canManageTechnicians({ role }), false);
+  assert.equal(canManageTechnicians(null), false);
+});
+
+test("维修工名单：报修上记的名字 = Contractor · 那个人", () => {
+  assert.equal(assigneeLabel("Anson Renovation", "Ali"), "Anson Renovation · Ali");
+  assert.equal(assigneeLabel("Anson Renovation", ""), "Anson Renovation");
+  assert.equal(assigneeLabel(" Anson ", null), "Anson");
+});
+
+test("维修工名单：缺什么资料", () => {
+  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountNumber: "1234" }), []);
+  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccount"]);
+});
+
+test("维修工名单：负责什么 — 去空白、不重复", () => {
+  assert.deepEqual(cleanScope([" 冷气 ", "冷气", "", "水喉", "WiFi", "wifi"]), ["冷气", "水喉", "WiFi"]);
+});
+
+test("维修工名单：车牌统一写法 — 大写、去掉空格和横线、不重复", () => {
+  assert.equal(cleanCarPlate("wrf 8100"), "WRF8100");
+  assert.equal(cleanCarPlate("WRF-8100"), "WRF8100");
+  assert.equal(cleanCarPlate("  "), "");
+  assert.deepEqual(cleanCarPlates(["wrf 8100", "WRF-8100", "", "vbn 12 a"]), ["WRF8100", "VBN12A"]);
+  assert.deepEqual(cleanCarPlates(null), []);
+});
+
+test("维修工名单：WhatsApp 号码", () => {
+  assert.equal(waNumber("012-439 2491"), "60124392491");
+  assert.equal(waNumber("+60 12-439 2491"), "60124392491");
+  assert.equal(waNumber("123"), null);
+});
+
+// 第 26 条 屋主报表
+import { managementFeeFor, paymentBucket, expenseSection, unitTotals, reportTotals, ownerKey, previousMonth, waNumber as ownerWaNumber, pdfSafe, type OwnerReportUnit } from "@/lib/ownerReport";
 
 const nikka: OwnerReportUnit = {
   propertyCode: "NCS2203", title: "Nikka City · Unit 22-03", unitRef: "NCS2203", feeRate: 0.15,
@@ -1043,8 +1082,8 @@ test("屋主报表：同一位屋主、上个月、WhatsApp 号码、PDF 只印�
   assert.equal(ownerKey("  Lim  Ah Kow "), ownerKey("lim ah kow"));
   assert.equal(previousMonth("2026-10-01"), "2026-09");
   assert.equal(previousMonth("2027-01-01"), "2026-12");
-  assert.equal(waNumber("012-345 6789"), "60123456789");
-  assert.equal(waNumber("+6012 345 6789"), "60123456789");
-  assert.equal(waNumber(""), null);
+  assert.equal(ownerWaNumber("012-345 6789"), "60123456789");
+  assert.equal(ownerWaNumber("+6012 345 6789"), "60123456789");
+  assert.equal(ownerWaNumber(""), null);
   assert.equal(pdfSafe("Room 5 退押金 refund"), "Room 5 refund");
 });

@@ -47,6 +47,7 @@ const AREAS: [RegExp, string][] = [
   [/^\/api\/contracts/, "合同"],
   [/^\/api\/payments/, "收款/账单"],
   [/^\/api\/(maintenance|worker\/maintenance)/, "报修"],
+  [/^\/api\/technicians/, "维修工名单"],
   [/^\/api\/properties\/[^/]+\/info\/(owner-rent|utilities\/[^/]+\/paid)/, "付款提醒"],
   [/^\/api\/properties\/[^/]+\/info\/cards/, "单位资料·门卡"],
   [/^\/api\/(properties\/[^/]+\/notes|property-notes|buildings)/, "注意事项"],

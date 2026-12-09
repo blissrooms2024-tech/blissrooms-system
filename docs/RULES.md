@@ -402,7 +402,27 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
 
 
-## 25. 屋主报表 Owner Payout Report — `src/lib/ownerReport.ts`（`unitTotals`、`reportTotals`、`managementFeeFor`、`paymentBucket`、`expenseSection`）、`src/lib/ownerReportServer.ts`、`/owner-reports`
+## 25. 维修工名单 — `src/lib/technicians.ts`（`canManageTechnicians`、`missingInfo`、`assigneeLabel`、`cleanScope`、`cleanCarPlates`）、`/technicians`
+
+谁可以被派去修东西，分内部和外包；每个人都记下 **名字、电话、IC / Passport、银行、户口号码、负责什么**（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **内部** = 账号有 Worker 身份的人（第 16 条）。资料（电话、IC、银行）存在他的账号上，跟「用户」页同一份；「负责什么」存在 `User.repairScope` | — | Lai Yi Xuan、Tan Phui Yian |
+| 加内部：在名单选一个员工账号 → 系统加上 Worker 身份（报修「在职员工」会列出他，他可以切换到 Worker 看自己的任务）。租客账号不能加 | `POST /api/technicians/internal` | |
+| 移出内部 = 拿掉 Worker 身份，账号、以前的报修和薪水留着；只有 Worker 一个身份的账号要去「用户」停用 | `DELETE /api/technicians/internal/[userId]` | |
+| **外包** = Contractor（公司 / 承包商，编号 CTR-xxxx），下面可以有**分包商**和**工人**（编号 CTW-xxxx），每个人各自的电话、IC、银行、负责什么。资料库表叫 `RepairContractor`、`RepairContractorMember`，跟 PR #57 维修工单的「师傅资料库」`Contractor` 分开 | `RepairContractor`、`RepairContractorMember` | Anson → 分包商：冷气师傅 A；工人：Ali |
+| Contractor 名字不能重复（大小写当一样） | — | |
+| 不再合作：用「停用」（报修指派不列出，名单里勾「显示已停用」还看得到）；删除会连下面的人一起删，10 秒内可撤回，以前的报修照样留着名字 | — | |
+| 电话、IC、银行一定要有吗？不一定（可以之后补），缺的显示琥珀色「缺：…」，付钱之前补齐 | `missingInfo` | |
+| 「负责什么」：常用的按一下（冷气、水喉、电工、隔间 / 装修、油漆…），没有的自己打；名单可以按工种筛选 | `REPAIR_SCOPES`、`cleanScope` | |
+| **车牌**：每个人都可以记（Contractor、分包商、工人、内部员工），一个人可以有几个，按「+ 加车牌」加，可以删。去公寓做工申请 permit、登记停车用，只有 Boss / Admin 看得到（跟 IC、银行一样）。卡片上显示，搜索框也搜得到（Chloe 9/12/2026 要的） | `cleanCarPlate`、`cleanCarPlates` | |
+| 车牌统一写法：大写、去掉空格和横线；同一个人重复的只存一次 | `cleanCarPlates` | `wrf 8100`、`WRF-8100` → `WRF8100` |
+| **报修指派外包**：先选 Contractor，再选下面的分包商 / 工人（或「Contractor 自己做」）；不在名单的选「其他（手填名字）」 | `PATCH /api/maintenance/[id]` 的 `contractorCode`、`contractorMemberCode` | |
+| 报修上记的名字 = 「Contractor · 那个人」，所以会计导出的维修工钱照人合计（第 20 条）；Contractor 改名、删除，以前的报修名字不变 | `assigneeLabel` | Anson Renovation · Ali |
+| 谁看到：维修工名单（有 IC、银行）只有 Boss / Admin；报修页外包的电话只有 Boss / Admin 看到（采购员、装修部看不到） | `canManageTechnicians` | |
+
+## 26. 屋主报表 Owner Payout Report — `src/lib/ownerReport.ts`（`unitTotals`、`reportTotals`、`managementFeeFor`、`paymentBucket`、`expenseSection`）、`src/lib/ownerReportServer.ts`、`/owner-reports`
 
 帮屋主管理、抽管理费的单位（楼盘填了**屋主名字** + **管理费 %**），每个月给屋主一份 report（PDF，WhatsApp 发）。Chloe 9/12/2026 定。
 

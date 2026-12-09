@@ -16,7 +16,7 @@ import {
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** GET /api/owner-reports?month=YYYY-MM — that month's reports, every owner, and units with
- * missing 屋主 details (docs/RULES.md 第 25 条). Default month = last month. */
+ * missing 屋主 details (docs/RULES.md 第 26 条). Default month = last month. */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !canSeeOwnerReports(user))

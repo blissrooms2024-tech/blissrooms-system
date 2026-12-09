@@ -1,5 +1,5 @@
 /**
- * 屋主报表 Owner Payout Report (docs/RULES.md 第 25 条) — the monthly statement for an owner whose
+ * 屋主报表 Owner Payout Report (docs/RULES.md 第 26 条) — the monthly statement for an owner whose
  * units Bliss Rooms manages for a % fee (Property.landlord + managementFeeRate). One report per
  * owner per month; every unit with the same 屋主名字 goes on the same report.
  *

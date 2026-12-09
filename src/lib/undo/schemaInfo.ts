@@ -52,6 +52,7 @@ export const CASCADES: Record<string, readonly { model: string; fk: string }[]> 
     { model: "Todo", fk: "ownerId" },
   ],
   Building: [{ model: "PropertyNote", fk: "buildingId" }],
+  RepairContractor: [{ model: "RepairContractorMember", fk: "contractorId" }],
 };
 
 /** Columns the database empties when the row they point at is deleted (onDelete: SetNull — also
@@ -68,6 +69,8 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "PurchaseRequest", fk: "expenseId" },
   ],
   UnitSetup: [{ model: "PurchaseRequest", fk: "setupId" }],
+  RepairContractor: [{ model: "MaintenanceRequest", fk: "contractorId" }],
+  RepairContractorMember: [{ model: "MaintenanceRequest", fk: "contractorMemberId" }],
   Room: [
     { model: "AccessCard", fk: "roomId" },
     { model: "UtilityMeter", fk: "roomId" },
@@ -103,6 +106,8 @@ export const MODEL_ORDER: readonly string[] = [
   "Expense",
   "ExpenseClaim",
   "OwnerReport",
+  "RepairContractor",
+  "RepairContractorMember",
   "MaintenanceRequest",
   "MoveInOutForm",
   "Voucher",

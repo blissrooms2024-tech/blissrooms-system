@@ -12,7 +12,7 @@ import {
 export { pdfSafe };
 
 /**
- * The owner's PDF (屋主报表, docs/RULES.md 第 25 条): page 1 = summary (the one number the owner
+ * The owner's PDF (屋主报表, docs/RULES.md 第 26 条): page 1 = summary (the one number the owner
  * wants, how it's worked out, each unit), then one page per unit with every room and line.
  * Built on the server with the standard Helvetica fonts, so it prints English only — anything
  * else in a label (e.g. Chinese) is dropped; the editor warns about that before it's sent.
