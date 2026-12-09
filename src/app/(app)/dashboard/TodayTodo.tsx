@@ -390,7 +390,7 @@ export default function TodayTodo({
         <li key={`${b.kind}-${b.id}-${b.period}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
           <Link href={`/units/${b.propertyCode}`} className="min-w-0">
             <UnitRef propertyCode={b.propertyCode} fallback="font-semibold" /> {billLabel(b)}
-            <span className="block truncate text-xs text-gray-500">{join(b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null)}</span>
+            <span className="block truncate text-xs text-gray-500">{join(b.payee ? t(`付给：${b.payee}`, `Pay to: ${b.payee}`) : b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null)}</span>
             <span className={`block text-xs ${b.overdue ? "font-medium text-rose-600" : "text-amber-700"}`}>
               {fmtDate(b.dueDate)} {b.overdue ? t(`逾期 ${-b.daysLeft} 天`, `${-b.daysLeft} days overdue`) : `· ${relDay(b.daysLeft)}`}
             </span>

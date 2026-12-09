@@ -70,7 +70,9 @@ export const INFO_GROUPS: InfoGroup[] = [
     en: "👤 Owner",
     fields: [
       { key: "ownerPhone", zh: "屋主电话", en: "Owner phone", type: "text" },
-      { key: "ownerBank", zh: "屋主银行户口", en: "Owner bank account", type: "text", placeholder: "Maybank 1234567890 (Name)" },
+      { key: "ownerPayeeName", zh: "收租人名字", en: "Rent payee name", type: "text", placeholder: "不是屋主本人收才填" },
+      { key: "ownerPayeePhone", zh: "收租人电话", en: "Rent payee phone", type: "text" },
+      { key: "ownerBank", zh: "收租户口", en: "Rent payment account", type: "text", placeholder: "Maybank 1234567890 (Name)" },
       { key: "ownerLeaseStart", zh: "租约开始", en: "Lease start", type: "date" },
       { key: "ownerLeaseEnd", zh: "租约结束", en: "Lease end", type: "date" },
       { key: "ownerRentDueDay", zh: "每月几号付屋主租金", en: "Owner rent due (day of month)", type: "int" },
@@ -132,6 +134,20 @@ export const PAY_TO_LABELS: Record<string, [string, string]> = {
   PROVIDER: ["付给供应商", "Provider"],
   OWNER: ["付给屋主", "Owner"],
 };
+
+/**
+ * Who the owner rent is paid to (docs/RULES.md 第 13 条): the 收租人 when one is filled in,
+ * otherwise the owner himself. Name / phone are trimmed; blank counts as not filled.
+ */
+export function ownerPayTo(o: { landlord?: string | null; ownerPayeeName?: string | null; ownerPayeePhone?: string | null }): {
+  name: string | null;
+  phone: string | null;
+  isPayee: boolean;
+} {
+  const payee = o.ownerPayeeName?.trim() || null;
+  if (payee) return { name: payee, phone: o.ownerPayeePhone?.trim() || null, isPayee: true };
+  return { name: o.landlord?.trim() || null, phone: null, isPayee: false };
+}
 
 export function label(map: Record<string, [string, string]>, key: string, locale: "zh" | "en"): string {
   const v = map[key];

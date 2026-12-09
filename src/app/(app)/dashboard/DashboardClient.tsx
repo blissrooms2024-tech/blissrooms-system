@@ -503,7 +503,11 @@ export default function DashboardClient({
             <UnitRef propertyCode={paying.propertyCode} fallback="font-bold" /> {billLabel(paying)} · {t("账单月份", "Bill month")} <b>{paying.period}</b>
             <span className="block text-xs text-gray-500">
               {t("到期", "Due")} {fmtDate(paying.dueDate)}
-              {paying.provider ? ` · ${paying.provider}` : ""}
+              {paying.payee
+                ? ` · ${t(`付给：${paying.payee}`, `Pay to: ${paying.payee}`)}${paying.payeePhone ? ` ${paying.payeePhone}` : ""}`
+                : paying.provider
+                  ? ` · ${paying.provider}`
+                  : ""}
               {paying.accountNo ? ` · ${paying.accountNo}` : ""}
             </span>
           </p>
