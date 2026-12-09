@@ -107,6 +107,7 @@ export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: To
   "/dashboard": meta(IconHome, "tenancy"),
   "/units": meta(IconBuilding, "property"),
   "/rooms": meta(IconBed, "property"),
+  "/vacancy-update": meta(IconMegaphone, "property"),
   "/contracts": meta(IconContract, "tenancy"),
   "/contracts/new": meta(IconSignature, "tenancy"),
   "/contracts/renewal": meta(IconRefresh, "tenancy"),

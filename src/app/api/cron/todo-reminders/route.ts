@@ -7,6 +7,7 @@ import { dueFollowUps } from "@/lib/renewalFollowUpServer";
 import { FOLLOW_UP_LABEL, type FollowUpStatus } from "@/lib/renewalFollowUp";
 import { hasRole } from "@/lib/roles";
 import { roomRefsFor } from "@/lib/roomRefServer";
+import { issueRepeats } from "@/lib/todoRepeatServer";
 
 /** Vercel Cron, every morning at 8am Malaysia time (00:00 UTC; on Vercel's free plan it can land
  * any time in that hour).
@@ -14,6 +15,8 @@ import { roomRefsFor } from "@/lib/roomRefServer";
  * 1. Every staff member with an open to-do, meeting item or renewal follow-up (as 负责人, docs/RULES.md
  *    第 18 条) that is due today or already late gets one email listing them. Nothing due → no email.
  * 2. On Mondays every Boss also gets the team's late items, one block per person.
+ *
+ * 0. First, this month's 每月重复 to-dos that haven't been given out yet are given out (owners get an email).
  *
  * Each email is sent at most once per person per day (checked against the email log), so a
  * second run the same morning sends nothing new. */
@@ -26,6 +29,10 @@ export async function GET(req: NextRequest) {
   // Outside production, ?day=YYYY-MM-DD runs it as if it were that morning (to try Monday's email).
   const asOf = process.env.NODE_ENV !== "production" ? req.nextUrl.searchParams.get("day") : null;
   const today = asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : todayMY();
+  const repeated = await issueRepeats(today).catch((e) => {
+    console.error("issueRepeats failed", e);
+    return [];
+  });
   const endOfToday = dayToDate(today); // due dates are stored as UTC midnight of the day
   const staff = await prisma.user.findMany({
     where: { roles: { hasSome: [...TODO_ROLES] }, status: "ACTIVE" },
@@ -95,7 +102,8 @@ export async function GET(req: NextRequest) {
   if (weekdayOf(today) === 1) {
     const roleOf = new Map(staff.map((u) => [u.id, u]));
     const late: TeamLateItem[] = [
-      ...todos.map((t) => ({ ownerId: t.ownerId, title: t.title, dueDate: day(t.dueDate), kind: "TODO" as const })),
+      // (the query only picks to-dos with an owner on the staff list)
+      ...todos.map((t) => ({ ownerId: t.ownerId!, title: t.title, dueDate: day(t.dueDate), kind: "TODO" as const })),
       ...issues.flatMap((i) =>
         // An item handled by one person and followed up by another is late for both.
         [i.ownerId, i.followUpId]
@@ -115,5 +123,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, ...result });
+  return NextResponse.json({ success: true, repeated: repeated.length, ...result });
 }

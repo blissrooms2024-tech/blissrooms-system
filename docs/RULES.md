@@ -450,3 +450,38 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 缺资料的单位（没有屋主名字、管理费 %、屋主 WhatsApp、楼盘代号 / 单位号码）列在屋主报表页，去 楼盘 → 单位资料 补 | `ownerUnitIssues` | |
 | PDF 只印英文（中文会被拿掉），编辑时有提醒 | `pdfSafe`、`hasUnprintable` | |
 | 谁：Boss / Admin 看、改、确认、发；会计只看 | `canSeeOwnerReports`、`canEditOwnerReports` | |
+
+## 27. 待办、会议派待办、每月重复的待办 — `src/lib/todos.ts`、`src/lib/meetingAgenda.ts`（`agendaLines`）、`src/lib/todoRepeat.ts`（`repeatDueDay`、`firstRepeatMonth`、`repeatDueNow`）、`src/lib/todoRepeatServer.ts`（`issueRepeats`）
+
+会议讨论出来的事，直接在系统里派给人，不用自己再写一张 to do list（Chloe 9/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 谁可以派待办给别人：Boss、Admin（可以派给员工名单上的任何人）；其他人只能加给自己 | `isManager`、`todoPeople` | |
+| **负责人待确认**：Boss / Admin 可以先开没有负责人的待办，显示「负责人待确认」，列在「待办 → 团队」最上面，之后再选给谁。不算任何人的逾期，不寄 email | `Todo.ownerId` = 空 | 问 Jayden 转 Sdn Bhd → 待确认 |
+| 改内容、删除：写这项的人、Boss、Admin。**改期限：再加上负责人自己**（别人派给你的，期限你可以改，内容不能改） | `canEdit`、`canEditDate` | Boss 派给 Yi Xuan，期限 9/12 → Yi Xuan 可以改成 15/12 |
+| **会议 → 派待办**：会议页「会议内容」按「派待办」，会议内容（大家的备注，加上我正在写的）一行一项；编号、符号自动拿掉，「议程：」这种短标题、空行、重复的一行不列 | `agendaLines`、`cleanAgendaLine`、`sameItemKey` | 「1. 公司 6 jar 比例」→「公司 6 jar 比例」 |
+| 每项选谁做（这次开会的人排前面，或「待确认」）和期限（可不填）；按一次全部派出，**一个人一封 email 列出派给他的全部**；派给自己的不寄 | `POST /api/meetings/[code]/todos` | |
+| 会议派的待办记下是哪个会议（`Todo.meetingCode`），会议页「这次派的待办」列出谁做、期限、做好没有；已经派过的，下次派待办会写「已经派给 X」 | `meetingDetail` | |
+| **每月重复的待办**：Boss / Admin 在「待办 → 团队」最下面开：要做什么、每个月几号、谁做（可以待确认） | `POST /api/todos/repeats` | Regular 打扫，每月 14 号，Yi Xuan |
+| 每个月 1 号早上 8 点（`todo-reminders` cron）派出这个月的，**期限 = 那个月的那一天，月份比较短就用月尾**；负责人收到一封 email 列出这个月的全部 | `repeatDueDay`、`issueRepeats` | 每月 31 号 → 2 月是 28/2 |
+| 新开的：这个月那一天还没过 → 马上派这个月的；已经过了 → 下个月 1 号才开始 | `firstRepeatMonth` | 9/12 开：每月 14 号 → 这个月马上派；每月 3 号 → 1/1/2027 开始 |
+| 每个月只派一次（记下派到哪个月，`TodoRepeat.lastMonth`），系统跑两次也不会重复 | `repeatDueNow` | |
+| 改、暂停、删除每月重复：Boss / Admin；只影响之后的月份，已经派了的待办照留 | `PATCH/DELETE /api/todos/repeats/[code]` | |
+| 到期提醒照旧：到期那天早上 8 点还没打勾，email 负责人；每个星期一 Boss 收到团队逾期总表（待确认的不算） | `todo-reminders` | |
+
+## 28. 空房 Update（发到 Agent WhatsApp 群）— `src/lib/vacancyUpdate.ts`（`vacancyText`）、`src/lib/vacancyUpdateServer.ts`（`loadVacancy`）、`/vacancy-update`
+
+每天把空房排成 WhatsApp 的格式，Boss / Admin 复制发到 Agent 群，Agent 拿到第一手资料（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 列出：**现在空的房和空的车位**（`VACANT`，车位放在它那个单位下面）+ **快到期的房**（跟房一起租的车位一起列）（跟 Agent「空房」页同一个规则：60 天内到期，租客要续约的不列，租客说不续约的不到 60 天也列 —— 第 7、18 条） | `expiringRoomDates`（`renewalFollowUpServer.ts`） | |
+| 快到期的房后面写**哪天开始可以入住** = 合约到期日的第二天 | `loadVacancy` | 到期 31/12/2026 → (1/1/2027) |
+| 不列：已经有人订（`RESERVED`）、维修中、储物的房；测试、装修中、停用的单位；在设定里拿掉勾的单位 | `loadVacancy` | |
+| **楼盘顺序**（Chloe 9/12/2026 定）：Pixel City → Nikka City → Midah Ria Condominium → Cemara → Lestari → Lumayan → Majestic Maxim → Platinum Splendor → 1 World → Golden Triangle 1；名单以外的（Laman Midah，再来其他 A–Z）放后面 | `VACANCY_BUILDINGS`、`compareVacancyBuilding` | |
+| **同一个楼盘不管系统里怎样写，都合成一个**：先看楼盘代号，再看楼盘名字、单位名字、地址（单位还没放进楼盘也可以）；发出去用统一的名字 | `vacancyBuildingOf` | 1-World、One World → *1 World*；The Golden Triangle → *Golden Triangle 1*；Midah Ria Apartment → *Midah Ria Condominium* |
+| 每个楼盘里：单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09*；同一个 Block 的单位，*Block C* 只写一次，下面接 *LVL 12*、*LVL 14* |
+| 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
+| 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
+

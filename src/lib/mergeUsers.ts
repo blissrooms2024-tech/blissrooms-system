@@ -21,6 +21,8 @@ const MOVES: { model: string; label: string; id: string; name?: string }[] = [
   { model: "expenseClaim", label: "报销（付款人）", id: "paidById", name: "paidByName" },
   { model: "todo", label: "待办（负责）", id: "ownerId" },
   { model: "todo", label: "待办（开的人）", id: "createdById", name: "createdByName" },
+  { model: "todoRepeat", label: "每月重复的待办（负责）", id: "ownerId" },
+  { model: "todoRepeat", label: "每月重复的待办（开的人）", id: "createdById", name: "createdByName" },
   { model: "meeting", label: "会议（开的人）", id: "createdById", name: "createdByName" },
   { model: "meetingNote", label: "会议记录", id: "authorId" },
   { model: "meetingIssue", label: "会议事项（负责）", id: "ownerId", name: "ownerName" },
