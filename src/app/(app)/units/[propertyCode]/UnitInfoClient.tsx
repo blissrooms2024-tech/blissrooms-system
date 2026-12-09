@@ -16,6 +16,7 @@ import {
   CARD_TYPE_LABELS,
   CARD_TYPES,
   INFO_GROUPS,
+  ownerPayTo,
   label,
   PAY_TO,
   PAY_TO_LABELS,
@@ -335,6 +336,16 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   </span>
                 )}
               </div>
+            )}
+            {g.key === "owner" && (
+              <p className="mt-2.5 text-sm text-gray-700">
+                {(() => {
+                  const to = ownerPayTo({ ownerPayeeName: data.values.ownerPayeeName as string | null, ownerPayeePhone: data.values.ownerPayeePhone as string | null });
+                  return to.isPayee
+                    ? t(`付给：${to.name}（收租人${to.phone ? `，${to.phone}` : ""}）`, `Pay to: ${to.name} (payee${to.phone ? `, ${to.phone}` : ""})`)
+                    : t("付给：屋主本人", "Pay to: the owner");
+                })()}
+              </p>
             )}
             {g.key === "owner" && (
               <p className="mt-2 text-xs text-gray-400">

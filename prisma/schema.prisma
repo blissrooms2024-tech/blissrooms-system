@@ -908,6 +908,9 @@ model PropertyInfo {
 
   // Owner lease (owner pays maintenance fee, sinking fund, quit rent, assessment, insurance)
   ownerPhone             String?
+  /// 收租人: someone other than the owner who receives the rent (docs/RULES.md 第 13 条). Blank = the owner.
+  ownerPayeeName         String?
+  ownerPayeePhone        String?
   ownerBank              String?
   ownerLeaseStart        DateTime?
   ownerLeaseEnd          DateTime?
