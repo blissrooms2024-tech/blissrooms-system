@@ -401,3 +401,24 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **采购用公司的钱**（公司户口 / 公司卡）。自己垫钱的照旧用「报销」（第 17 条），不要两边都记 | — | |
 | 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
 
+
+## 25. 屋主报表 Owner Payout Report — `src/lib/ownerReport.ts`（`unitTotals`、`reportTotals`、`managementFeeFor`、`paymentBucket`、`expenseSection`）、`src/lib/ownerReportServer.ts`、`/owner-reports`
+
+帮屋主管理、抽管理费的单位（楼盘填了**屋主名字** + **管理费 %**），每个月给屋主一份 report（PDF，WhatsApp 发）。Chloe 9/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **一位屋主一个月一份**：屋主名字一样（不分大小写、多余空格）的单位合在同一份 | `ownerKey` | Nikka 22-03 + Platinum C-26-21 同一位屋主 → 一份，第 1 页总数，之后一个单位一页 |
+| **按那个月收到的钱算**：已确认（Paid）、付款日期在那个月；月份界线跟 P&L 一样 | `buildOwnerReportData`、`rangeBounds` | 9 月房租 2/10 才付 → 算进 10 月的 report |
+| 房租 + 车位 → A 房间和租金；电费、冷气、洗衣烘干、其他 → B 其他收入；押金、水电押金、门卡押金 → E 押金进出；Admin Fee、续约行政费、迟交罚款 → 公司的，不进 report | `paymentBucket` | |
+| **管理费只按 房租 + 车位 算 %**，水电、洗衣烘干这些代收的不抽；到仙 | `managementFeeFor` | 房租 RM6,000 × 15% = RM900（不是 RM6,530.30 × 15%） |
+| 那个月记在这个单位的支出：水费、电费、WiFi → D 代付账单；代金券 → 公司的，不进；其他（清洁、维修、佣金…）→ C 管理费和服务 | `expenseSection` | |
+| **押金全部转给屋主、屋主保管**：收到的押金加进 payout；退押金写负数，从那个月 payout 扣（系统还没有退押金功能，Admin 在草稿手动加一行） | `unitTotals` | 收 850 + 700，退 925 → 押金净额 +625 |
+| Payout = 总收入（A + B）− C − D + E；每一步到仙，印出来一定加得起来 | `unitTotals`、`reportTotals` | |
+| **每月 1 号早上 9 点**自动生成上个月的草稿（已经有的不重做）；也可以在页面按「生成草稿」 | `runOwnerReportJob`、`previousMonth`（`/api/cron/owner-reports`） | |
+| 草稿可以改：租客、状态、金额、加减行、本月重点；「按系统重新生成」= 手动改的不见；改好按「确认」 | `canEditReport` | |
+| 确认了才可以发：手机按「发 WhatsApp 给屋主」直接分享 PDF；电脑下载 PDF + 打开屋主的 WhatsApp。发了记下谁、哪天 | — | |
+| 转账：填日期 + 参考号，PDF 第 1 页写 Transferred；没填写 Pending transfer | — | |
+| 缺资料的单位（没有屋主名字、管理费 %、屋主 WhatsApp、楼盘代号 / 单位号码）列在屋主报表页，去 楼盘 → 单位资料 补 | `ownerUnitIssues` | |
+| PDF 只印英文（中文会被拿掉），编辑时有提醒 | `pdfSafe`、`hasUnprintable` | |
+| 谁：Boss / Admin 看、改、确认、发；会计只看 | `canSeeOwnerReports`、`canEditOwnerReports` | |

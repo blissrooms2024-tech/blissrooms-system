@@ -1301,3 +1301,39 @@ model PurchaseRequest {
   @@index([propertyId])
   @@index([setupId])
 }
+
+/// 屋主报表 Owner Payout Report (docs/RULES.md 第 25 条, lib/ownerReport.ts) — one per owner per
+/// month. An owner = every unit with the same Property.landlord (managed for a % fee). Built as a
+/// draft on the 1st for last month, checked and edited by Boss / Admin, then confirmed and sent to
+/// the owner as a PDF on WhatsApp. `data` holds the rooms and lines exactly as printed.
+model OwnerReport {
+  id            String    @id @default(cuid())
+  reportCode    String    @unique
+  /// lib/ownerReport ownerKey(landlord) — the landlord name, lower case, single spaces.
+  ownerKey      String
+  ownerName     String
+  ownerPhone    String?
+  ownerBank     String?
+  /// YYYY-MM
+  month         String
+  /// DRAFT → CONFIRMED → SENT
+  status        String    @default("DRAFT")
+  /// OwnerReportData: { units: [{ propertyCode, title, unitRef, feeRate, rooms, lines }], highlights }
+  data          Json
+  /// Total payout, kept in step with `data` on every save (for lists).
+  payout        Decimal   @default(0) @db.Decimal(12, 2)
+  generatedAt   DateTime  @default(now())
+  generatedBy   String
+  updatedAt     DateTime  @updatedAt
+  updatedBy     String?
+  confirmedAt   DateTime?
+  confirmedBy   String?
+  sentAt        DateTime?
+  sentBy        String?
+  /// Money transferred to the owner — printed on the report when filled in.
+  transferDate  DateTime?
+  transferRef   String?
+
+  @@unique([ownerKey, month])
+  @@index([month])
+}

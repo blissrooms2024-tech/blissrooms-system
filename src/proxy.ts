@@ -67,6 +67,7 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   // 报修: Admin acts; Boss, 采购员 and 装修部 only look.
   { prefix: "/maintenance", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/owner-reports", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/activity", roles: ["BOSS", "ADMIN"] },
