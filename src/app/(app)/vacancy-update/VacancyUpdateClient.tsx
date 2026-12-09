@@ -65,9 +65,10 @@ export default function VacancyUpdateClient() {
     setTimeout(() => setCopied(false), 2500);
   }
 
+  // Only 楼盘 that are in today's post — a 楼盘 on the list with no vacant room doesn't need a link yet.
   const missing = useMemo(() => {
     if (!data) return 0;
-    return data.settings.buildings.filter((b) => !b.mapsLink).length;
+    return data.settings.buildings.filter((b) => !b.mapsLink && data.text.includes(`📍 *${b.listingName?.trim() || b.name}*`)).length;
   }, [data]);
 
   return (
@@ -152,10 +153,10 @@ function SettingsSheet({ settings, onClose, onSaved }: { settings: VacancySettin
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    const was = new Map(settings.buildings.map((b) => [b.id, b]));
+    const was = new Map(settings.buildings.map((b) => [b.key, b]));
     const wasU = new Map(settings.units.map((u) => [u.id, u]));
     const bChanged = buildings.filter((b) => {
-      const o = was.get(b.id);
+      const o = was.get(b.key);
       return (o?.listingName ?? "") !== (b.listingName ?? "") || (o?.mapsLink ?? "") !== (b.mapsLink ?? "");
     });
     const uChanged = units.filter((u) => {
@@ -169,7 +170,7 @@ function SettingsSheet({ settings, onClose, onSaved }: { settings: VacancySettin
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          buildings: bChanged.map((b) => ({ id: b.id, listingName: b.listingName, mapsLink: b.mapsLink })),
+          buildings: bChanged.map((b) => ({ key: b.key, listingName: b.listingName, mapsLink: b.mapsLink })),
           units: uChanged.map((u) => ({ id: u.id, listingLabel: u.listingLabel, listingHidden: u.listingHidden })),
         }),
       });
@@ -182,7 +183,7 @@ function SettingsSheet({ settings, onClose, onSaved }: { settings: VacancySettin
     }
   }
 
-  const setB = (id: string, patch: Partial<VacancySettings["buildings"][number]>) => setBuildings((l) => l.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const setB = (key: string, patch: Partial<VacancySettings["buildings"][number]>) => setBuildings((l) => l.map((b) => (b.key === key ? { ...b, ...patch } : b)));
   const setU = (id: string, patch: Partial<VacancySettings["units"][number]>) => setUnits((l) => l.map((u) => (u.id === id ? { ...u, ...patch } : u)));
 
   return (
@@ -202,15 +203,15 @@ function SettingsSheet({ settings, onClose, onSaved }: { settings: VacancySettin
       <p className="mb-2 text-xs text-gray-500">{t("发出去的名字（空 = 用楼盘名字）和 Google Maps 链接", "Name in the post (empty = building name) and Google Maps link")}</p>
       <div className="space-y-3">
         {buildings.map((b) => (
-          <div key={b.id} className="rounded-xl bg-gray-50 p-3">
+          <div key={b.key} className="rounded-xl bg-gray-50 p-3">
             <div className="mb-1.5 text-sm font-medium text-gray-800">{b.name}</div>
             <input
               value={b.listingName ?? ""}
-              onChange={(e) => setB(b.id, { listingName: e.target.value })}
+              onChange={(e) => setB(b.key, { listingName: e.target.value })}
               placeholder={t(`发出去的名字，例：${b.name}, Cheras`, `Name in the post, e.g. ${b.name}, Cheras`)}
               className="input mb-2"
             />
-            <input value={b.mapsLink ?? ""} onChange={(e) => setB(b.id, { mapsLink: e.target.value })} placeholder="https://maps.app.goo.gl/…" className="input" inputMode="url" />
+            <input value={b.mapsLink ?? ""} onChange={(e) => setB(b.key, { mapsLink: e.target.value })} placeholder="https://maps.app.goo.gl/…" className="input" inputMode="url" />
           </div>
         ))}
       </div>
@@ -222,7 +223,7 @@ function SettingsSheet({ settings, onClose, onSaved }: { settings: VacancySettin
           <div key={u.id} className="rounded-xl bg-gray-50 p-3">
             <label className="mb-1.5 flex items-center gap-2 text-sm text-gray-800">
               <input type="checkbox" checked={!u.listingHidden} onChange={(e) => setU(u.id, { listingHidden: !e.target.checked })} className="h-4 w-4 accent-[var(--color-brand)]" />
-              <span className="font-medium">{u.buildingName ?? u.name}</span>
+              <span className="font-medium">{u.buildingName}</span>
               <span className="text-gray-500">{u.unitNo ?? u.propertyCode}</span>
             </label>
             <input

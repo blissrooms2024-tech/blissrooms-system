@@ -31,7 +31,7 @@ const schema = z.object({
   buildings: z
     .array(
       z.object({
-        id: z.string().min(1),
+        key: z.string().min(1).max(200),
         listingName: text(120),
         mapsLink: text(300).refine((v) => !v || /^https?:\/\/\S+$/i.test(v), "Google Maps 链接要以 https:// 开头"),
       })
@@ -49,7 +49,13 @@ async function handlePUT(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message ?? "资料格式不对" }, { status: 400 });
 
   await prisma.$transaction([
-    ...parsed.data.buildings.map((b) => prisma.building.update({ where: { id: b.id }, data: { listingName: b.listingName, mapsLink: b.mapsLink } })),
+    ...parsed.data.buildings.map((b) =>
+      prisma.vacancyListing.upsert({
+        where: { key: b.key },
+        create: { key: b.key, listingName: b.listingName, mapsLink: b.mapsLink },
+        update: { listingName: b.listingName, mapsLink: b.mapsLink },
+      })
+    ),
     ...parsed.data.units.map((u) => prisma.property.update({ where: { id: u.id }, data: { listingLabel: u.listingLabel, listingHidden: u.listingHidden } })),
   ]);
   return NextResponse.json({ success: true, message: "空房 Update 设定已保存" });

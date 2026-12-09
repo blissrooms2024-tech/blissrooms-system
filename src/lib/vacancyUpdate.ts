@@ -31,11 +31,59 @@ export interface VacancyUnit {
 }
 
 export interface VacancyBuilding {
+  /** The update's 楼盘 key (vacancyBuildingOf). */
+  key: string;
   name: string;
-  /** Name for the post, e.g. "Midah Ria Apartment, Taman Midah"; empty = the 楼盘 name. */
+  /** Name for the post, e.g. "Platinum Splendor, Semarak"; empty = name. */
   listingName: string | null;
   mapsLink: string | null;
   units: VacancyUnit[];
+}
+
+/**
+ * The 楼盘 in the order Chloe lists them in the groups (9/12/2026), with the name the post uses.
+ * A unit is matched by its 楼盘代号 first, then by its 楼盘 name, its own name or its address — so
+ * "1-World" and "One World" land in one 楼盘 even before the units are put in a 楼盘 in the
+ * system. 楼盘 not on the list come after, A–Z.
+ */
+export const VACANCY_BUILDINGS: readonly { key: string; name: string; words: RegExp }[] = [
+  { key: "PXC", name: "Pixel City Sentral", words: /pixel|piksel/i },
+  { key: "NCS", name: "Nikka City Sentral", words: /nikka/i },
+  { key: "PC", name: "Pangsapuri Cemara", words: /cemara/i },
+  { key: "PL", name: "Pangsapuri Lestari", words: /lestari/i },
+  { key: "TLA", name: "The Lumayan Apartment", words: /lumayan/i },
+  { key: "MM", name: "Majestic Maxim", words: /majestic|maxim/i },
+  { key: "PS", name: "Platinum Splendor", words: /platinum|splendo/i },
+  { key: "1W", name: "1 World", words: /(^|[^a-z0-9])(1|one)\s*-?\s*world/i },
+  { key: "GT1", name: "Golden Triangle 1", words: /golden\s*triangle|(^|[^a-z0-9])gt\s*-?\s*1([^0-9]|$)/i },
+  // Not in Chloe's list — after it, before the rest.
+  { key: "MR", name: "Midah Ria Condominium", words: /midah\s*ria/i },
+  { key: "LMA", name: "Laman Midah", words: /laman\s*midah/i },
+];
+
+/** Which 楼盘 of the update a unit is in, and where it goes in the list. */
+export function vacancyBuildingOf(u: {
+  buildingCode?: string | null;
+  buildingName?: string | null;
+  unitName?: string | null;
+  address?: string | null;
+}): { key: string; name: string; order: number } {
+  const code = (u.buildingCode ?? "").trim().toUpperCase();
+  let i = code ? VACANCY_BUILDINGS.findIndex((b) => b.key === code) : -1;
+  for (const text of [u.buildingName, u.unitName, u.address]) {
+    if (i !== -1 || !text) continue;
+    i = VACANCY_BUILDINGS.findIndex((b) => b.words.test(text));
+  }
+  if (i !== -1) return { key: VACANCY_BUILDINGS[i].key, name: VACANCY_BUILDINGS[i].name, order: i };
+  const name = (u.buildingName || u.unitName || "").trim() || "—";
+  return { key: `name:${name.toLowerCase()}`, name, order: VACANCY_BUILDINGS.length };
+}
+
+/** Chloe's order first, then the rest A–Z. */
+export function compareVacancyBuilding(a: { key: string; name: string }, b: { key: string; name: string }): number {
+  const ia = VACANCY_BUILDINGS.findIndex((x) => x.key === a.key);
+  const ib = VACANCY_BUILDINGS.findIndex((x) => x.key === b.key);
+  return (ia === -1 ? Infinity : ia) - (ib === -1 ? Infinity : ib) || a.name.localeCompare(b.name);
 }
 
 /** "A-09-07" → block A, level 09; "25-03" → level 25; anything else → no level. */
@@ -95,7 +143,7 @@ const byRoom = (a: VacancyRoom, b: VacancyRoom) =>
  */
 export function vacancyText(buildings: VacancyBuilding[], today: string, opts: { links?: boolean } = {}): string {
   const out: string[] = [`*Latest update ${shortDate(today)}*`];
-  for (const b of buildings) {
+  for (const b of [...buildings].sort(compareVacancyBuilding)) {
     const units = b.units.filter((u) => u.rooms.length).sort(byUnit);
     if (!units.length) continue;
     out.push("", `📍 *${(b.listingName ?? "").trim() || b.name}*`);

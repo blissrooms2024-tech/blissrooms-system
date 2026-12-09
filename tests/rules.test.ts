@@ -971,6 +971,14 @@ test("空房 Update（第 25 条）：楼盘 → LVL → 房间，快到期写�
   const text = vacancyText(
     [
       {
+        key: "GT1",
+        name: "Golden Triangle 1",
+        listingName: null,
+        mapsLink: null,
+        units: [{ unitNo: "12-03", unitName: "GT1 12-03", label: null, rooms: [{ roomNo: "02", roomType: "Master", hasAircon: true, rent: 900, isCarpark: false, carparkLotNumber: null, availableFrom: null }] }],
+      },
+      {
+        key: "PXC",
         name: "Pixel City Sentral",
         listingName: "PIXEL CITY",
         mapsLink: "https://maps.app.goo.gl/x",
@@ -1004,6 +1012,27 @@ test("空房 Update（第 25 条）：楼盘 → LVL → 房间，快到期写�
       "*LVL 25*",
       "05 Single Room RM550 (1/1/2027)",
       "Carpark lvl 2 RM150",
+      "",
+      "📍 *Golden Triangle 1*",
+      "",
+      "*LVL 12*",
+      "02 Master Room with AC RM900",
     ].join("\n")
   );
+});
+
+test("空房 Update（第 25 条）：楼盘顺序照 Chloe 的，名字不同的同一个楼盘合在一起", async () => {
+  const { vacancyBuildingOf, compareVacancyBuilding } = await import("@/lib/vacancyUpdate");
+  // 1-World、One World、1 World 都是同一个楼盘
+  assert.equal(vacancyBuildingOf({ unitName: "1-World 12-05" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingName: "One World" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingCode: "1W", buildingName: "随便" }).key, "1W");
+  // The Golden Triangle = Golden Triangle 1；Midah Ria Apartment = Midah Ria Condominium
+  assert.deepEqual(vacancyBuildingOf({ buildingName: "The Golden Triangle" }), { key: "GT1", name: "Golden Triangle 1", order: 8 });
+  assert.equal(vacancyBuildingOf({ unitName: "Midah Ria Apartment" }).name, "Midah Ria Condominium");
+  const order = ["Golden Triangle", "1-world", "Platinum Splendor", "Majestic Maxim", "Lumayan", "Lestari", "Cemara", "Nikka", "Pixel", "Zeta Condo", "Midah Ria"]
+    .map((n) => vacancyBuildingOf({ buildingName: n }))
+    .sort(compareVacancyBuilding)
+    .map((b) => b.key);
+  assert.deepEqual(order, ["PXC", "NCS", "PC", "PL", "TLA", "MM", "PS", "1W", "GT1", "MR", "name:zeta condo"]);
 });
