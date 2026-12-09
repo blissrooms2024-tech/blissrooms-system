@@ -462,3 +462,19 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 每个月只派一次（记下派到哪个月，`TodoRepeat.lastMonth`），系统跑两次也不会重复 | `repeatDueNow` | |
 | 改、暂停、删除每月重复：Boss / Admin；只影响之后的月份，已经派了的待办照留 | `PATCH/DELETE /api/todos/repeats/[code]` | |
 | 到期提醒照旧：到期那天早上 8 点还没打勾，email 负责人；每个星期一 Boss 收到团队逾期总表（待确认的不算） | `todo-reminders` | |
+
+## 28. 空房 Update（发到 Agent WhatsApp 群）— `src/lib/vacancyUpdate.ts`（`vacancyText`）、`src/lib/vacancyUpdateServer.ts`（`loadVacancy`）、`/vacancy-update`
+
+每天把空房排成 WhatsApp 的格式，Boss / Admin 复制发到 Agent 群，Agent 拿到第一手资料（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 列出：**现在空的房和空的车位**（`VACANT`，车位放在它那个单位下面）+ **快到期的房**（跟房一起租的车位一起列）（跟 Agent「空房」页同一个规则：60 天内到期，租客要续约的不列，租客说不续约的不到 60 天也列 —— 第 7、18 条） | `expiringRoomDates`（`renewalFollowUpServer.ts`） | |
+| 快到期的房后面写**哪天开始可以入住** = 合约到期日的第二天 | `loadVacancy` | 到期 31/12/2026 → (1/1/2027) |
+| 不列：已经有人订（`RESERVED`）、维修中、储物的房；测试、装修中、停用的单位；在设定里拿掉勾的单位 | `loadVacancy` | |
+| **楼盘顺序**（Chloe 9/12/2026 定）：Pixel City → Nikka City → Midah Ria Condominium → Cemara → Lestari → Lumayan → Majestic Maxim → Platinum Splendor → 1 World → Golden Triangle 1；名单以外的（Laman Midah，再来其他 A–Z）放后面 | `VACANCY_BUILDINGS`、`compareVacancyBuilding` | |
+| **同一个楼盘不管系统里怎样写，都合成一个**：先看楼盘代号，再看楼盘名字、单位名字、地址（单位还没放进楼盘也可以）；发出去用统一的名字 | `vacancyBuildingOf` | 1-World、One World → *1 World*；The Golden Triangle → *Golden Triangle 1*；Midah Ria Apartment → *Midah Ria Condominium* |
+| 每个楼盘里：单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09* |
+| 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
+| 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
+

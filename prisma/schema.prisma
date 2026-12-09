@@ -247,6 +247,10 @@ model Property {
   setups        UnitSetup[]
   /// 采购 (docs/RULES.md 第 24 条).
   purchases     PurchaseRequest[]
+  /// 空房 Update (docs/RULES.md 第 28 条): written after LVL, e.g. "Mix Race Male Unit".
+  listingLabel  String?
+  /// 空房 Update leaves this unit out.
+  listingHidden Boolean  @default(false)
 
   createdAt DateTime @default(now())
 }
@@ -1413,7 +1417,18 @@ model PurchaseRequest {
   @@index([setupId])
 }
 
-/// 屋主报表 Owner Payout Report (docs/RULES.md 第 25 条, lib/ownerReport.ts) — one per owner per
+/// 空房 Update (docs/RULES.md 第 28 条): the name and Google Maps link written in the WhatsApp post
+/// for one 楼盘 — keyed by the update's own 楼盘 key (PXC, 1W, GT1… or "name:<unit name>"), so it
+/// works whether or not the units have been put in a 楼盘 yet.
+model VacancyListing {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  listingName String?
+  mapsLink    String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// 屋主报表 Owner Payout Report (docs/RULES.md 第 26 条, lib/ownerReport.ts) — one per owner per
 /// month. An owner = every unit with the same Property.landlord (managed for a % fee). Built as a
 /// draft on the 1st for last month, checked and edited by Boss / Admin, then confirmed and sent to
 /// the owner as a PDF on WhatsApp. `data` holds the rooms and lines exactly as printed.

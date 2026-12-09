@@ -99,6 +99,7 @@ export const MODEL_ORDER: readonly string[] = [
   "Building",
   "Meeting",
   "AppSetting",
+  "VacancyListing",
   "Property",
   "Room",
   "Contract",

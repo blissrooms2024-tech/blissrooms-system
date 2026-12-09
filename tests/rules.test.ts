@@ -962,6 +962,82 @@ test("罚款加在同一张单上：一笔转账、一张交易单付全部天�
   assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
 });
 
+test("空房 Update（第 28 条）：楼盘 → LVL → 房间，快到期写哪天可以入住", async () => {
+  const { vacancyText, levelOf, roomText } = await import("@/lib/vacancyUpdate");
+  assert.deepEqual(levelOf("25-03"), { block: null, level: "25" });
+  assert.deepEqual(levelOf("c-9-7"), { block: "C", level: "09" });
+  assert.equal(levelOf(null), null);
+  assert.equal(roomText({ roomType: "Single", hasAircon: true }), "Single Room with AC");
+  assert.equal(roomText({ roomType: "Medium Balcony Room AC", hasAircon: true }), "Medium Balcony Room AC");
+  const text = vacancyText(
+    [
+      {
+        key: "GT1",
+        name: "Golden Triangle 1",
+        listingName: null,
+        mapsLink: null,
+        units: [{ unitNo: "12-03", unitName: "GT1 12-03", label: null, rooms: [{ roomNo: "02", roomType: "Master", hasAircon: true, rent: 900, isCarpark: false, carparkLotNumber: null, availableFrom: null }] }],
+      },
+      {
+        key: "PXC",
+        name: "Pixel City Sentral",
+        listingName: "PIXEL CITY",
+        mapsLink: "https://maps.app.goo.gl/x",
+        units: [
+          {
+            unitNo: "25-03",
+            unitName: "PXC 25-03",
+            label: null,
+            rooms: [
+              { roomNo: "CP1", roomType: null, hasAircon: false, rent: 150, isCarpark: true, carparkLotNumber: "lvl 2", availableFrom: null },
+              { roomNo: "05", roomType: "Single", hasAircon: false, rent: 550, isCarpark: false, carparkLotNumber: null, availableFrom: "2027-01-01" },
+            ],
+          },
+          { unitNo: "09-06", unitName: "PXC 09-06", label: "Mix Race Male Unit", rooms: [{ roomNo: "05", roomType: "Single", hasAircon: false, rent: 500, isCarpark: false, carparkLotNumber: null, availableFrom: null }] },
+        ],
+      },
+    ],
+    "2026-12-09"
+  );
+  assert.equal(
+    text,
+    [
+      "*Latest update 9/12/2026*",
+      "",
+      "📍 *PIXEL CITY*",
+      "https://maps.app.goo.gl/x",
+      "",
+      "*LVL 09* Mix Race Male Unit",
+      "05 Single Room RM500",
+      "",
+      "*LVL 25*",
+      "05 Single Room RM550 (1/1/2027)",
+      "Carpark lvl 2 RM150",
+      "",
+      "📍 *Golden Triangle 1*",
+      "",
+      "*LVL 12*",
+      "02 Master Room with AC RM900",
+    ].join("\n")
+  );
+});
+
+test("空房 Update（第 28 条）：楼盘顺序照 Chloe 的，名字不同的同一个楼盘合在一起", async () => {
+  const { vacancyBuildingOf, compareVacancyBuilding } = await import("@/lib/vacancyUpdate");
+  // 1-World、One World、1 World 都是同一个楼盘
+  assert.equal(vacancyBuildingOf({ unitName: "1-World 12-05" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingName: "One World" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingCode: "1W", buildingName: "随便" }).key, "1W");
+  // The Golden Triangle = Golden Triangle 1；Midah Ria Apartment = Midah Ria Condominium
+  assert.deepEqual(vacancyBuildingOf({ buildingName: "The Golden Triangle" }), { key: "GT1", name: "Golden Triangle 1", order: 9 });
+  assert.equal(vacancyBuildingOf({ unitName: "Midah Ria Apartment" }).name, "Midah Ria Condominium");
+  const order = ["Golden Triangle", "1-world", "Platinum Splendor", "Majestic Maxim", "Lumayan", "Lestari", "Cemara", "Nikka", "Pixel", "Zeta Condo", "Midah Ria"]
+    .map((n) => vacancyBuildingOf({ buildingName: n }))
+    .sort(compareVacancyBuilding)
+    .map((b) => b.key);
+  assert.deepEqual(order, ["PXC", "NCS", "MR", "PC", "PL", "TLA", "MM", "PS", "1W", "GT1", "name:zeta condo"]);
+});
+
 // 第 25 条 — 维修工名单
 
 test("维修工名单：只有 Boss / Admin", () => {
