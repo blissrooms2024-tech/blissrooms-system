@@ -1087,3 +1087,13 @@ test("屋主报表：同一位屋主、上个月、WhatsApp 号码、PDF 只印�
   assert.equal(ownerWaNumber(""), null);
   assert.equal(pdfSafe("Room 5 退押金 refund"), "Room 5 refund");
 });
+
+// 第 13 条 — 收租人
+import { ownerPayTo } from "@/lib/unitInfo";
+
+test("收租人：有填付给收租人，没填 = 屋主本人", () => {
+  assert.deepEqual(ownerPayTo({ landlord: "KONG KAM HOE", ownerPayeeName: "INODA MARKETING SDN BHD" }), { name: "INODA MARKETING SDN BHD", phone: null, isPayee: true });
+  assert.deepEqual(ownerPayTo({ landlord: "SEENI JAILANI", ownerPayeeName: " MARYAM AYSHA ", ownerPayeePhone: "019-7478450" }), { name: "MARYAM AYSHA", phone: "019-7478450", isPayee: true });
+  assert.deepEqual(ownerPayTo({ landlord: "TENG WEI SHUEN", ownerPayeeName: "  ", ownerPayeePhone: "012" }), { name: "TENG WEI SHUEN", phone: null, isPayee: false });
+  assert.deepEqual(ownerPayTo({}), { name: null, phone: null, isPayee: false });
+});
