@@ -151,20 +151,22 @@
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
 - 楼盘状态「Setup」= 装修中（新单位进度还没开放出租，第 23 条）：Agent 一样看不到、不能开合同（`isAgentHiddenUnit`）；其他（代号、账单、P&L）照普通单位
 
-## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）、`src/lib/codeCheck.ts`（`checkCodes`）
+## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`、`codeKey`）、`src/lib/codeCheck.ts`（`checkCodes`）
 
-**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、水电、屋主账单都用这个代号，设了就固定。**
+**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、Agent 佣金、水电、采购、屋主账单都用这个代号，设了就固定。**
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| Room code = 楼盘代号 + 单位号码 + 房间号 | `roomRef` | PXC + 25-03 + 05 = PXC250305；车位 PXC2503CP1；Cemara A-09-07 房 2 = PCA090702 |
-| 单位代号 = 楼盘代号 + 单位号码（报销、水电、屋主账单这些整个单位的东西用它） | `unitRef` | PXC2503 |
+| Room code = **楼盘代号-单位号码-房间号**，用横线分 3 段，单位号码本身的横线拿掉（Chloe 9/12/2026 定） | `roomRef` | PXC + 25-03 + 05 = PXC-2503-05；车位 PXC-2503-CP1；Cemara A-09-07 房 2 = PC-A0907-02 |
+| 单位代号 = 楼盘代号-单位号码（报销、水电、采购、屋主账单这些整个单位的东西用它） | `unitRef` | PXC-2503 |
+| **页面上只显示一个代号**：有 Room code / 单位代号就只显示它（系统编号放在提示里，电脑上鼠标指着看得到）；还没有代号的房间才显示系统编号 | `RoomRef`、`UnitRef` 的 `fallback` | 以前「PXC2503-01 PXC250301」→ 现在「PXC-2503-01」 |
+| 搜索：有没有横线都找得到 | `codeKey`、`codeHit` | 打 PXC-2503-05、PXC250305、2503 05 都找到 PXC-2503-05 |
 | 楼盘代号 = 2 到 6 个英文字母或数字，每栋楼不一样 | `buildingCodeError`、`cleanBuildingCode` | PXC、NCS、1W |
 | 单位号码统一写法 | `normUnitNo` | 9-6 → 09-06；a-9-7 → A-09-07 |
-| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复 | `checkCodes`、`newClashes` | PC + A-09-07 跟 PCA + 09-07 都是 PCA0907 → 不可以 |
+| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复（只差横线位置的也算重复：搜索时一样、容易看错） | `checkCodes`、`newClashes` | PC + A-09-07 = PC-A0907，PCA + 09-07 = PCA-0907 → 不可以 |
 | 代号固定：楼盘代号、单位号码设了就不能清空；改楼盘代号，或改已经固定的单位（楼盘有代号 + 单位号码已存）的楼盘 / 单位号码，系统先说影响几间房、几张合同，确认了才改 | `unitCodeFixed` | |
 | 房间已经有合同，房号就固定，不能改 | — | |
-| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC2503，房间 PXC2503-01 → Room code PXC250301 |
+| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC-2503，房间 PXC-2503-01（系统编号就是 Room code）。以前开的单位系统编号不变（例如 PXC2503-01），页面上一样显示 Room code PXC-2503-01 |
 | 单位还没有代号，不能加房间 | — | |
 | 没有 Room code 的房间不能开新合同（测试单位除外） | — | |
 
@@ -173,7 +175,9 @@
 - 测试单位、停用的单位不用代号
 - 已经定好的楼盘代号（Chloe 11/30、12/2 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Laman Midah = LMA、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他新楼盘要自己给代号
 - 谁可以改代号：有 Admin 权限的（Boss、Admin），改之前系统先提醒影响几间房、几张合同（Chloe 2/12/2026 定）
-- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
+- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`）。一行是用房间 / 单位来认的（合同、报销、维修、佣金、账单…）就加 `fallback`，**不要再在旁边印系统编号**；搜索框用 `useCodeText` 的 `roomSearch` / `unitSearch`（有没有横线都找得到）；文字里要代号用 `roomLabel` / `unitLabel`。不要自己拼代号
+- 会计也看得到代号（报销、佣金、P&L 都用它）
+- 还没改的：合约、收据、警告信、发给租客的 email 印的还是系统编号（等 Chloe 决定）
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）
 

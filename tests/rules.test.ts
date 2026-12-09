@@ -13,7 +13,7 @@ import { forfeitPlan } from "@/lib/forfeit";
 import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
-import { roomRef, unitRef } from "@/lib/roomRef";
+import { codeHit, codeKey, roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
@@ -275,13 +275,23 @@ test("快到期 = 60 天内（每个页面都一样）", () => {
   assert.equal("NOTICE_MONTHS" in RULES, false);
 });
 
-test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼盘代号 + 单位号码", () => {
+test("Room code = 楼盘代号-单位号码-房间号；单位代号 = 楼盘代号-单位号码（Chloe 9/12/2026）", () => {
   const unit = { buildingCode: "PXC", unitNo: "25-03", unitName: "Pixel City", propertyCode: "PXC" };
-  assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC250305");
-  assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC2503CP1");
-  assert.equal(unitRef(unit), "PXC2503");
-  assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC-2503-05");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-3" }), "PXC-2503-03");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC-2503-CP1");
+  assert.equal(unitRef(unit), "PXC-2503");
+  assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PC-A0907");
+  assert.equal(roomRef({ buildingCode: "PC", unitNo: "A-09-07", propertyCode: "PCA0907", roomCode: "PCA0907-02" }), "PC-A0907-02");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
+  // 新开的单位：系统编号就是单位代号，房间的系统编号就是 Room code
+  assert.equal(roomRef({ buildingCode: "PXC", unitNo: "25-03", propertyCode: "PXC-2503", roomCode: "PXC-2503-01" }), "PXC-2503-01");
+  // 搜索：有没有横线都找得到
+  assert.equal(codeKey("PXC-2503-05"), "PXC250305");
+  assert.equal(codeHit("PXC-2503-05", "pxc250305"), true);
+  assert.equal(codeHit("PXC-2503-05", "PXC-2503"), true);
+  assert.equal(codeHit("PXC-2503-05", "2503 05"), true);
+  assert.equal(codeHit("PXC-2503-05", "PXC-2504"), false);
 });
 
 test("罚款只罚房租、车位：每份合同每天 RM30，不管几张单逾期", () => {
@@ -497,7 +507,7 @@ test("代号不能重复：同一个楼盘的单位号码、全部房间的 Room
   const c = checkCodes([
     { propertyCode: "U1", name: "09-06", building: pixel, unitNo: "09-06", rooms: [{ roomCode: "U1-01" }] },
     { propertyCode: "U2", name: "9-6", building: pixel, unitNo: "9-6", rooms: [{ roomCode: "U2-02" }] },
-    // PC + A-09-07 跟 PCA + 09-07 都会变成 PCA0907
+    // PC + A-09-07 跟 PCA + 09-07：PC-A0907 / PCA-0907 只差横线的位置，搜索时一样 → 算重复
     { propertyCode: "U3", name: "A-09-07", building: cemara, unitNo: "A-09-07", rooms: [{ roomCode: "U3-01" }] },
     { propertyCode: "U4", name: "09-07", building: other, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
     // 同一个单位，房号 6 和 06 是同一个 Room code
@@ -506,7 +516,7 @@ test("代号不能重复：同一个楼盘的单位号码、全部房间的 Room
   // 9-6 跟 09-06 是同一个单位号码（写法不同）：算重复，也要改成统一写法
   assert.deepEqual(c.sameUnitNo, [{ building: "Pixel City Sentral", unitNo: "09-06", units: ["U1", "U2"] }]);
   assert.deepEqual(c.untidyUnitNo, [{ propertyCode: "U2", name: "9-6", unitNo: "9-6", tidy: "09-06" }]);
-  assert.deepEqual(c.sameRoomCode.map((g) => g.ref).sort(), ["PCA090701", "PXC100106"]);
+  assert.deepEqual(c.sameRoomCode.map((g) => g.ref).sort(), ["PC-A0907-01 / PCA-0907-01", "PXC-1001-06"]);
   assert.equal(c.ok, false);
 });
 
@@ -517,7 +527,7 @@ test("代号固定：改代号前先检查会不会重复；设好楼盘代号 +
     { propertyCode: "U4", name: "09-07", building: { id: "b3", name: "Other Condo", code: null }, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
   ];
   const after = before.map((u) => (u.propertyCode === "U4" ? { ...u, building: { ...u.building!, code: "PCA" } } : u));
-  assert.deepEqual(newClashes(before, after), ["Room code PCA090701 会重复（U3-01、U4-01）"]);
+  assert.deepEqual(newClashes(before, after), ["Room code PC-A0907-01 / PCA-0907-01 会重复（U3-01、U4-01）"]);
   assert.deepEqual(newClashes(before, before), []);
   assert.equal(unitCodeFixed(before[0]), true);
   assert.equal(unitCodeFixed(before[1]), false); // 楼盘还没代号 → 还没固定，可以直接改
