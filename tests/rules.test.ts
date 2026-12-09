@@ -19,7 +19,7 @@ import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
-import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
+import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, staffSeesExpiring, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
@@ -656,6 +656,16 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
   assert.equal(agentSeesExpiring("2027-03-31", "MOVING_OUT", today), true); // 不到 60 天也显示
   assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
   assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
+});
+
+test("楼盘页的「快到期」小点（管理层）：60 天内到期、还没开续约合同（第 7 条）", () => {
+  const today = "2026-12-09";
+  assert.equal(staffSeesExpiring("2026-12-31", false, today), true);
+  assert.equal(staffSeesExpiring("2027-02-07", false, today), true); // 第 60 天
+  assert.equal(staffSeesExpiring("2027-02-08", false, today), false); // 第 61 天
+  assert.equal(staffSeesExpiring("2026-12-09", false, today), true); // 今天到期
+  assert.equal(staffSeesExpiring("2026-12-08", false, today), false); // 过了到期日：房间已经放回空房
+  assert.equal(staffSeesExpiring("2026-12-31", true, today), false); // 续约合同已经开了
 });
 
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {

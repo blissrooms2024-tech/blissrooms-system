@@ -126,6 +126,7 @@
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 
 - **60 天内到期** = 快到期：管理层首页、合同页、续约管理、Agent 空房、租客页面、租客提醒，全部用这一个数
+- 楼盘页的房间格子：快到期的房间，格子角落有一个琥珀色小点。Boss / Admin 看到的 = 60 天内到期、还没开续约合同的（跟首页一样，`staffSeesExpiring`）；Agent 看到的 = 跟 Agent 空房一样（`agentSeesExpiring`，第 18 条）。都在 `expiringRoomCodes`（`src/lib/expiringRoomsServer.ts`）
 
 ## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/lib/lateFees.ts`（每天跑：`src/app/api/cron/late-fees/route.ts`）、`RENT_ARREARS`
 
@@ -255,6 +256,7 @@
 | **选合同 / 分页**：一排圆形按钮，手机可以左右滑 | `PillSwitch` |
 | **字体**：全部页面同一个 | `app-type` |
 | **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
+| **房间格子**（楼盘页，Chloe 9/12/2026 定）：一格一间房，颜色跟房间状态一样，每种再加一个记号，色弱的人也分得出：空房 = 实心红、已订 = 虚线框、维修中 = 斜线、储藏室 = 点线框、快到期 = 已出租的格子角落加琥珀色小点；车位是圆角的小格。上面的筛选按钮同时是图例，按了只亮那一种；一个单位一整行可以按。电脑左边选楼盘，手机改成下拉选单 | `ROOM_CELL`（`src/lib/config.ts`）、`src/app/(app)/units/UnitGrid.tsx` |
 | 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
 
 新页面、改页面都照这个；要改版面先问 Chloe。
