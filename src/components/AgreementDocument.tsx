@@ -23,6 +23,10 @@ export interface AgreementContract {
   agentIc: string | null;
   room: { roomCode: string; isCarpark?: boolean; carparkLotNumber?: string | null };
   carparkRoom: { roomCode: string; carparkLotNumber: string | null } | null;
+  /** The room / carpark code this agreement prints (agreementRoomCode, docs/RULES.md 第 10 条):
+   *  signed before 9/12/2026 → the code it was signed with, otherwise the Room code. */
+  _agreementRoomCode?: string | null;
+  _agreementCarparkCode?: string | null;
   moveInDate: string | null;
   commencementDate: string | null;
   expiredDate: string | null;
@@ -201,7 +205,7 @@ export default function AgreementDocument({
   const utilItems = utilExcludedItems(c);
   const NP = <div className="np">— NEW PAGE 新的一页 —</div>;
   // Either the main room itself IS the carpark, or there's a separate linked carpark add-on.
-  const carparkCode = c.room.isCarpark ? c.room.roomCode : (c.carparkRoom?.roomCode ?? null);
+  const carparkCode = c._agreementCarparkCode ?? (c.room.isCarpark ? c.room.roomCode : (c.carparkRoom?.roomCode ?? null));
   const carparkLot = c.room.isCarpark ? c.room.carparkLotNumber : (c.carparkRoom?.carparkLotNumber ?? null);
 
   return (
@@ -321,7 +325,7 @@ export default function AgreementDocument({
             <td>
               <b>Room Code</b>
             </td>
-            <td>{c.room.roomCode}</td>
+            <td>{c._agreementRoomCode ?? c.room.roomCode}</td>
           </tr>
           <tr>
             <td>

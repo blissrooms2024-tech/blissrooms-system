@@ -6,6 +6,7 @@ import { digestOf, teamLate, todayMY, weekdayOf, type DigestIssue, type DigestRe
 import { dueFollowUps } from "@/lib/renewalFollowUpServer";
 import { FOLLOW_UP_LABEL, type FollowUpStatus } from "@/lib/renewalFollowUp";
 import { hasRole } from "@/lib/roles";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 /** Vercel Cron, every morning at 8am Malaysia time (00:00 UTC; on Vercel's free plan it can land
  * any time in that hour).
@@ -44,6 +45,8 @@ export async function GET(req: NextRequest) {
     dueFollowUps(today),
   ]);
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
+  // Follow-ups name the room by its Room code (PXC-2503-05). docs/RULES.md 第 10 条.
+  const shownRoom = await roomRefsFor(followUps.map((f) => f.roomCode));
 
   // Already emailed today (a re-run, or Vercel firing twice)?
   const sentToday = new Set(
@@ -70,7 +73,7 @@ export async function GET(req: NextRequest) {
       .filter((f) => f.followUp.ownerId === u.id && f.followUp.nextOn)
       .map((f) => ({
         code: f.contractCode,
-        title: `${f.roomCode} ${f.tenantName}`,
+        title: `${shownRoom.get(f.roomCode) ?? f.roomCode} ${f.tenantName}`,
         dueDate: f.followUp.nextOn!,
         statusLabel: FOLLOW_UP_LABEL[f.followUp.status as FollowUpStatus]?.zh ?? f.followUp.status,
       }));

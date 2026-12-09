@@ -609,7 +609,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   <option value="">{t("— 请选择 —", "— Choose —")}</option>
                   {data.rooms.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {codeText.roomLabel(r)}
                     </option>
                   ))}
                 </select>

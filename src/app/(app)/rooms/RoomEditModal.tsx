@@ -88,7 +88,7 @@ export default function RoomEditModal({
       </h3>
       <div className="space-y-3">
         <div>
-          <label className="mb-1.5 block text-sm text-gray-600">Room Code</label>
+          <label className="mb-1.5 block text-sm text-gray-600">{t("系统编号", "System code")}</label>
           <input
             value={roomCode}
             onChange={(e) => setRoomCode(e.target.value.toUpperCase())}

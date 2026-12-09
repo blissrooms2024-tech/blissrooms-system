@@ -309,10 +309,10 @@ export default function UnitBillingClient({
   const preview =
     data && calc
       ? whatsappText(
-          data.unit.propertyCode,
+          codeText.unitLabel(data.unit.propertyCode),
           data.period,
           calc.usages,
-          calc.toBill.map((b) => ({ roomCode: data.tenancies.find((x) => x.contractId === b.contractId)!.roomCode, amount: b.amount })),
+          calc.toBill.map((b) => ({ roomCode: codeText.roomLabel(data.tenancies.find((x) => x.contractId === b.contractId)!.roomCode), amount: b.amount })),
           dueDate
         )
       : "";

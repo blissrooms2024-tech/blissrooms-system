@@ -113,11 +113,12 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
 
   const input: QuoteInput | null = room
     ? {
-        roomCode: room.roomCode,
+        // The quote (and the transfer reference it asks for) names the room by its Room code.
+        roomCode: codeText.roomLabel(room.roomCode),
         propertyName: room.propertyName,
         roomRent: n(f.roomRent),
         carparkRent: f.carpark ? n(f.carparkRent || "0") : 0,
-        carparkLabel: selectedCarpark ? (selectedCarpark.lot ? `Lot ${selectedCarpark.lot}` : selectedCarpark.roomCode) : null,
+        carparkLabel: selectedCarpark ? (selectedCarpark.lot ? `Lot ${selectedCarpark.lot}` : codeText.roomLabel(selectedCarpark.roomCode)) : null,
         depositIncludesCarpark: f.depositIncludesCarpark,
         securityMonths: n(f.securityMonths),
         utilitiesMonths: n(f.utilitiesMonths),

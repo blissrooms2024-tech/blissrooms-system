@@ -920,7 +920,7 @@ function Where({ r }: { r: MaintenanceRow }) {
   if (area) {
     return (
       <>
-        {r.propertyCode ? <UnitRef propertyCode={r.propertyCode} fallback /> : r.roomCode} · <span className="font-semibold text-amber-700">{area}</span>
+        {r.propertyCode ? <UnitRef propertyCode={r.propertyCode} fallback /> : <RoomRef roomCode={r.roomCode} fallback />} · <span className="font-semibold text-amber-700">{area}</span>
       </>
     );
   }

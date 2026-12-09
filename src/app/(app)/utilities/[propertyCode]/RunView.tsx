@@ -32,7 +32,8 @@ const STATUS: Record<string, { zh: string; en: string; tone: PillTone }> = {
  * WhatsApp message again, and undo while nothing has been paid yet. */
 export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitBilling; run: Run; isAdmin: boolean; onChanged: () => void }) {
   const { t, locale } = useLanguage();
-  const unitCode = useCodeText().unitLabel(data.unit.propertyCode);
+  const codeText = useCodeText();
+  const unitCode = codeText.unitLabel(data.unit.propertyCode);
   const toast = useToast();
   const [confirmVoid, setConfirmVoid] = useState(false);
   const details = (run.details ?? {}) as Details;
@@ -53,10 +54,10 @@ export default function RunView({ data, run, isAdmin, onChanged }: { data: UnitB
   const canVoid = isAdmin && run.payments.every((p) => p.status === "PENDING");
 
   const text = whatsappText(
-    data.unit.propertyCode,
+    unitCode,
     data.period,
     (details.meters ?? []).map((m) => ({ kind: m.kind, roomId: m.roomId, usage: m.usage })),
-    run.payments.map((p) => ({ roomCode: p.roomCode, amount: p.amountDue })),
+    run.payments.map((p) => ({ roomCode: codeText.roomLabel(p.roomCode), amount: p.amountDue })),
     run.dueDate ?? data.period + "-01"
   );
 

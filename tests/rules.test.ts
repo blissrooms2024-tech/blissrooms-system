@@ -13,7 +13,7 @@ import { forfeitPlan } from "@/lib/forfeit";
 import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
-import { codeHit, codeKey, roomRef, unitRef } from "@/lib/roomRef";
+import { agreementRoomCode, codeHit, codeKey, roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
@@ -292,6 +292,14 @@ test("Room code = 楼盘代号-单位号码-房间号；单位代号 = 楼盘代
   assert.equal(codeHit("PXC-2503-05", "PXC-2503"), true);
   assert.equal(codeHit("PXC-2503-05", "2503 05"), true);
   assert.equal(codeHit("PXC-2503-05", "PXC-2504"), false);
+});
+
+test("合约上的房号：9/12/2026 以前签好的照旧（系统编号），之后签的、还没签的印 Room code", () => {
+  assert.equal(agreementRoomCode("2026-12-08", "PXC-05", "PXC-2503-05"), "PXC-05");
+  assert.equal(agreementRoomCode("2026-12-09", "PXC-05", "PXC-2503-05"), "PXC-2503-05");
+  assert.equal(agreementRoomCode(null, "PXC-05", "PXC-2503-05"), "PXC-2503-05");
+  // 还没有 Room code 的房间：照样印系统编号
+  assert.equal(agreementRoomCode("2026-12-20", "PX2-03", null), "PX2-03");
 });
 
 test("罚款只罚房租、车位：每份合同每天 RM30，不管几张单逾期", () => {

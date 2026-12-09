@@ -161,6 +161,8 @@
 | 单位代号 = 楼盘代号-单位号码（报销、水电、采购、屋主账单这些整个单位的东西用它） | `unitRef` | PXC-2503 |
 | **页面上只显示一个代号**：有 Room code / 单位代号就只显示它（系统编号放在提示里，电脑上鼠标指着看得到）；还没有代号的房间才显示系统编号 | `RoomRef`、`UnitRef` 的 `fallback` | 以前「PXC2503-01 PXC250301」→ 现在「PXC-2503-01」 |
 | 搜索：有没有横线都找得到 | `codeKey`、`codeHit` | 打 PXC-2503-05、PXC250305、2503 05 都找到 PXC-2503-05 |
+| **印出来、寄出去的也一样用 Room code**：收据、发票、警告信、租客自己的页面、全部 email（报修、账单提醒、报销、采购…）、水电群组信息、Payslip、P&L 导出（Chloe 9/12/2026 定） | `roomRefsFor`、`roomRefLabel`（`src/lib/roomRefServer.ts`） | 收据「Room: PXC-2503-05」 |
+| **合约**：租客 **9/12/2026 以前签好的合约照旧**，印签的时候的系统编号；9/12/2026 起签的、还没签的，印 Room code。纸本签、导入系统的旧合同当作导入那天签 | `agreementRoomCode`、`AGREEMENT_ROOM_CODE_FROM` | 8/12 签的 → PXC-05；9/12 签的 → PXC-2503-05 |
 | 楼盘代号 = 2 到 6 个英文字母或数字，每栋楼不一样 | `buildingCodeError`、`cleanBuildingCode` | PXC、NCS、1W |
 | 单位号码统一写法 | `normUnitNo` | 9-6 → 09-06；a-9-7 → A-09-07 |
 | 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复（只差横线位置的也算重复：搜索时一样、容易看错） | `checkCodes`、`newClashes` | PC + A-09-07 = PC-A0907，PCA + 09-07 = PCA-0907 → 不可以 |
@@ -176,9 +178,9 @@
 - 已经定好的楼盘代号（Chloe 11/30、12/2 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Laman Midah = LMA、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他新楼盘要自己给代号
 - 谁可以改代号：有 Admin 权限的（Boss、Admin），改之前系统先提醒影响几间房、几张合同（Chloe 2/12/2026 定）
 - 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`）。一行是用房间 / 单位来认的（合同、报销、维修、佣金、账单…）就加 `fallback`，**不要再在旁边印系统编号**；搜索框用 `useCodeText` 的 `roomSearch` / `unitSearch`（有没有横线都找得到）；文字里要代号用 `roomLabel` / `unitLabel`。不要自己拼代号
-- 会计也看得到代号（报销、佣金、P&L 都用它）
-- 报销、采购的 email 已经用代号
-- 还没改的（等 Chloe 决定）：合约、收据、发票、警告信、租客自己的页面，还有其他 email（报修、账单提醒…）印的还是系统编号
+- 会计也看得到代号（报销、佣金、P&L 都用它）；租客只拿到自己合同的房间的代号
+- 服务器那边（收据、发票、警告信、合约、email）一律用 `src/lib/roomRefServer.ts`，不要直接印 `roomCode`
+- 「加房间」「编辑房间」填的是**系统编号**（Room code 自动组成，不用另外填）
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）
 

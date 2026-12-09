@@ -65,6 +65,19 @@ export function codeKey(code: string | null | undefined): string {
   return (code ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }
 
+/**
+ * The room code a tenancy agreement prints. Agreements the tenant signed before 9/12/2026 keep the
+ * code they were signed with (the system code); from that day — and any not signed yet — they
+ * print the Room code (Chloe 9/12/2026). `signedDay` = the tenant's signing day, Malaysia date
+ * (YYYY-MM-DD, `myDay`), or null when not signed. docs/RULES.md 第 10 条.
+ */
+export const AGREEMENT_ROOM_CODE_FROM = "2026-12-09";
+
+export function agreementRoomCode(signedDay: string | null | undefined, systemCode: string, ref: string | null | undefined): string {
+  if (signedDay && signedDay < AGREEMENT_ROOM_CODE_FROM) return systemCode;
+  return ref || systemCode;
+}
+
 /** Does `code` match what was typed? Dashes and spaces don't matter (PXC250305 finds PXC-2503-05). */
 export function codeHit(code: string | null | undefined, typed: string): boolean {
   const k = codeKey(code);

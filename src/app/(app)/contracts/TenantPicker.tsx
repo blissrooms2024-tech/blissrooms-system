@@ -77,15 +77,16 @@ export default function TenantPicker({
 
   if (value) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-brand-light bg-brand-light/60 px-3 py-2 text-sm">
-        <span className="font-semibold text-brand">{value.name}</span>
-        <span className="text-gray-500">{value.ic}</span>
-        <span className="text-gray-400">·</span>
-        <span className="text-gray-500">{value.email}</span>
+      // Name on top, IC · email under it — a long email wraps instead of pushing 「换一个」 off a phone screen.
+      <div className="flex items-start gap-3 rounded-lg border border-brand-light bg-brand-light/60 px-3 py-2 text-sm">
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-brand wrap-anywhere">{value.name}</div>
+          <div className="text-xs text-gray-500 wrap-anywhere">{[value.ic, value.email].filter(Boolean).join(" · ")}</div>
+        </div>
         <button
           type="button"
           onClick={() => onChange(null)}
-          className="ml-auto text-xs font-semibold text-brand underline hover:text-brand-dark"
+          className="shrink-0 py-0.5 text-xs font-semibold text-brand underline hover:text-brand-dark"
         >
           {t("换一个", "Change")}
         </button>
@@ -116,7 +117,7 @@ export default function TenantPicker({
                 setQ("");
                 setResults([]);
               }}
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-brand-light"
+              className="block w-full px-3 py-2 text-left text-sm wrap-anywhere hover:bg-brand-light"
             >
               <span className="font-semibold">{t.name}</span>{" "}
               <span className="text-gray-500">{t.ic}</span>{" "}
