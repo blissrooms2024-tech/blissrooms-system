@@ -17,7 +17,7 @@ export async function GET() {
       where: { roles: { has: "WORKER" } },
       select: {
         id: true, userCode: true, name: true, email: true, phone: true, ic: true, status: true,
-        bankName: true, bankAccountName: true, bankAccountNumber: true, repairScope: true, roles: true, role: true,
+        bankName: true, bankAccountName: true, bankAccountNumber: true, repairScope: true, carPlates: true, roles: true, role: true,
       },
       orderBy: { name: "asc" },
     }),

@@ -181,6 +181,8 @@ model User {
   bankAccountNumber String?
   /// 维修工名单 — what an in-house 维修工 (Worker identity) handles: 冷气, 水电, 油漆 …
   repairScope       String[]  @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[]  @default([])
   status       UserStatus @default(ACTIVE)
   verified     Boolean    @default(false)
   verifyToken  String?
@@ -635,6 +637,8 @@ model RepairContractor {
   bankAccountNumber String?
   /// 负责什么: 冷气, 水电, 隔间 …
   scope             String[] @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[] @default([])
   notes             String?
   active            Boolean  @default(true)
   createdAt         DateTime @default(now())
@@ -658,6 +662,8 @@ model RepairContractorMember {
   bankAccountName   String?
   bankAccountNumber String?
   scope             String[]             @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[]             @default([])
   notes             String?
   active            Boolean              @default(true)
   createdAt         DateTime             @default(now())

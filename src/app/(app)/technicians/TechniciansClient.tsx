@@ -12,6 +12,8 @@ import {
   MEMBER_KIND_LABELS,
   MISSING_LABELS,
   REPAIR_SCOPES,
+  cleanCarPlate,
+  cleanCarPlates,
   missingInfo,
   waNumber,
   type MemberKind,
@@ -25,6 +27,7 @@ type Person = {
   bankName: string | null;
   bankAccountName: string | null;
   bankAccountNumber: string | null;
+  carPlates: string[];
   jobCount: number;
 };
 type Internal = Person & { id: string; userCode: string; name: string; email: string; status: string; repairScope: string[] };
@@ -52,6 +55,7 @@ type Form = {
   bankAccountName: string;
   bankAccountNumber: string;
   scope: string[];
+  carPlates: string[];
   notes: string;
 };
 type Editing =
@@ -69,6 +73,7 @@ const EMPTY: Form = {
   bankAccountName: "",
   bankAccountNumber: "",
   scope: [],
+  carPlates: [],
   notes: "",
 };
 
@@ -159,25 +164,30 @@ export default function TechniciansClient() {
   }, [contractors, internal]);
 
   const needle = q.trim().toLowerCase();
-  const hit = (texts: (string | null | undefined)[], scope: string[]) =>
+  // 车牌 are saved as WRF8100, so "wrf 8100" / "WRF-8100" in the box still finds them.
+  const plateNeedle = cleanCarPlate(q);
+  const hit = (texts: (string | null | undefined)[], scope: string[], plates: string[] = []) =>
     (!scopeFilter || scope.includes(scopeFilter)) &&
-    (!needle || texts.some((x) => (x ?? "").toLowerCase().includes(needle)) || scope.some((x) => x.toLowerCase().includes(needle)));
+    (!needle ||
+      texts.some((x) => (x ?? "").toLowerCase().includes(needle)) ||
+      scope.some((x) => x.toLowerCase().includes(needle)) ||
+      (!!plateNeedle && plates.some((p) => p.includes(plateNeedle))));
 
   const shownContractors = contractors
     .filter((c) => showInactive || c.active)
     .map((c) => {
       const members = c.members.filter((m) => showInactive || m.active);
-      const selfHit = hit([c.name, c.contactName, c.phone, c.contractorCode], c.scope);
-      const memberHits = members.filter((m) => hit([m.name, m.phone, m.memberCode], m.scope));
+      const selfHit = hit([c.name, c.contactName, c.phone, c.contractorCode], c.scope, c.carPlates);
+      const memberHits = members.filter((m) => hit([m.name, m.phone, m.memberCode], m.scope, m.carPlates));
       return { c, members: selfHit ? members : memberHits, show: selfHit || memberHits.length > 0, forced: !selfHit && memberHits.length > 0 };
     })
     .filter((x) => x.show);
-  const shownInternal = (internal ?? []).filter((u) => (showInactive || u.status === "ACTIVE") && hit([u.name, u.phone, u.email], u.repairScope));
+  const shownInternal = (internal ?? []).filter((u) => (showInactive || u.status === "ACTIVE") && hit([u.name, u.phone, u.email], u.repairScope, u.carPlates));
 
   function startContractor(c?: Contractor) {
     setForm(
       c
-        ? { ...EMPTY, name: c.name, contactName: c.contactName ?? "", phone: c.phone ?? "", icOrPassport: c.icOrPassport ?? "", bankName: c.bankName ?? "", bankAccountName: c.bankAccountName ?? "", bankAccountNumber: c.bankAccountNumber ?? "", scope: c.scope, notes: c.notes ?? "" }
+        ? { ...EMPTY, name: c.name, contactName: c.contactName ?? "", phone: c.phone ?? "", icOrPassport: c.icOrPassport ?? "", bankName: c.bankName ?? "", bankAccountName: c.bankAccountName ?? "", bankAccountNumber: c.bankAccountNumber ?? "", scope: c.scope, carPlates: c.carPlates ?? [], notes: c.notes ?? "" }
         : EMPTY
     );
     setEditing({ mode: "contractor", code: c?.contractorCode });
@@ -185,13 +195,13 @@ export default function TechniciansClient() {
   function startMember(c: Contractor, m?: Member) {
     setForm(
       m
-        ? { ...EMPTY, name: m.name, kind: m.kind, phone: m.phone ?? "", icOrPassport: m.icOrPassport ?? "", bankName: m.bankName ?? "", bankAccountName: m.bankAccountName ?? "", bankAccountNumber: m.bankAccountNumber ?? "", scope: m.scope, notes: m.notes ?? "" }
+        ? { ...EMPTY, name: m.name, kind: m.kind, phone: m.phone ?? "", icOrPassport: m.icOrPassport ?? "", bankName: m.bankName ?? "", bankAccountName: m.bankAccountName ?? "", bankAccountNumber: m.bankAccountNumber ?? "", scope: m.scope, carPlates: m.carPlates ?? [], notes: m.notes ?? "" }
         : { ...EMPTY, scope: c.scope }
     );
     setEditing({ mode: "member", contractorCode: c.contractorCode, contractorName: c.name, code: m?.memberCode });
   }
   function startInternal(u: Internal) {
-    setForm({ ...EMPTY, name: u.name, phone: u.phone ?? "", icOrPassport: u.icOrPassport ?? "", bankName: u.bankName ?? "", bankAccountName: u.bankAccountName ?? "", bankAccountNumber: u.bankAccountNumber ?? "", scope: u.repairScope });
+    setForm({ ...EMPTY, name: u.name, phone: u.phone ?? "", icOrPassport: u.icOrPassport ?? "", bankName: u.bankName ?? "", bankAccountName: u.bankAccountName ?? "", bankAccountNumber: u.bankAccountNumber ?? "", scope: u.repairScope, carPlates: u.carPlates ?? [] });
     setEditing({ mode: "internal", userId: u.id, name: u.name });
   }
 
@@ -207,6 +217,7 @@ export default function TechniciansClient() {
       bankAccountName: form.bankAccountName,
       bankAccountNumber: form.bankAccountNumber,
       scope: form.scope,
+      carPlates: cleanCarPlates(form.carPlates),
     };
     let url = "";
     let method = "POST";
@@ -309,7 +320,7 @@ export default function TechniciansClient() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={t("搜名字 / 电话 / 负责什么", "Search name / phone / work")}
+          placeholder={t("搜名字 / 电话 / 车牌 / 负责什么", "Search name / phone / car plate / work")}
           className="input min-w-[180px] flex-1"
         />
         <select value={scopeFilter} onChange={(e) => setScopeFilter(e.target.value)} className="input w-auto min-w-[130px]">
@@ -613,6 +624,14 @@ function Details({ p, scope, notes }: { p: Person; scope: string[]; notes?: stri
             <span className="text-gray-300">—</span>
           )}
         </dd>
+        <dt className="text-gray-400">{t("车牌", "Car plate")}</dt>
+        <dd className="min-w-0 break-words">
+          {(p.carPlates ?? []).length ? (
+            <span className="font-mono">{p.carPlates.join("、")}</span>
+          ) : (
+            <span className="text-gray-300">—</span>
+          )}
+        </dd>
         <dt className="text-gray-400">{t("报修", "Repairs")}</dt>
         <dd>{t(`${p.jobCount} 单`, `${p.jobCount} jobs`)}</dd>
       </dl>
@@ -701,6 +720,34 @@ function PersonForm({
       <div>
         <label className={label}>{t("户口名字（跟名字不一样才填）", "Account holder (only if different)")}</label>
         <input className="input" value={form.bankAccountName} onChange={(e) => set({ bankAccountName: e.target.value })} />
+      </div>
+      <div>
+        <label className={label}>{t("车牌（申请 permit、登记停车用）", "Car plate (for permits / parking)")}</label>
+        <div className="space-y-2">
+          {form.carPlates.map((p, i) => (
+            <div key={i} className="flex gap-2">
+              <input
+                className="input font-mono uppercase"
+                placeholder="WRF8100"
+                value={p}
+                onChange={(e) => set({ carPlates: form.carPlates.map((x, j) => (j === i ? e.target.value : x)) })}
+                onBlur={() => set({ carPlates: form.carPlates.map((x, j) => (j === i ? cleanCarPlate(x) : x)) })}
+              />
+              <button
+                type="button"
+                onClick={() => set({ carPlates: form.carPlates.filter((_, j) => j !== i) })}
+                className="shrink-0 rounded-lg bg-rose-50 px-3 text-xs font-semibold text-rose-700"
+              >
+                {t("删", "Remove")}
+              </button>
+            </div>
+          ))}
+          {form.carPlates.length < 10 && (
+            <button type="button" onClick={() => set({ carPlates: [...form.carPlates, ""] })} className="btn-soft text-sm">
+              + {t("加车牌", "Add car plate")}
+            </button>
+          )}
+        </div>
       </div>
       <div>
         <label className={label}>{t("负责什么", "Handles")}</label>
