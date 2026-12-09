@@ -927,6 +927,29 @@ export async function notifyTodoAssigned(
   return send(person.email, `Bliss Rooms — 新待办：${todo.title}`, html, "TodoAssigned", todo.todoCode, givenBy);
 }
 
+/** Several to-dos given to one person at a meeting (会议议程 → 派待办) — one email for all of them. */
+export async function notifyMeetingTodos(
+  person: { name: string; email: string },
+  todos: { todoCode: string; title: string; dueDate: string | null }[],
+  meeting: { meetingCode: string; title: string },
+  givenBy: string
+) {
+  const items = todos
+    .map((t) => `<li style="margin:4px 0;"><b>${esc(t.title)}</b> <span style="color:#555;">${t.dueDate ? `期限 ${longDateZh(t.dueDate)}` : "没有期限"}</span></li>`)
+    .join("");
+  const html = wrap(
+    "会议派给你的待办",
+    `<p>${esc(person.name)} 你好，</p>
+     <p>${esc(givenBy)} 在会议「${esc(meeting.title)}」给你 ${todos.length} 项待办：</p>
+     <ul style="margin:0;padding-left:20px;">${items}</ul>
+     <p>做好之后请在系统里打勾。有期限的，到期那天早上还没打勾，系统会再寄 email 提醒你。</p>
+     ${TODO_BTN("/todos", "打开我的待办")}`,
+    "#7c3aed"
+  );
+  const subject = todos.length === 1 ? `Bliss Rooms — 新待办：${todos[0].title}` : `Bliss Rooms — 会议派给你 ${todos.length} 项待办`;
+  return send(person.email, subject, html, "TodoAssigned", todos[0].todoCode, givenBy);
+}
+
 /** The 8am email: what's due today or late, for one person. `key` stops a second send that day. */
 export async function sendTodoDigest(person: { name: string; email: string }, d: Digest, key: string) {
   const li = (title: string, extra: string, color = "#555") => `<li style="margin:4px 0;"><b>${esc(title)}</b> <span style="color:${color};">${extra}</span></li>`;

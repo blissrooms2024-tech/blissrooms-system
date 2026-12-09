@@ -1183,11 +1183,14 @@ model Todo {
   createdById   String?
   createdBy     User?     @relation("TodoCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdByName String
+  /// The meeting it was given out at (会议议程 → 派待办), by meeting code; empty for ordinary to-dos.
+  meetingCode   String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([ownerId, status])
   @@index([status, dueDate])
+  @@index([meetingCode])
 }
 
 /// A condo / apartment building. Every unit in it shows the building's 注意事项

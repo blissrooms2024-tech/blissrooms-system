@@ -39,3 +39,17 @@ export const issuePatchSchema = issueSchema.partial().extend({
   /** The meeting it's being marked done at, if any */
   meetingCode: z.string().min(1).nullable().optional(),
 });
+
+/** 会议议程 → 派待办: several items at once, each to one person. */
+export const meetingTodosSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1, "请填要做什么").max(200),
+        ownerId: z.string().min(1, "请选谁做"),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日期不对").nullable().optional(),
+      })
+    )
+    .min(1, "请最少选一项，给一个人")
+    .max(50, "一次最多派 50 项"),
+});
