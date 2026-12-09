@@ -13,7 +13,7 @@ import { forfeitPlan } from "@/lib/forfeit";
 import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
-import { agreementRoomCode, codeHit, codeKey, roomRef, unitRef } from "@/lib/roomRef";
+import { agreementRoomCode, codeHit, codeKey, roomNo, roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
@@ -281,6 +281,11 @@ test("Room code = 楼盘代号-单位号码-房间号；单位代号 = 楼盘代
   assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC-2503-05");
   assert.equal(roomRef({ ...unit, roomCode: "PXC-3" }), "PXC-2503-03");
   assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC-2503-CP1");
+  // 楼盘页的房间格子 show the Room code's last part (roomNo): 05, CP1; an old code keeps only its own number.
+  assert.equal(roomNo("PXC-5", "PXC"), "05");
+  assert.equal(roomNo("PXC-CP1", "PXC", true), "CP1");
+  assert.equal(roomNo("PXC-1", "PXC", true), "CP01");
+  assert.equal(roomNo("AMS-R1", "PCA0907"), "R1");
   assert.equal(unitRef(unit), "PXC-2503");
   assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PC-A0907");
   assert.equal(roomRef({ buildingCode: "PC", unitNo: "A-09-07", propertyCode: "PCA0907", roomCode: "PCA0907-02" }), "PC-A0907-02");

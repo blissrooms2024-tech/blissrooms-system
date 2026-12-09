@@ -8,7 +8,7 @@ import Sheet from "@/components/Sheet";
 import { useLanguage } from "@/components/LanguageProvider";
 import { PageTitle } from "@/components/PageUI";
 import { IconBuilding, IconChart, IconChevronRight, IconPen, IconPlus, IconSearch, IconTrash } from "@/components/icons";
-import { EMPTY_PICK, invalidateUnitTree, roomLabel, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
+import { EMPTY_PICK, invalidateUnitTree, useUnitTree, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { groupOf } from "@/lib/receiptMatch";
 import PropertyEditModal from "./PropertyEditModal";
 import UnitQuickFind from "./UnitQuickFind";
@@ -19,7 +19,7 @@ import { compareBuilding, compareUnitNo, needsPlacement } from "@/lib/buildingNa
 import { isSetupUnit, isTestUnit } from "@/lib/unitStatus";
 import { BuildingCode, UnitRef, useCodeText } from "@/components/RoomRef";
 import type { CodeCheck } from "@/lib/codeCheck";
-import { codeKey } from "@/lib/roomRef";
+import { codeKey, roomNo } from "@/lib/roomRef";
 import { depositPlanOf, depositPlanSummary } from "@/lib/contractDefaults";
 import { BuildingCard, GridLegend, StatusChips, addCounts, cellKind, countCells, type Cell, type CellCounts, type CellFilter, type UnitView } from "./UnitGrid";
 
@@ -181,9 +181,9 @@ export default function UnitsClient({ role }: { role: string }) {
   const views = new Map<string, UnitView & { hay: string }>();
   for (const p of properties ?? []) {
     const rs = [...(roomsOf.get(p.propertyCode) ?? [])].sort((a, b) => a.roomCode.localeCompare(b.roomCode, undefined, { numeric: true }));
-    const cellOf = (r: { roomCode: string; status?: string }): Cell => ({
+    const cellOf = (r: { roomCode: string; status?: string; isCarpark?: boolean }): Cell => ({
       roomCode: r.roomCode,
-      label: roomLabel(r.roomCode, p.propertyCode),
+      label: roomNo(r.roomCode, p.propertyCode, r.isCarpark),
       kind: cellKind(r.status, expiring.has(r.roomCode)),
     });
     const rooms = rs.filter((r) => !r.isCarpark).map(cellOf);
