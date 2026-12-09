@@ -1,3 +1,5 @@
+-- 可以重跑（RULES.md 第 7 条）：每一句都可以再跑一次不出错。
+
 -- 待确认: a to-do can be written down before it's decided who does it.
 ALTER TABLE "Todo" ALTER COLUMN "ownerId" DROP NOT NULL;
 
@@ -5,7 +7,7 @@ ALTER TABLE "Todo" ALTER COLUMN "ownerId" DROP NOT NULL;
 ALTER TABLE "Todo" ADD COLUMN IF NOT EXISTS "repeatCode" TEXT;
 CREATE INDEX IF NOT EXISTS "Todo_repeatCode_idx" ON "Todo"("repeatCode");
 
-CREATE TABLE "TodoRepeat" (
+CREATE TABLE IF NOT EXISTS "TodoRepeat" (
     "id" TEXT NOT NULL,
     "repeatCode" TEXT NOT NULL,
     "title" TEXT NOT NULL,
@@ -23,7 +25,11 @@ CREATE TABLE "TodoRepeat" (
 
     CONSTRAINT "TodoRepeat_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "TodoRepeat_repeatCode_key" ON "TodoRepeat"("repeatCode");
-CREATE INDEX "TodoRepeat_active_idx" ON "TodoRepeat"("active");
-ALTER TABLE "TodoRepeat" ADD CONSTRAINT "TodoRepeat_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE "TodoRepeat" ADD CONSTRAINT "TodoRepeat_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS "TodoRepeat_repeatCode_key" ON "TodoRepeat"("repeatCode");
+CREATE INDEX IF NOT EXISTS "TodoRepeat_active_idx" ON "TodoRepeat"("active");
+DO $$ BEGIN
+    ALTER TABLE "TodoRepeat" ADD CONSTRAINT "TodoRepeat_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+    ALTER TABLE "TodoRepeat" ADD CONSTRAINT "TodoRepeat_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
