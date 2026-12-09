@@ -12,18 +12,18 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改维修工名单" }, { status: 403 });
   const { contractorCode } = await params;
-  const row = await prisma.contractor.findUnique({ where: { contractorCode } });
+  const row = await prisma.repairContractor.findUnique({ where: { contractorCode } });
   if (!row) return NextResponse.json({ success: false, message: "找不到这个 Contractor" }, { status: 404 });
 
   const parsed = contractorSchema.partial().safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, message: "资料格式不对" }, { status: 400 });
   const d = parsed.data;
   if (d.name !== undefined && d.name.toLowerCase() !== row.name.toLowerCase()) {
-    const same = await prisma.contractor.findFirst({ where: { name: { equals: d.name, mode: "insensitive" }, NOT: { id: row.id } }, select: { contractorCode: true } });
+    const same = await prisma.repairContractor.findFirst({ where: { name: { equals: d.name, mode: "insensitive" }, NOT: { id: row.id } }, select: { contractorCode: true } });
     if (same) return NextResponse.json({ success: false, message: `名单里已经有「${d.name}」（${same.contractorCode}）` }, { status: 409 });
   }
 
-  await prisma.contractor.update({
+  await prisma.repairContractor.update({
     where: { id: row.id },
     data: {
       ...(d.name !== undefined ? { name: d.name } : {}),
@@ -41,9 +41,9 @@ async function handleDELETE(_req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改维修工名单" }, { status: 403 });
   const { contractorCode } = await params;
-  const row = await prisma.contractor.findUnique({ where: { contractorCode } });
+  const row = await prisma.repairContractor.findUnique({ where: { contractorCode } });
   if (!row) return NextResponse.json({ success: false, message: "找不到这个 Contractor" }, { status: 404 });
-  await prisma.contractor.delete({ where: { id: row.id } });
+  await prisma.repairContractor.delete({ where: { id: row.id } });
   return NextResponse.json({ success: true, message: `✅ 已删除 ${row.name}` });
 }
 

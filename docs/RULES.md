@@ -411,7 +411,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **内部** = 账号有 Worker 身份的人（第 16 条）。资料（电话、IC、银行）存在他的账号上，跟「用户」页同一份；「负责什么」存在 `User.repairScope` | — | Lai Yi Xuan、Tan Phui Yian |
 | 加内部：在名单选一个员工账号 → 系统加上 Worker 身份（报修「在职员工」会列出他，他可以切换到 Worker 看自己的任务）。租客账号不能加 | `POST /api/technicians/internal` | |
 | 移出内部 = 拿掉 Worker 身份，账号、以前的报修和薪水留着；只有 Worker 一个身份的账号要去「用户」停用 | `DELETE /api/technicians/internal/[userId]` | |
-| **外包** = Contractor（公司 / 承包商，编号 CTR-xxxx），下面可以有**分包商**和**工人**（编号 CTW-xxxx），每个人各自的电话、IC、银行、负责什么 | `Contractor`、`ContractorMember` | Anson → 分包商：冷气师傅 A；工人：Ali |
+| **外包** = Contractor（公司 / 承包商，编号 CTR-xxxx），下面可以有**分包商**和**工人**（编号 CTW-xxxx），每个人各自的电话、IC、银行、负责什么。资料库表叫 `RepairContractor`、`RepairContractorMember`，跟 PR #57 维修工单的「师傅资料库」`Contractor` 分开 | `RepairContractor`、`RepairContractorMember` | Anson → 分包商：冷气师傅 A；工人：Ali |
 | Contractor 名字不能重复（大小写当一样） | — | |
 | 不再合作：用「停用」（报修指派不列出，名单里勾「显示已停用」还看得到）；删除会连下面的人一起删，10 秒内可撤回，以前的报修照样留着名字 | — | |
 | 电话、IC、银行一定要有吗？不一定（可以之后补），缺的显示琥珀色「缺：…」，付钱之前补齐 | `missingInfo` | |

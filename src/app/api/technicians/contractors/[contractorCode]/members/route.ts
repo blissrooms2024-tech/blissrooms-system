@@ -11,7 +11,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改维修工名单" }, { status: 403 });
   const { contractorCode } = await params;
-  const contractor = await prisma.contractor.findUnique({ where: { contractorCode } });
+  const contractor = await prisma.repairContractor.findUnique({ where: { contractorCode } });
   if (!contractor) return NextResponse.json({ success: false, message: "找不到这个 Contractor" }, { status: 404 });
 
   const parsed = memberSchema.safeParse(await req.json().catch(() => null));
@@ -20,7 +20,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
   const kind = d.kind ?? "WORKER";
 
   const memberCode = await newId("CTW");
-  await prisma.contractorMember.create({
+  await prisma.repairContractorMember.create({
     data: { memberCode, contractorId: contractor.id, kind, name: d.name, active: d.active ?? true, ...personData(d) },
   });
   return NextResponse.json({ success: true, message: `✅ 已加${MEMBER_KIND_LABELS[kind].zh}：${d.name}（${contractor.name}）` });

@@ -21,7 +21,7 @@ export async function GET() {
       },
       orderBy: { name: "asc" },
     }),
-    prisma.contractor.findMany({
+    prisma.repairContractor.findMany({
       include: { members: { orderBy: [{ active: "desc" }, { kind: "asc" }, { name: "asc" }] } },
       orderBy: [{ active: "desc" }, { name: "asc" }],
     }),

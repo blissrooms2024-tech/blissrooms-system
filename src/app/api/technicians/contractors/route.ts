@@ -14,11 +14,11 @@ async function handlePOST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ success: false, message: "请填 Contractor 名字" }, { status: 400 });
   const d = parsed.data;
 
-  const same = await prisma.contractor.findFirst({ where: { name: { equals: d.name, mode: "insensitive" } }, select: { contractorCode: true } });
+  const same = await prisma.repairContractor.findFirst({ where: { name: { equals: d.name, mode: "insensitive" } }, select: { contractorCode: true } });
   if (same) return NextResponse.json({ success: false, message: `名单里已经有「${d.name}」（${same.contractorCode}）` }, { status: 409 });
 
   const contractorCode = await newId("CTR");
-  await prisma.contractor.create({
+  await prisma.repairContractor.create({
     data: { contractorCode, name: d.name, contactName: d.contactName || null, active: d.active ?? true, ...personData(d) },
   });
   return NextResponse.json({ success: true, message: `✅ 已加外包：${d.name}（${contractorCode}）`, contractorCode });

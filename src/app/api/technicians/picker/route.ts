@@ -9,7 +9,7 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "没有权限" }, { status: 403 });
 
-  const contractors = await prisma.contractor.findMany({
+  const contractors = await prisma.repairContractor.findMany({
     where: { active: true },
     select: {
       contractorCode: true, name: true, contactName: true, phone: true, scope: true,

@@ -12,13 +12,13 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改维修工名单" }, { status: 403 });
   const { memberCode } = await params;
-  const row = await prisma.contractorMember.findUnique({ where: { memberCode } });
+  const row = await prisma.repairContractorMember.findUnique({ where: { memberCode } });
   if (!row) return NextResponse.json({ success: false, message: "找不到这个人" }, { status: 404 });
 
   const parsed = memberSchema.partial().safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, message: "资料格式不对" }, { status: 400 });
   const d = parsed.data;
-  await prisma.contractorMember.update({
+  await prisma.repairContractorMember.update({
     where: { id: row.id },
     data: {
       ...(d.name !== undefined ? { name: d.name } : {}),
@@ -35,9 +35,9 @@ async function handleDELETE(_req: NextRequest, { params }: Ctx) {
   const user = await getCurrentUser();
   if (!canManageTechnicians(user)) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改维修工名单" }, { status: 403 });
   const { memberCode } = await params;
-  const row = await prisma.contractorMember.findUnique({ where: { memberCode } });
+  const row = await prisma.repairContractorMember.findUnique({ where: { memberCode } });
   if (!row) return NextResponse.json({ success: false, message: "找不到这个人" }, { status: 404 });
-  await prisma.contractorMember.delete({ where: { id: row.id } });
+  await prisma.repairContractorMember.delete({ where: { id: row.id } });
   return NextResponse.json({ success: true, message: `✅ 已删除 ${row.name}` });
 }
 

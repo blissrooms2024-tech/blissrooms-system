@@ -78,7 +78,7 @@ async function handlePATCH(
     if (!d.contractorCode) {
       outsourced = { contractorId: null, contractorMemberId: null };
     } else {
-      const c = await prisma.contractor.findUnique({ where: { contractorCode: d.contractorCode }, include: { members: true } });
+      const c = await prisma.repairContractor.findUnique({ where: { contractorCode: d.contractorCode }, include: { members: true } });
       if (!c) return NextResponse.json({ success: false, message: "维修工名单里找不到这个 Contractor" }, { status: 400 });
       const m = d.contractorMemberCode ? c.members.find((x) => x.memberCode === d.contractorMemberCode) : null;
       if (d.contractorMemberCode && !m) {
