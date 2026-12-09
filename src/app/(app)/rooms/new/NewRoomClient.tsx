@@ -32,7 +32,7 @@ export default function NewRoomClient() {
   async function addRoom(e: FormEvent) {
     e.preventDefault();
     if (!form.roomCode || !form.propertyCode) {
-      toast.warning(t("Room Code 和楼盘一定要选", "Room Code and Property are required"));
+      toast.warning(t("系统编号和楼盘一定要填", "System code and Property are required"));
       return;
     }
     setSubmitting(true);
@@ -78,13 +78,16 @@ export default function NewRoomClient() {
 
         <form onSubmit={addRoom} className="space-y-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Room Code">
+            <Field label={t("系统编号", "System code")}>
               <input
                 value={form.roomCode}
                 onChange={(e) => setForm({ ...form, roomCode: e.target.value })}
                 className="input"
-                placeholder={t("例: MMB-01", "e.g. MMB-01")}
+                placeholder={form.propertyCode ? `${form.propertyCode}-01` : t("例: PXC-2503-01", "e.g. PXC-2503-01")}
               />
+              <p className="mt-1 text-xs text-gray-400">
+                {t("页面上显示的 Room code 自动由 楼盘代号-单位号码-房号 组成（例 PXC-2503-01）", "Pages show the Room code, built from building-unit-room (e.g. PXC-2503-01)")}
+              </p>
             </Field>
             <div className="order-first sm:col-span-2">
               <UnitRoomSelect

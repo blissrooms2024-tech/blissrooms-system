@@ -170,8 +170,8 @@ export default function NewUnitClient() {
             <p className={`mt-2 rounded-lg px-3 py-2 text-xs ${unitCode ? "bg-indigo-50 text-indigo-900" : "bg-gray-50 text-gray-500"}`}>
               {unitCode
                 ? t(
-                    `单位代号 ${unitCode}，房间的 Room code 会是 ${unitCode}01、${unitCode}02…（设了就固定）`,
-                    `Unit code ${unitCode}; its rooms' Room codes will be ${unitCode}01, ${unitCode}02… (fixed once set)`
+                    `单位代号 ${unitCode}，房间的 Room code 会是 ${unitCode}-01、${unitCode}-02…（设了就固定）`,
+                    `Unit code ${unitCode}; its rooms' Room codes will be ${unitCode}-01, ${unitCode}-02… (fixed once set)`
                   )
                 : t("选楼盘、填单位号码，系统就会给这个单位和每间房代号。", "Pick the building and type the unit number — the unit and each room get their codes.")}
             </p>

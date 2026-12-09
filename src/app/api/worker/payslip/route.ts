@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 /** Formal monthly payslip for an in-house Worker's paid maintenance jobs — grouped by the
  * month each job was actually paid out (MaintenanceRequest.costPaidAt), same convention as the
@@ -23,10 +24,11 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const month = url.searchParams.get("month") || months[0] || new Date().toISOString().slice(0, 7);
 
+  const shownRoom = await roomRefsFor(paidJobs.map((j) => j.roomCode));
   const lines = paidJobs
     .filter((j) => j.costPaidAt!.toISOString().slice(0, 7) === month)
     .map((j) => ({
-      label: `Maintenance — ${j.title} (Room ${j.roomCode}, ${j.requestCode})`,
+      label: `Maintenance — ${j.title} (Room ${shownRoom.get(j.roomCode) ?? j.roomCode}, ${j.requestCode})`,
       amount: Number(j.cost),
     }));
 

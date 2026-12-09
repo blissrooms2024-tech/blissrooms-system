@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { myDay } from "@/lib/tenure";
 import { describeChanges, parseChanges } from "@/lib/amendments";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 /** GET /api/amendments/mine — the logged-in tenant's 合同修改 (not the withdrawn ones): the ones
  * waiting for them first, then the signed ones. Whether they have a saved signature decides if
@@ -16,6 +17,8 @@ export async function GET() {
     include: { contract: { select: { contractCode: true, roomRental: true, carparkRental: true, expiredDate: true, tenantSignature: true, room: { select: { roomCode: true } } } } },
   });
   const open = (s: string) => s === "SENT" || s === "QUESTION";
+  // Shown by Room code (PXC-2503-05) — docs/RULES.md 第 10 条.
+  const roomRefs = await roomRefsFor(rows.map((a) => a.contract.room.roomCode));
   return NextResponse.json({
     success: true,
     amendments: rows
@@ -27,7 +30,7 @@ export async function GET() {
         return {
           amendmentCode: a.amendmentCode,
           contractCode: c.contractCode,
-          roomCode: c.room.roomCode,
+          roomCode: roomRefs.get(c.room.roomCode) ?? c.room.roomCode,
           title: a.title,
           details: a.details,
           status: a.status,

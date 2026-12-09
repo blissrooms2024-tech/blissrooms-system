@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roomRefLabel } from "@/lib/roomRefServer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, type SessionPayload } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
@@ -41,7 +42,8 @@ export async function GET(
       tenantName: letter.contract.tenantName,
       tenantIc: letter.contract.tenantIc,
       propertyAddress: letter.contract.propertyAddress,
-      roomCode: letter.contract.room.roomCode,
+      // Printed with the Room code (PXC-2503-05) — docs/RULES.md 第 10 条.
+      roomCode: await roomRefLabel(letter.contract.room.roomCode),
       isCarpark: letter.contract.room.isCarpark,
     }),
   });

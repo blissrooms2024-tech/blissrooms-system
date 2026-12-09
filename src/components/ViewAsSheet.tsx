@@ -5,6 +5,7 @@ import Sheet from "@/components/Sheet";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { IconChevronRight, IconSearch } from "@/components/icons";
+import { useCodeText } from "@/components/RoomRef";
 
 /**
  * 切换视角 picker: choose a tenant, Agent or worker and see the system the way they do (look
@@ -33,6 +34,7 @@ function readRecent(): Record<string, Person[]> {
 
 export default function ViewAsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useLanguage();
+  const codeText = useCodeText();
   const toast = useToast();
   const [role, setRole] = useState<ViewRole>("TENANT");
   const [q, setQ] = useState("");
@@ -106,7 +108,7 @@ export default function ViewAsSheet({ open, onClose }: { open: boolean; onClose:
       p.name.toLowerCase().includes(needle) ||
       p.userCode.toLowerCase().includes(needle) ||
       (p.phone ?? "").replace(/\D/g, "").includes(needle.replace(/\D/g, "") || "\u0000") ||
-      p.rooms.some((r) => r.toLowerCase().includes(needle))
+      p.rooms.some((r) => `${r} ${codeText.roomSearch(r)}`.toLowerCase().includes(needle))
   );
   const recentHere = !needle ? (recent[role] ?? []).filter((r) => people?.some((p) => p.userCode === r.userCode)) : [];
 
@@ -126,7 +128,7 @@ export default function ViewAsSheet({ open, onClose }: { open: boolean; onClose:
             {p.name}
             {viewing === p.userCode && <span className="ml-1.5 text-xs font-normal text-amber-700">{t("（正在看）", "(viewing)")}</span>}
           </span>
-          <span className="block truncate text-xs text-gray-500">{[p.rooms.join("、"), p.phone].filter(Boolean).join(" · ") || p.userCode}</span>
+          <span className="block truncate text-xs text-gray-500">{[p.rooms.map((r) => codeText.roomLabel(r)).join("、"), p.phone].filter(Boolean).join(" · ") || p.userCode}</span>
         </span>
         {busy === p.userCode ? (
           <span className="shrink-0 text-xs text-gray-400">{t("切换中…", "Switching…")}</span>

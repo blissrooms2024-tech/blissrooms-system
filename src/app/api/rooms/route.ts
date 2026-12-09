@@ -69,7 +69,7 @@ async function handlePOST(req: NextRequest) {
   }
   const parsed = addSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ success: false, message: "Room Code 和楼盘一定要填" }, { status: 400 });
+    return NextResponse.json({ success: false, message: "系统编号和楼盘一定要填" }, { status: 400 });
   }
   const d = parsed.data;
 
@@ -80,7 +80,7 @@ async function handlePOST(req: NextRequest) {
 
   const existing = await prisma.room.findUnique({ where: { roomCode: d.roomCode } });
   if (existing) {
-    return NextResponse.json({ success: false, message: "这个 Room Code 已经存在了" }, { status: 409 });
+    return NextResponse.json({ success: false, message: "这个系统编号已经有房间用了" }, { status: 409 });
   }
 
   // Every room has a Room code (docs/RULES.md §10): the unit needs its 楼盘代号 and 单位号码
@@ -115,7 +115,8 @@ async function handlePOST(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ success: true, message: `✅ 房间已加: ${d.roomCode}` });
+  const shown = unit ? roomRefOf(unit, { roomCode: d.roomCode, isCarpark: d.isCarpark }) : null;
+  return NextResponse.json({ success: true, message: `✅ 房间已加: ${shown ?? d.roomCode}` });
 }
 
 export const POST = withActivity(handlePOST);

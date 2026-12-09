@@ -6,6 +6,7 @@ import { serialize } from "@/lib/serialize";
 import { withActivity } from "@/lib/activity";
 import { isAgentHiddenUnit } from "@/lib/unitStatus";
 import { clashesAfter } from "@/lib/codeCheckServer";
+import { roomRefLabel } from "@/lib/roomRefServer";
 
 export async function GET(
   _req: NextRequest,
@@ -101,7 +102,7 @@ async function handlePATCH(
   if (d.roomCode !== undefined && d.roomCode !== existing.roomCode) {
     const dup = await prisma.room.findUnique({ where: { roomCode: d.roomCode } });
     if (dup) {
-      return NextResponse.json({ success: false, message: "这个 Room Code 已经有人用了" }, { status: 409 });
+      return NextResponse.json({ success: false, message: "这个系统编号已经有房间用了" }, { status: 409 });
     }
     // The room number is part of the Room code: fixed once a contract names the room (docs/RULES.md §10).
     const used = await prisma.contract.count({ where: { OR: [{ roomId: existing.id }, { carparkRoomId: existing.id }] } });
@@ -143,7 +144,7 @@ async function handlePATCH(
   if (d.photoLink !== undefined) data.photoLink = d.photoLink || null;
   await prisma.room.update({ where: { roomCode }, data });
 
-  return NextResponse.json({ success: true, message: `✅ ${d.roomCode ?? roomCode} 已更新`, roomCode: d.roomCode ?? roomCode });
+  return NextResponse.json({ success: true, message: `✅ ${await roomRefLabel(d.roomCode ?? roomCode)} 已更新`, roomCode: d.roomCode ?? roomCode });
 }
 
 async function handleDELETE(
@@ -170,9 +171,10 @@ async function handleDELETE(
     );
   }
 
+  const shown = await roomRefLabel(roomCode); // before it is gone
   await prisma.room.delete({ where: { roomCode } });
 
-  return NextResponse.json({ success: true, message: `✅ ${roomCode} 已删除` });
+  return NextResponse.json({ success: true, message: `✅ ${shown} 已删除` });
 }
 
 export const PATCH = withActivity(handlePATCH);

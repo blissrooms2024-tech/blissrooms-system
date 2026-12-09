@@ -126,6 +126,7 @@
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 
 - **60 天内到期** = 快到期：管理层首页、合同页、续约管理、Agent 空房、租客页面、租客提醒，全部用这一个数
+- 楼盘页的房间格子：快到期的房间，格子角落有一个琥珀色小点。Boss / Admin 看到的 = 60 天内到期、还没开续约合同的（跟首页一样，`staffSeesExpiring`）；Agent 看到的 = 跟 Agent 空房、空房 Update 一样（`expiringRoomDates`、`agentSeesExpiring`，第 18、28 条）。都在 `expiringRoomCodes`（`src/lib/expiringRoomsServer.ts`）
 
 ## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/lib/lateFees.ts`（每天跑：`src/app/api/cron/late-fees/route.ts`）、`RENT_ARREARS`
 
@@ -165,20 +166,24 @@
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
 - 楼盘状态「Setup」= 装修中（新单位进度还没开放出租，第 23 条）：Agent 一样看不到、不能开合同（`isAgentHiddenUnit`）；其他（代号、账单、P&L）照普通单位
 
-## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）、`src/lib/codeCheck.ts`（`checkCodes`）
+## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`、`codeKey`）、`src/lib/codeCheck.ts`（`checkCodes`）
 
-**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、水电、屋主账单都用这个代号，设了就固定。**
+**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、Agent 佣金、水电、采购、屋主账单都用这个代号，设了就固定。**
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| Room code = 楼盘代号 + 单位号码 + 房间号 | `roomRef` | PXC + 25-03 + 05 = PXC250305；车位 PXC2503CP1；Cemara A-09-07 房 2 = PCA090702 |
-| 单位代号 = 楼盘代号 + 单位号码（报销、水电、屋主账单这些整个单位的东西用它） | `unitRef` | PXC2503 |
+| Room code = **楼盘代号-单位号码-房间号**，用横线分 3 段，单位号码本身的横线拿掉（Chloe 9/12/2026 定） | `roomRef` | PXC + 25-03 + 05 = PXC-2503-05；车位 PXC-2503-CP1；Cemara A-09-07 房 2 = PC-A0907-02 |
+| 单位代号 = 楼盘代号-单位号码（报销、水电、采购、屋主账单这些整个单位的东西用它） | `unitRef` | PXC-2503 |
+| **页面上只显示一个代号**：有 Room code / 单位代号就只显示它（系统编号放在提示里，电脑上鼠标指着看得到）；还没有代号的房间才显示系统编号 | `RoomRef`、`UnitRef` 的 `fallback` | 以前「PXC2503-01 PXC250301」→ 现在「PXC-2503-01」 |
+| 搜索：有没有横线都找得到 | `codeKey`、`codeHit` | 打 PXC-2503-05、PXC250305、2503 05 都找到 PXC-2503-05 |
+| **印出来、寄出去的也一样用 Room code**：收据、发票、警告信、租客自己的页面、全部 email（报修、账单提醒、报销、采购…）、水电群组信息、Payslip、P&L 导出（Chloe 9/12/2026 定） | `roomRefsFor`、`roomRefLabel`（`src/lib/roomRefServer.ts`） | 收据「Room: PXC-2503-05」 |
+| **合约**：租客 **9/12/2026 以前签好的合约照旧**，印签的时候的系统编号；9/12/2026 起签的、还没签的，印 Room code。纸本签、导入系统的旧合同当作导入那天签 | `agreementRoomCode`、`AGREEMENT_ROOM_CODE_FROM` | 8/12 签的 → PXC-05；9/12 签的 → PXC-2503-05 |
 | 楼盘代号 = 2 到 6 个英文字母或数字，每栋楼不一样 | `buildingCodeError`、`cleanBuildingCode` | PXC、NCS、1W |
 | 单位号码统一写法 | `normUnitNo` | 9-6 → 09-06；a-9-7 → A-09-07 |
-| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复 | `checkCodes`、`newClashes` | PC + A-09-07 跟 PCA + 09-07 都是 PCA0907 → 不可以 |
+| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复（只差横线位置的也算重复：搜索时一样、容易看错） | `checkCodes`、`newClashes` | PC + A-09-07 = PC-A0907，PCA + 09-07 = PCA-0907 → 不可以 |
 | 代号固定：楼盘代号、单位号码设了就不能清空；改楼盘代号，或改已经固定的单位（楼盘有代号 + 单位号码已存）的楼盘 / 单位号码，系统先说影响几间房、几张合同，确认了才改 | `unitCodeFixed` | |
 | 房间已经有合同，房号就固定，不能改 | — | |
-| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC2503，房间 PXC2503-01 → Room code PXC250301 |
+| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC-2503，房间 PXC-2503-01（系统编号就是 Room code）。以前开的单位系统编号不变（例如 PXC2503-01），页面上一样显示 Room code PXC-2503-01 |
 | 单位还没有代号，不能加房间 | — | |
 | 没有 Room code 的房间不能开新合同（测试单位除外） | — | |
 
@@ -187,7 +192,10 @@
 - 测试单位、停用的单位不用代号
 - 已经定好的楼盘代号（Chloe 11/30、12/2 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Laman Midah = LMA、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他新楼盘要自己给代号
 - 谁可以改代号：有 Admin 权限的（Boss、Admin），改之前系统先提醒影响几间房、几张合同（Chloe 2/12/2026 定）
-- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
+- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`）。一行是用房间 / 单位来认的（合同、报销、维修、佣金、账单…）就加 `fallback`，**不要再在旁边印系统编号**；搜索框用 `useCodeText` 的 `roomSearch` / `unitSearch`（有没有横线都找得到）；文字里要代号用 `roomLabel` / `unitLabel`。不要自己拼代号
+- 会计也看得到代号（报销、佣金、P&L 都用它）；租客只拿到自己合同的房间的代号
+- 服务器那边（收据、发票、警告信、合约、email）一律用 `src/lib/roomRefServer.ts`，不要直接印 `roomCode`
+- 「加房间」「编辑房间」填的是**系统编号**（Room code 自动组成，不用另外填）
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）
 
@@ -248,6 +256,7 @@
 | **选合同 / 分页**：一排圆形按钮，手机可以左右滑 | `PillSwitch` |
 | **字体**：全部页面同一个 | `app-type` |
 | **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
+| **房间格子**（楼盘页，Chloe 9/12/2026 定）：一格一间房，颜色跟房间状态一样，每种再加一个记号，色弱的人也分得出：空房 = 实心红、已订 = 虚线框、维修中 = 斜线、储藏室 = 点线框、快到期 = 已出租的格子角落加琥珀色小点；车位是圆角的小格，空的车位一样是实心红。格子里的字 = Room code 的最后一段（05、CP1）。上面的筛选按钮同时是图例，按了只亮那一种；一个单位一整行可以按。电脑左边选楼盘，手机改成下拉选单 | `ROOM_CELL`（`src/lib/config.ts`）、`roomNo`（`src/lib/roomRef.ts`）、`src/app/(app)/units/UnitGrid.tsx` |
 | 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
 
 新页面、改页面都照这个；要改版面先问 Chloe。
@@ -362,7 +371,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 房间自己的电表（冷气）= 那个月住那间房的人付；同一个月有两位住过，平分 | `splitUsage` | |
 | 单位共用的电表（电费、洗衣烘干）：**一间有人住的房一份**；空房不算；月中入住或搬走也算一整份 | `splitUsage` | |
 | 电费可以改成按人数分；洗衣烘干一定按房间 | `splitsByPeople` | |
-| **同一间房这个月换了租客（一个搬走、一个搬进来）只算一份**：算这个月住得比较久的那位；住一样久 → 算后面搬进来的。另一位共用电表不用付，页面写「同一间房：…这个月算 X 的」（Chloe 4/12/2026 定） | `sharedPayers` | PXC2701 11 月洗衣烘干 RM63.95：6 间有人住，06 号房换了租客 → 6 份，每份 RM10.66（以前算成 7 份 RM9.14，06 号房收了两次） |
+| **同一间房这个月换了租客（一个搬走、一个搬进来）只算一份**：算这个月住得比较久的那位；住一样久 → 算后面搬进来的。另一位共用电表不用付，页面写「同一间房：…这个月算 X 的」（Chloe 4/12/2026 定） | `sharedPayers` | PXC-2701 11 月洗衣烘干 RM63.95：6 间有人住，06 号房换了租客 → 6 份，每份 RM10.66（以前算成 7 份 RM9.14，06 号房收了两次） |
 | 豁免、合同没勾的租客照样算一份，那份公司付，别人不会多付 | — | |
 | Admin 还是可以「这个月不算他」或直接改金额 | `finalBills` | |
 

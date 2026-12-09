@@ -450,7 +450,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   </div>
                   <div className="text-xs text-gray-500">
                     {c.holder === "ROOM"
-                      ? `🛏️ ${c.roomCode}${codeText.room(c.roomCode) ? ` ${codeText.room(c.roomCode)}` : ""}${c.tenantName ? ` · ${c.tenantName}` : ""}`
+                      ? `🛏️ ${codeText.roomLabel(c.roomCode)}${c.tenantName ? ` · ${c.tenantName}` : ""}`
                       : label(CARD_HOLDER_LABELS, c.holder, locale)}
                     {c.deposit ? ` · ${t("押金", "Deposit")} ${fmtMoney(c.deposit)}` : ""}
                     {c.notes ? ` · ${c.notes}` : ""}
@@ -620,7 +620,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   <option value="">{t("— 请选择 —", "— Choose —")}</option>
                   {data.rooms.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {codeText.roomLabel(r)}
                     </option>
                   ))}
                 </select>

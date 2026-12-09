@@ -7,6 +7,7 @@ import { newId } from "@/lib/id";
 import { notifyTenantMaintenanceUpdated, notifyTenantMaintenanceNoteAdded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { locateMaintenance } from "@/lib/maintenanceServer";
+import { roomRefLabel } from "@/lib/roomRefServer";
 import { assigneeLabel } from "@/lib/technicians";
 
 const schema = z.object({
@@ -142,7 +143,7 @@ async function handlePATCH(
           amount: finalCost,
           periodMonth: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
           expenseDate: now,
-          notes: `报修单 ${reqRow.requestCode} (${reqRow.roomCode}) — ${workerType === "OUTSOURCED" ? "外包" : "员工"}: ${assignedTo ?? "-"}`,
+          notes: `报修单 ${reqRow.requestCode} (${await roomRefLabel(reqRow.roomCode)}) — ${workerType === "OUTSOURCED" ? "外包" : "员工"}: ${assignedTo ?? "-"}`,
           recordedBy: user.name,
         },
       });

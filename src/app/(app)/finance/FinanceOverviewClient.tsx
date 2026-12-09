@@ -380,12 +380,10 @@ export default function FinanceOverviewClient() {
                           <b>{fmtDate(t.paidDate)}</b>
                         </td>
                         <td>
-                          {t.roomCode || "-"}
-                          <RoomRefText roomCode={t.roomCode} />
+                          {t.roomCode ? <RoomRefText roomCode={t.roomCode} fallback /> : "-"}
                         </td>
                         <td>
-                          {t.carparkCode || "-"}
-                          <RoomRefText roomCode={t.carparkCode} />
+                          {t.carparkCode ? <RoomRefText roomCode={t.carparkCode} fallback /> : "-"}
                         </td>
                         <td>{t.contractCode}</td>
                         <td>{t.tenantName}</td>
@@ -463,8 +461,7 @@ export default function FinanceOverviewClient() {
                             <b>{fmtDate(e.expenseDate)}</b>
                           </td>
                           <td>
-                            <b>{e.propertyCode ?? "-"}</b>
-                            <UnitRefText propertyCode={e.propertyCode} />
+                            <b>{e.propertyCode ? <UnitRefText propertyCode={e.propertyCode} fallback /> : "-"}</b>
                           </td>
                           <td>{e.propertyCode ? e.propertyName : tt("公司开销", "Company overhead")}</td>
                           <td>{e.label}</td>
@@ -530,8 +527,9 @@ export default function FinanceOverviewClient() {
                     {data.obligations.masterLeaseProperties.map((p) => (
                       <tr key={p.propertyCode}>
                         <td>
-                          <b>{p.propertyCode}</b>
-                          <UnitRefText propertyCode={p.propertyCode} />
+                          <b>
+                            <UnitRefText propertyCode={p.propertyCode} fallback />
+                          </b>
                         </td>
                         <td>{p.name}</td>
                         <td>{p.landlord || "-"}</td>
@@ -559,8 +557,9 @@ export default function FinanceOverviewClient() {
                     {data.obligations.managedProperties.map((p) => (
                       <tr key={p.propertyCode}>
                         <td>
-                          <b>{p.propertyCode}</b>
-                          <UnitRefText propertyCode={p.propertyCode} />
+                          <b>
+                            <UnitRefText propertyCode={p.propertyCode} fallback />
+                          </b>
                         </td>
                         <td>{p.name}</td>
                         <td>{p.landlord || "-"}</td>
@@ -644,8 +643,9 @@ export default function FinanceOverviewClient() {
                     {data.deposits.tenant.byProperty.map((p) => (
                       <tr key={p.propertyCode}>
                         <td>
-                          <b>{p.propertyCode}</b>
-                          <UnitRefText propertyCode={p.propertyCode} />
+                          <b>
+                            <UnitRefText propertyCode={p.propertyCode} fallback />
+                          </b>
                         </td>
                         <td>{p.name}</td>
                         <td className="num">{fmtMoney(p.amount)}</td>

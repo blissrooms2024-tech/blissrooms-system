@@ -67,7 +67,8 @@ export async function GET() {
 }
 
 const createSchema = z.object({
-  /** System unit code (rooms become {code}-01…). Empty = the unit's code, e.g. PXC2503. */
+  /** System unit code (rooms become {code}-01…). Empty = the unit's code, e.g. PXC-2503 — so a
+   *  new unit's rooms (PXC-2503-01) are already their Room codes. */
   propertyCode: z.string().trim().toUpperCase().optional().default(""),
   /** Empty = "单位号码, 楼盘", e.g. "25-03, Pixel City Sentral". */
   name: z.string().trim().optional().default(""),

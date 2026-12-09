@@ -211,8 +211,7 @@ export default function AgentReportClient() {
                     <Link href={`/contracts/${c.contractCode}`}>
                       <b>{c.contractCode}</b>
                     </Link>{" "}
-                    · {c.roomCode}
-                    <RoomRefText roomCode={c.roomCode} />
+                    · <RoomRefText roomCode={c.roomCode} fallback />
                   </td>
                   <td>{c.tenantName}</td>
                   <td>{contractStatusLabel(c.status, locale)}</td>
