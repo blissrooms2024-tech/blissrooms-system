@@ -401,3 +401,22 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **采购用公司的钱**（公司户口 / 公司卡）。自己垫钱的照旧用「报销」（第 17 条），不要两边都记 | — | |
 | 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
 
+
+## 27. 待办、会议派待办、每月重复的待办 — `src/lib/todos.ts`、`src/lib/meetingAgenda.ts`（`agendaLines`）、`src/lib/todoRepeat.ts`（`repeatDueDay`、`firstRepeatMonth`、`repeatDueNow`）、`src/lib/todoRepeatServer.ts`（`issueRepeats`）
+
+会议讨论出来的事，直接在系统里派给人，不用自己再写一张 to do list（Chloe 9/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 谁可以派待办给别人：Boss、Admin（可以派给员工名单上的任何人）；其他人只能加给自己 | `isManager`、`todoPeople` | |
+| **负责人待确认**：Boss / Admin 可以先开没有负责人的待办，显示「负责人待确认」，列在「待办 → 团队」最上面，之后再选给谁。不算任何人的逾期，不寄 email | `Todo.ownerId` = 空 | 问 Jayden 转 Sdn Bhd → 待确认 |
+| 改内容、删除：写这项的人、Boss、Admin。**改期限：再加上负责人自己**（别人派给你的，期限你可以改，内容不能改） | `canEdit`、`canEditDate` | Boss 派给 Yi Xuan，期限 9/12 → Yi Xuan 可以改成 15/12 |
+| **会议 → 派待办**：会议页「会议内容」按「派待办」，会议内容（大家的备注，加上我正在写的）一行一项；编号、符号自动拿掉，「议程：」这种短标题、空行、重复的一行不列 | `agendaLines`、`cleanAgendaLine`、`sameItemKey` | 「1. 公司 6 jar 比例」→「公司 6 jar 比例」 |
+| 每项选谁做（这次开会的人排前面，或「待确认」）和期限（可不填）；按一次全部派出，**一个人一封 email 列出派给他的全部**；派给自己的不寄 | `POST /api/meetings/[code]/todos` | |
+| 会议派的待办记下是哪个会议（`Todo.meetingCode`），会议页「这次派的待办」列出谁做、期限、做好没有；已经派过的，下次派待办会写「已经派给 X」 | `meetingDetail` | |
+| **每月重复的待办**：Boss / Admin 在「待办 → 团队」最下面开：要做什么、每个月几号、谁做（可以待确认） | `POST /api/todos/repeats` | Regular 打扫，每月 14 号，Yi Xuan |
+| 每个月 1 号早上 8 点（`todo-reminders` cron）派出这个月的，**期限 = 那个月的那一天，月份比较短就用月尾**；负责人收到一封 email 列出这个月的全部 | `repeatDueDay`、`issueRepeats` | 每月 31 号 → 2 月是 28/2 |
+| 新开的：这个月那一天还没过 → 马上派这个月的；已经过了 → 下个月 1 号才开始 | `firstRepeatMonth` | 9/12 开：每月 14 号 → 这个月马上派；每月 3 号 → 1/1/2027 开始 |
+| 每个月只派一次（记下派到哪个月，`TodoRepeat.lastMonth`），系统跑两次也不会重复 | `repeatDueNow` | |
+| 改、暂停、删除每月重复：Boss / Admin；只影响之后的月份，已经派了的待办照留 | `PATCH/DELETE /api/todos/repeats/[code]` | |
+| 到期提醒照旧：到期那天早上 8 点还没打勾，email 负责人；每个星期一 Boss 收到团队逾期总表（待确认的不算） | `todo-reminders` | |
