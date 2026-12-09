@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
-import { canManageTechnicians, cleanScope } from "@/lib/technicians";
+import { canManageTechnicians, cleanCarPlates, cleanScope } from "@/lib/technicians";
 import { internalSchema } from "@/lib/technicianInput";
 import { normaliseRoles, rolesOf } from "@/lib/roles";
 
@@ -26,6 +26,7 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   if (d.bankAccountName !== undefined) data.bankAccountName = d.bankAccountName || null;
   if (d.bankAccountNumber !== undefined) data.bankAccountNumber = d.bankAccountNumber || null;
   if (d.scope !== undefined) data.repairScope = cleanScope(d.scope);
+  if (d.carPlates !== undefined) data.carPlates = cleanCarPlates(d.carPlates);
 
   await prisma.user.update({ where: { id: u.id }, data });
   return NextResponse.json({ success: true, message: `✅ ${u.name} 资料已更新` });

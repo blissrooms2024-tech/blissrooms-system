@@ -23,7 +23,7 @@ import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewal
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
-import { assigneeLabel, canManageTechnicians, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
+import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -984,6 +984,14 @@ test("维修工名单：缺什么资料", () => {
 
 test("维修工名单：负责什么 — 去空白、不重复", () => {
   assert.deepEqual(cleanScope([" 冷气 ", "冷气", "", "水喉", "WiFi", "wifi"]), ["冷气", "水喉", "WiFi"]);
+});
+
+test("维修工名单：车牌统一写法 — 大写、去掉空格和横线、不重复", () => {
+  assert.equal(cleanCarPlate("wrf 8100"), "WRF8100");
+  assert.equal(cleanCarPlate("WRF-8100"), "WRF8100");
+  assert.equal(cleanCarPlate("  "), "");
+  assert.deepEqual(cleanCarPlates(["wrf 8100", "WRF-8100", "", "vbn 12 a"]), ["WRF8100", "VBN12A"]);
+  assert.deepEqual(cleanCarPlates(null), []);
 });
 
 test("维修工名单：WhatsApp 号码", () => {

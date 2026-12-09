@@ -49,6 +49,24 @@ export function cleanScope(list: readonly string[] | null | undefined): string[]
   return out;
 }
 
+/** 车牌 written one way: capitals, no spaces or dashes — "wrf 8100" and "WRF-8100" are both
+ * "WRF8100". "" if nothing is left. */
+export function cleanCarPlate(raw: string | null | undefined): string {
+  return (raw ?? "").toUpperCase().replace(/[\s\-–—]+/g, "").slice(0, 15);
+}
+
+/** A person's 车牌: each cleaned, blanks dropped, the same plate kept once, at most 10. */
+export function cleanCarPlates(list: readonly string[] | null | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of list ?? []) {
+    const p = cleanCarPlate(raw);
+    if (!p || out.includes(p)) continue;
+    out.push(p);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
 export type PersonInfo = {
   phone?: string | null;
   icOrPassport?: string | null;
