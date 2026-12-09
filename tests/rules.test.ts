@@ -23,6 +23,7 @@ import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewal
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
+import { assigneeLabel, canManageTechnicians, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -959,4 +960,34 @@ test("罚款加在同一张单上：一笔转账、一张交易单付全部天�
   const own = splitSlipMoney([150000], 156000);
   assert.deepEqual(own, { gotC: [150000], creditC: 6000 });
   assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
+});
+
+// 第 25 条 — 维修工名单
+
+test("维修工名单：只有 Boss / Admin", () => {
+  assert.equal(canManageTechnicians({ role: "BOSS" }), true);
+  assert.equal(canManageTechnicians({ role: "ADMIN" }), true);
+  for (const role of ["ACCOUNTANT", "AGENT", "TENANT", "WORKER", "PURCHASER", "RENOVATION"]) assert.equal(canManageTechnicians({ role }), false);
+  assert.equal(canManageTechnicians(null), false);
+});
+
+test("维修工名单：报修上记的名字 = Contractor · 那个人", () => {
+  assert.equal(assigneeLabel("Anson Renovation", "Ali"), "Anson Renovation · Ali");
+  assert.equal(assigneeLabel("Anson Renovation", ""), "Anson Renovation");
+  assert.equal(assigneeLabel(" Anson ", null), "Anson");
+});
+
+test("维修工名单：缺什么资料", () => {
+  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountNumber: "1234" }), []);
+  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccount"]);
+});
+
+test("维修工名单：负责什么 — 去空白、不重复", () => {
+  assert.deepEqual(cleanScope([" 冷气 ", "冷气", "", "水喉", "WiFi", "wifi"]), ["冷气", "水喉", "WiFi"]);
+});
+
+test("维修工名单：WhatsApp 号码", () => {
+  assert.equal(waNumber("012-439 2491"), "60124392491");
+  assert.equal(waNumber("+60 12-439 2491"), "60124392491");
+  assert.equal(waNumber("123"), null);
 });

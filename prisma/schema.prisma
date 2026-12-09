@@ -101,6 +101,12 @@ enum MaintenanceWorkerType {
   OUTSOURCED
 }
 
+/// 外包 Contractor 下面的人：分包商 (subcontractor) 或工人 (docs/RULES.md 第 25 条).
+enum ContractorMemberKind {
+  SUBCONTRACTOR
+  WORKER
+}
+
 enum ExpenseCategory {
   WATER
   ELECTRIC
@@ -173,6 +179,8 @@ model User {
   bankName          String?
   bankAccountName   String?
   bankAccountNumber String?
+  /// 维修工名单 — what an in-house 维修工 (Worker identity) handles: 冷气, 水电, 油漆 …
+  repairScope       String[]  @default([])
   status       UserStatus @default(ACTIVE)
   verified     Boolean    @default(false)
   verifyToken  String?
@@ -594,11 +602,70 @@ model MaintenanceRequest {
   invoiceUrl         String?
   cost               Decimal?               @db.Decimal(10, 2)
   costPaidAt         DateTime?
+  /// 外包: the contractor from 维修工名单, and (optional) the subcontractor / worker under it who
+  /// does the job. `assignedTo` keeps the name as text, so an old job still reads right after
+  /// the contractor is removed from the list.
+  contractorId       String?
+  contractor         RepairContractor?       @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  contractorMemberId String?
+  contractorMember   RepairContractorMember? @relation(fields: [contractorMemberId], references: [id], onDelete: SetNull)
 
   @@index([contractId])
   @@index([propertyId])
   @@index([status])
   @@index([assignedWorkerId])
+  @@index([contractorId])
+}
+
+/// 维修工名单 — 外包 Contractor (docs/RULES.md 第 25 条). Named RepairContractor so it can't clash
+/// with the 师傅资料库 `Contractor` table in PR #57 (维修工单). Contact and payment details, what they
+/// handle, and the subcontractors / workers under them. Boss / Admin only (IC + bank).
+model RepairContractor {
+  id                String   @id @default(cuid())
+  contractorCode    String   @unique
+  /// Company or contractor name, e.g. "Anson Renovation".
+  name              String
+  /// The person to call (often the boss of the company).
+  contactName       String?
+  phone             String?
+  /// IC number or passport number.
+  icOrPassport      String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  /// 负责什么: 冷气, 水电, 隔间 …
+  scope             String[] @default([])
+  notes             String?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  members           RepairContractorMember[]
+  maintenanceJobs   MaintenanceRequest[]
+}
+
+/// A subcontractor or worker under a Contractor.
+model RepairContractorMember {
+  id                String               @id @default(cuid())
+  memberCode        String               @unique
+  contractorId      String
+  contractor        RepairContractor     @relation(fields: [contractorId], references: [id], onDelete: Cascade)
+  kind              ContractorMemberKind @default(WORKER)
+  name              String
+  phone             String?
+  icOrPassport      String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  scope             String[]             @default([])
+  notes             String?
+  active            Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  maintenanceJobs   MaintenanceRequest[]
+
+  @@index([contractorId])
 }
 
 /// Recurring/operational running costs for a property (water, electricity, wifi, cleaning,
