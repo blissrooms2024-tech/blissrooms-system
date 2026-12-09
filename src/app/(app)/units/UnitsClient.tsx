@@ -420,7 +420,7 @@ export default function UnitsClient({ role }: { role: string }) {
                 </p>
               </div>
               <StatusChips counts={scopeCounts} only={only} onPick={setOnly} />
-              <GridLegend />
+              <GridLegend staff={canPlace} />
             </section>
           )}
 

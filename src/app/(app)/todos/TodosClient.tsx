@@ -7,7 +7,8 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { IconCheck, IconChevronRight, IconListCheck, IconNotes, IconPlus, IconTrash } from "@/components/icons";
-import type { MeetingItem, TodoView } from "@/lib/todos";
+import type { MeetingItem, RepeatView, TodoView } from "@/lib/todos";
+import RepeatsSection from "./RepeatsSection";
 import { addDays, bucketOf, dueLabel, nextMonday, shortDate, todayMY } from "@/lib/todoText";
 
 type Person = { id: string; name: string; role: string };
@@ -39,6 +40,7 @@ export default function TodosClient({
   const [tab, setTab] = useState<Tab>(initialTab);
   const [mine, setMine] = useState<{ todos: TodoView[]; issues: MeetingItem[] } | null>(null);
   const [team, setTeam] = useState<TodoView[] | null>(null);
+  const [repeats, setRepeats] = useState<RepeatView[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [error, setError] = useState("");
   /** The add / edit sheet: a to-do to change, or a new one (for someone, on the team tab). */
@@ -61,6 +63,7 @@ export default function TodosClient({
       if (b?.success) {
         setTeam(b.todos);
         setPeople(b.people);
+        setRepeats(b.repeats ?? []);
       }
       setError("");
     } catch {
@@ -125,6 +128,8 @@ export default function TodosClient({
     })
     .sort((a, b) => b.late - a.late || b.items.length - a.items.length || a.name.localeCompare(b.name));
   const teamLate = byPerson.reduce((n, p) => n + p.late, 0);
+  // 待确认: written down, nobody given it yet.
+  const unassigned = teamOpen.filter((x) => !x.ownerId);
   const shownPeople = lateOnly ? byPerson.filter((p) => p.late > 0) : byPerson;
 
   const rowProps = { today, busy, onToggle: toggle, onOpen: (todo: TodoView) => setSheet({ todo }) };
@@ -263,6 +268,20 @@ export default function TodosClient({
             ))}
           </div>
 
+          {unassigned.length > 0 && (
+            <section className={`${CARD} border border-amber-200 p-2.5`}>
+              <p className="text-[14px] font-semibold text-amber-800">
+                {t("负责人待确认", "Owner to be decided")} <span className="font-normal text-amber-700/70">{unassigned.length}</span>
+              </p>
+              <p className="text-[11.5px] text-gray-500">{t("按一项，选「给谁做」就派出去。", "Tap one and pick who does it.")}</p>
+              <ul className="mt-2 divide-y divide-gray-100 border-t border-gray-100">
+                {unassigned.map((x) => (
+                  <TodoRow key={x.code} todo={x} {...rowProps} flat />
+                ))}
+              </ul>
+            </section>
+          )}
+
           {shownPeople.length === 0 && (
             <p className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-gray-400">{t("没有人的待办过了期限", "Nobody is behind")}</p>
           )}
@@ -309,6 +328,7 @@ export default function TodosClient({
               );
             })}
           </div>
+          <RepeatsSection repeats={repeats} people={people} me={me} onChanged={() => void load()} />
         </>
       )}
 
@@ -375,9 +395,10 @@ function TodoRow({
       </button>
       <button type="button" onClick={() => onOpen(todo)} className="min-w-0 flex-1 py-2 text-left">
         <p className={`text-[14px] leading-snug ${doneNow ? "text-gray-400 line-through" : "text-gray-900"}`}>{todo.title}</p>
-        {(due || todo.givenBy || todo.note || doneNow) && (
+        {(due || todo.givenBy || todo.note || doneNow || todo.monthly) && (
           <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11.5px] text-gray-400">
             {due && <span className={TONE[due.tone]}>{due.text}</span>}
+            {todo.monthly && <span className="rounded bg-violet-50 px-1 text-violet-700">{t("每月", "Monthly")}</span>}
             {todo.givenBy && <span>{t(`${todo.givenBy} 给的`, `from ${todo.givenBy}`)}</span>}
             {doneNow && todo.doneAt && <span>{t(`${shortDate(todayMY(Date.parse(todo.doneAt)), today)} 完成`, `done ${shortDate(todayMY(Date.parse(todo.doneAt)), today)}`)}</span>}
             {todo.note && (
@@ -451,7 +472,8 @@ function TodoSheet({
   const [note, setNote] = useState(todo?.note ?? "");
   // A new to-do is for today unless changed: no date means no reminder.
   const [due, setDue] = useState(todo ? (todo.dueDate ?? "") : today);
-  const [owner, setOwner] = useState(todo?.ownerId ?? presetOwner ?? me);
+  // "" = 待确认 (no owner yet)
+  const [owner, setOwner] = useState(todo ? (todo.ownerId ?? "") : (presetOwner ?? me));
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -468,12 +490,31 @@ function TodoSheet({
     setSaving(true);
     try {
       const body: Record<string, unknown> = { title: title.trim(), note: note.trim() || null, dueDate: due || null };
-      if (manager && (!todo || owner !== todo.ownerId)) body.ownerId = owner;
+      if (manager && (!todo || owner !== (todo.ownerId ?? ""))) {
+        if (owner) body.ownerId = owner;
+        else body.unassigned = true;
+      }
       const res = await fetch(todo ? `/api/todos/${todo.code}` : "/api/todos", {
         method: todo ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message);
+        onSaved();
+      } else toast.danger(data.message);
+    } catch {
+      toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
+    }
+    setSaving(false);
+  }
+
+  async function saveDate() {
+    if (!todo) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/todos/${todo.code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dueDate: due || null }) });
       const data = await res.json();
       if (data.success) {
         toast.success(data.message);
@@ -515,7 +556,18 @@ function TodoSheet({
             {due0 ? <span className={TONE[due0.tone]}>{due0.text}</span> : t("没有期限", "No date")}
             {todo.givenBy && t(` · ${todo.givenBy} 给的`, ` · from ${todo.givenBy}`)}
           </p>
-          <p className="text-xs text-gray-400">{t("这项是别人给你的，只有给的人或 Boss / Admin 可以改内容和期限。", "Someone gave you this one; only they or Boss / Admin can change it.")}</p>
+          {todo.canEditDate && todo.status === "OPEN" ? (
+            <div className="rounded-xl bg-gray-50 p-2.5">
+              <span className="mb-1 block text-sm text-gray-600">{t("改期限", "Change the date")}</span>
+              <div className="flex gap-2">
+                <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label={t("选日期", "Pick a date")} className="input bg-white" />
+                <button type="button" onClick={saveDate} disabled={saving || due === (todo.dueDate ?? "")} className="btn-soft shrink-0 px-4">
+                  {t("保存", "Save")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <p className="text-xs text-gray-400">{t("这项是别人给你的：内容只有给的人或 Boss / Admin 可以改，期限你可以自己改。", "Someone gave you this one; only they or Boss / Admin can change what it says — you can change the date.")}</p>
           {todo.canToggle && (
             <button type="button" onClick={() => onToggle(todo)} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
               <IconCheck size={18} />
@@ -562,6 +614,7 @@ function TodoSheet({
             <label className="block">
               <span className="mb-1 block text-sm text-gray-600">{t("给谁做", "Who does it")}</span>
               <select value={owner} onChange={(e) => setOwner(e.target.value)} className="input">
+                <option value="">{t("待确认（之后再定谁做）", "To be decided")}</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.id === me ? t(`${p.name}（我）`, `${p.name} (me)`) : `${p.name} · ${ROLE[p.role] ? t(ROLE[p.role].zh, ROLE[p.role].en) : p.role}`}
@@ -577,13 +630,14 @@ function TodoSheet({
           </label>
 
           <p className="text-xs text-gray-500">
+            {!owner && t("负责人待确认：在「团队」最上面列出，之后再选给谁。", "No owner yet: listed at the top of Team until someone is picked. ")}
             {owner !== me && ownerName && (!todo || owner !== todo.ownerId) && t(`${ownerName} 会马上收到 email。`, `${ownerName} gets an email now. `)}
             {due ? t("到期那天早上 8 点还没打勾，会寄 email 提醒。", "If it isn't ticked by 8am on the day, an email reminder goes out.") : t("没有期限就不会寄提醒。", "No date, no reminder.")}
           </p>
 
           <button type="button" onClick={save} disabled={saving || !title.trim()} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
             {todo ? <IconCheck size={18} /> : <IconPlus size={18} />}
-            {saving ? t("保存中…", "Saving…") : todo ? t("保存", "Save") : owner !== me && ownerName ? t(`派给 ${ownerName}`, `Give to ${ownerName}`) : t("加待办", "Add to-do")}
+            {saving ? t("保存中…", "Saving…") : todo ? t("保存", "Save") : !owner ? t("加待办（待确认）", "Add (owner TBD)") : owner !== me && ownerName ? t(`派给 ${ownerName}`, `Give to ${ownerName}`) : t("加待办", "Add to-do")}
           </button>
 
           {todo && (

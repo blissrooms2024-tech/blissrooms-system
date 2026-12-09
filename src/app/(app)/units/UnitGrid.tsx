@@ -157,7 +157,8 @@ export function StatusChips({ counts, only, onPick }: { counts: CellCounts; only
 }
 
 /** 单位旁边的标签 and the shapes the filter buttons don't show (储藏室, 车位). */
-export function GridLegend() {
+/** `staff` = Boss / Admin: only they ever see 装修中 / 测试用 units (Agent can't — 第 9 条). */
+export function GridLegend({ staff }: { staff: boolean }) {
   const { t, locale } = useLanguage();
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-gray-100 pt-3 text-[12px] text-gray-600">
@@ -166,8 +167,12 @@ export function GridLegend() {
         <NoteIcon />
         {t("注意事项", "Notes")}
       </span>
-      <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">{t("装修中 · Agent 看不到", "Setting up · hidden from agents")}</span>
-      <span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-600">{t("测试用 · Agent 看不到", "Test · hidden from agents")}</span>
+      {staff && (
+        <>
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">{t("装修中 · Agent 看不到", "Setting up · hidden from agents")}</span>
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-600">{t("测试用 · Agent 看不到", "Test · hidden from agents")}</span>
+        </>
+      )}
       <span className="ml-1 flex items-center gap-1.5">
         <CellSwatch kind="STORE" />
         {roomStatusLabel("STORE", locale)}
@@ -205,7 +210,7 @@ function UnitRow({ unit, only, onMenu }: { unit: UnitView; only: CellFilter; onM
     ...(unit.test ? [t("测试用", "test unit")] : []),
   ];
   return (
-    <li className="flex min-w-0 items-center gap-1 border-t border-gray-100">
+    <li className="flex min-w-0 items-start gap-1 border-t border-gray-100">
       <Link
         href={`/units/${unit.propertyCode}`}
         aria-label={`${t("打开", "Open")} ${unit.unitCode}：${said.join(locale === "en" ? "; " : "；")}`}
@@ -248,7 +253,7 @@ function UnitRow({ unit, only, onMenu }: { unit: UnitView; only: CellFilter; onM
           type="button"
           onClick={onMenu}
           aria-label={t(`${unit.unitCode} 更多操作`, `More for ${unit.unitCode}`)}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100"
+          className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100"
         >
           <IconDots size={18} />
         </button>

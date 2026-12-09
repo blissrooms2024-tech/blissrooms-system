@@ -1,0 +1,5 @@
+-- 空房 Update (docs/RULES.md 第 25 条)
+ALTER TABLE "Building" ADD COLUMN IF NOT EXISTS "listingName" TEXT;
+ALTER TABLE "Building" ADD COLUMN IF NOT EXISTS "mapsLink" TEXT;
+ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "listingLabel" TEXT;
+ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "listingHidden" BOOLEAN NOT NULL DEFAULT false;

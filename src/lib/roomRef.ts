@@ -23,7 +23,7 @@ export interface RoomRefInput {
 }
 
 /** "PXC-02" in unit PXC → "02"; anything after the last "-" otherwise. */
-function roomPart(roomCode: string, propertyCode: string): string {
+export function roomPart(roomCode: string, propertyCode: string): string {
   const tail = roomCode.startsWith(`${propertyCode}-`)
     ? roomCode.slice(propertyCode.length + 1)
     : roomCode.includes("-")
