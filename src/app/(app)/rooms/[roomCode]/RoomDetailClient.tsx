@@ -132,7 +132,7 @@ export default function RoomDetailClient({ roomCode, role }: { roomCode: string;
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <div className="mb-3.5 flex items-center justify-between">
           <h3 className="text-base font-semibold text-brand">
-            {room.isCarpark ? "🅿️" : "🏠"} {room.roomCode} <RoomRef roomCode={room.roomCode} className="ml-1 align-middle" />
+            {room.isCarpark ? "🅿️" : "🏠"} <RoomRef roomCode={room.roomCode} className="align-middle" size="md" fallback />
           </h3>
         </div>
 

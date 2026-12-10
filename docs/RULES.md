@@ -11,6 +11,20 @@
 4. 开 PR 前跑 `npm run test:rules`。GitHub 上每个 PR 也会自动跑「Rules check」。跑不过 = 有规则被改了或改坏了。
 5. 发现两个地方算法不一样：不要自己挑一个，改成都用这份文件里的函数，PR 里写清楚。
 
+### 改数据库（`prisma/migrations`）— Chloe 9/12/2026 定
+
+**所有 branch 的 Vercel preview 共用同一个 preview 数据库**（Neon branch「preview」），每次部署都先跑 `prisma migrate deploy`。一个 migration 在那里失败，**全部 branch 的 preview 都会卡住**（P3009）。9/12/2026 就这样卡了一个下午：维修工名单的 migration 要建 `Contractor` 表，preview 本来就有一个旧的同名空表，失败了，之后每个 session 都部署不了。
+
+6. **改数据库的工作，同一时间只有一个 session 做。** 开工前先问 Chloe 现在有没有别的 session 在改数据库；有的话，等它的 preview 部署成功了才推自己的 migration。只改页面、计算、文字（没有新 migration）的 session 照常同时做、同时 preview。
+7. **每个 migration 都要写成可以重跑**（跑到一半失败，再跑一次也不会出错）：
+   - `CREATE TABLE IF NOT EXISTS`、`CREATE INDEX IF NOT EXISTS`、`ADD COLUMN IF NOT EXISTS`、`DROP ... IF EXISTS`
+   - 新的 enum 类型用 `DO $$ BEGIN CREATE TYPE ...; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`
+   - 外键用 `DO $$ BEGIN ALTER TABLE ... ADD CONSTRAINT ...; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`
+   - 新表的名字先确认数据库里没有同名的旧表（preview 可能有正式版没有的旧表）
+   - **migration 推上去之后就不要再改它的内容**（preview 已经跑过的会对不上）；要改就再开一个新的 migration
+8. **谁的 migration 弄坏 preview，谁马上修**，不用等 Chloe 来问：preview 部署失败先看 Vercel 的 log；是自己的 migration → 在 preview 数据库清掉做了一半的东西，跑 `prisma migrate resolve --rolled-back <migration 名字>`，把 migration 改成可以重跑，重新部署；然后跟 Chloe 说其他 branch 要重新部署（没有 preview 数据库的连接，就写好要跑的 SQL，请 Chloe 在 Neon 的 SQL Editor 选「preview」branch 跑）。是别人的 migration → 跟 Chloe 说是哪一个、错误是什么，不要去改别人的 migration。
+   - 上线前确认正式版数据库也不会撞到同样的问题（正式版跟 preview 不一定一样）。
+
 ---
 
 ## 1. 合约日期和月数 — `src/lib/tenure.ts`
@@ -112,6 +126,7 @@
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 
 - **60 天内到期** = 快到期：管理层首页、合同页、续约管理、Agent 空房、租客页面、租客提醒，全部用这一个数
+- 楼盘页的房间格子：快到期的房间，格子角落有一个琥珀色小点。Boss / Admin 看到的 = 60 天内到期、还没开续约合同的（跟首页一样，`staffSeesExpiring`）；Agent 看到的 = 跟 Agent 空房、空房 Update 一样（`expiringRoomDates`、`agentSeesExpiring`，第 18、28 条）。都在 `expiringRoomCodes`（`src/lib/expiringRoomsServer.ts`）
 
 ## 8. 交租、逾期、罚款 — `src/lib/monthlyRentJob.ts`、`src/lib/lateFees.ts`（每天跑：`src/app/api/cron/late-fees/route.ts`）、`RENT_ARREARS`
 
@@ -151,20 +166,24 @@
 - 楼盘状态「Testing」= 测试单位：Agent 看不到它的单位和房间（`AGENT_VISIBLE_UNIT`、`AGENT_VISIBLE_ROOM`、`isTestUnit`）
 - 楼盘状态「Setup」= 装修中（新单位进度还没开放出租，第 23 条）：Agent 一样看不到、不能开合同（`isAgentHiddenUnit`）；其他（代号、账单、P&L）照普通单位
 
-## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`）、`src/lib/codeCheck.ts`（`checkCodes`）
+## 10. 楼盘代号、单位号码、Room code — `src/lib/roomRef.ts`（`roomRef`、`unitRef`、`codeKey`）、`src/lib/codeCheck.ts`（`checkCodes`）
 
-**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、水电、屋主账单都用这个代号，设了就固定。**
+**每个楼盘一定要有代号、每个单位一定要有单位号码，每间房才有 Room code。合同、报销、维修、Agent 佣金、水电、采购、屋主账单都用这个代号，设了就固定。**
 
 | 规则 | 函数 | 例子 |
 |---|---|---|
-| Room code = 楼盘代号 + 单位号码 + 房间号 | `roomRef` | PXC + 25-03 + 05 = PXC250305；车位 PXC2503CP1；Cemara A-09-07 房 2 = PCA090702 |
-| 单位代号 = 楼盘代号 + 单位号码（报销、水电、屋主账单这些整个单位的东西用它） | `unitRef` | PXC2503 |
+| Room code = **楼盘代号-单位号码-房间号**，用横线分 3 段，单位号码本身的横线拿掉（Chloe 9/12/2026 定） | `roomRef` | PXC + 25-03 + 05 = PXC-2503-05；车位 PXC-2503-CP1；Cemara A-09-07 房 2 = PC-A0907-02 |
+| 单位代号 = 楼盘代号-单位号码（报销、水电、采购、屋主账单这些整个单位的东西用它） | `unitRef` | PXC-2503 |
+| **页面上只显示一个代号**：有 Room code / 单位代号就只显示它（系统编号放在提示里，电脑上鼠标指着看得到）；还没有代号的房间才显示系统编号 | `RoomRef`、`UnitRef` 的 `fallback` | 以前「PXC2503-01 PXC250301」→ 现在「PXC-2503-01」 |
+| 搜索：有没有横线都找得到 | `codeKey`、`codeHit` | 打 PXC-2503-05、PXC250305、2503 05 都找到 PXC-2503-05 |
+| **印出来、寄出去的也一样用 Room code**：收据、发票、警告信、租客自己的页面、全部 email（报修、账单提醒、报销、采购…）、水电群组信息、Payslip、P&L 导出（Chloe 9/12/2026 定） | `roomRefsFor`、`roomRefLabel`（`src/lib/roomRefServer.ts`） | 收据「Room: PXC-2503-05」 |
+| **合约**：租客 **9/12/2026 以前签好的合约照旧**，印签的时候的系统编号；9/12/2026 起签的、还没签的，印 Room code。纸本签、导入系统的旧合同当作导入那天签 | `agreementRoomCode`、`AGREEMENT_ROOM_CODE_FROM` | 8/12 签的 → PXC-05；9/12 签的 → PXC-2503-05 |
 | 楼盘代号 = 2 到 6 个英文字母或数字，每栋楼不一样 | `buildingCodeError`、`cleanBuildingCode` | PXC、NCS、1W |
 | 单位号码统一写法 | `normUnitNo` | 9-6 → 09-06；a-9-7 → A-09-07 |
-| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复 | `checkCodes`、`newClashes` | PC + A-09-07 跟 PCA + 09-07 都是 PCA0907 → 不可以 |
+| 同一个楼盘里单位号码不能重复；全部房间的 Room code 不能重复（只差横线位置的也算重复：搜索时一样、容易看错） | `checkCodes`、`newClashes` | PC + A-09-07 = PC-A0907，PCA + 09-07 = PCA-0907 → 不可以 |
 | 代号固定：楼盘代号、单位号码设了就不能清空；改楼盘代号，或改已经固定的单位（楼盘有代号 + 单位号码已存）的楼盘 / 单位号码，系统先说影响几间房、几张合同，确认了才改 | `unitCodeFixed` | |
 | 房间已经有合同，房号就固定，不能改 | — | |
-| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC2503，房间 PXC2503-01 → Room code PXC250301 |
+| 新开单位一定要选有代号的楼盘（或新楼盘 + 它的代号），一定要填单位号码 | — | PXC 的 25-03 → 系统编号 PXC-2503，房间 PXC-2503-01（系统编号就是 Room code）。以前开的单位系统编号不变（例如 PXC2503-01），页面上一样显示 Room code PXC-2503-01 |
 | 单位还没有代号，不能加房间 | — | |
 | 没有 Room code 的房间不能开新合同（测试单位除外） | — | |
 
@@ -173,7 +192,10 @@
 - 测试单位、停用的单位不用代号
 - 已经定好的楼盘代号（Chloe 11/30、12/2 给的，系统会自动建议，`BUILDING_CODE_SUGGESTIONS`）：Pixel City Sentral = PXC、Nikka City Sentral = NCS、Majestic Maxim = MM、Pangsapuri Cemara = PC、Midah Ria = MR、Laman Midah = LMA、Golden Triangle 1 = GT1、1 World = 1W、名字有 Lumayan = TLA、Lestari = PL、Platinum Splendor = PS。其他新楼盘要自己给代号
 - 谁可以改代号：有 Admin 权限的（Boss、Admin），改之前系统先提醒影响几间房、几张合同（Chloe 2/12/2026 定）
-- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`），搜索框用 `useCodeText` 让 Room code 也搜得到；不要自己拼代号
+- 页面上一律用 `src/components/RoomRef.tsx` 显示（`RoomRef`、`UnitRef`、`BuildingCode`；打印报表用 `RoomRefText`、`UnitRefText`）。一行是用房间 / 单位来认的（合同、报销、维修、佣金、账单…）就加 `fallback`，**不要再在旁边印系统编号**；搜索框用 `useCodeText` 的 `roomSearch` / `unitSearch`（有没有横线都找得到）；文字里要代号用 `roomLabel` / `unitLabel`。不要自己拼代号
+- 会计也看得到代号（报销、佣金、P&L 都用它）；租客只拿到自己合同的房间的代号
+- 服务器那边（收据、发票、警告信、合约、email）一律用 `src/lib/roomRefServer.ts`，不要直接印 `roomCode`
+- 「加房间」「编辑房间」填的是**系统编号**（Room code 自动组成，不用另外填）
 
 ## 11. 恢复 / 撤回 — `src/lib/undo`（`withActivity` 自动记下，不用每个页面自己做）
 
@@ -202,6 +224,7 @@
 - 楼盘里面的分页（`HUB_TABS`，`src/app/(app)/units/[propertyCode]/tabs.ts`）：Boss / Admin 全部看到；Agent 只看到 **概况、房间、合同**
 - **报表**（收了多少、开销、屋主 / Owner 租金、管理费、本月净利）：只有 Boss / Admin，还有会计（只能看，第 20 条）（页面和 API 都挡）
 - 屋主名字、管理费、Owner 租金、Owner 押金：只给 Boss / Admin，楼盘资料 API 给 Agent 时是空的
+- **收租人**（单位资料「收租人名字」「收租人电话」，屋主不是自己收租才填）、收租户口：跟其他屋主资料一样只给 Boss / Admin。有填收租人的地方（单位资料、首页付屋主租金提醒）显示「付给：收租人」；没填 = 屋主本人（`ownerPayTo`，`src/lib/unitInfo.ts`）（Chloe 9/12/2026 要的）
 - 测试单位、装修中的单位 Agent 看不到（第 9 条）
 - **采购员、装修部**：看得到采购（第 24 条）、新单位进度（第 23 条，里面有那个单位的房间，只看）、报修（只看，不能开、不能改）、自己的报销。看不到合同、租客、收款、报表、屋主资料
 
@@ -233,6 +256,7 @@
 | **选合同 / 分页**：一排圆形按钮，手机可以左右滑 | `PillSwitch` |
 | **字体**：全部页面同一个 | `app-type` |
 | **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
+| **房间格子**（楼盘页，Chloe 9/12/2026 定）：一格一间房，颜色跟房间状态一样，每种再加一个记号，色弱的人也分得出：空房 = 实心红、已订 = 虚线框、维修中 = 斜线、储藏室 = 点线框、快到期 = 已出租的格子角落加琥珀色小点；车位是圆角的小格，空的车位一样是实心红。格子里的字 = Room code 的最后一段（05、CP1）。上面的筛选按钮同时是图例，按了只亮那一种；一个单位一整行可以按。电脑左边选楼盘，手机改成下拉选单 | `ROOM_CELL`（`src/lib/config.ts`）、`roomNo`（`src/lib/roomRef.ts`）、`src/app/(app)/units/UnitGrid.tsx` |
 | 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
 
 新页面、改页面都照这个；要改版面先问 Chloe。
@@ -337,6 +361,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 「编辑」可以改报修在哪里（以前挂错房间的可以改回「整个单位」或「公共区域」）；改了就跟着新的房间重新找合同 | `PATCH /api/maintenance/[id]` 的 `location` | |
 | 报修步骤：已提交 → 已受理 → 处理中 → **完成（待审核）→ 审核通过（已完成）**。员工师傅自己按「完成」；外包的由 Admin 在报修页按「完成（交去审核）」，检查好再按「审核通过 · 已完成」（5/12/2026 定） | `PATCH /api/maintenance/[id]` 的 `status` | |
 | 租客自己报修照旧：一定是自己合同的房间 | — | |
+| **记下谁开的**：每张报修记下开单的账号和用的身份（哪一个 Admin、租客、Agent），报修页卡片显示「开单：名字（身份）」。以前的报修从活动记录补上，找不到的显示「不知道（旧的报修）」（Chloe 8/12/2026 定） | `MaintenanceRequest.createdByName` | 开单：Tan Phui Yian（Admin） |
 | 维修费照旧记在那个单位的支出（第 20 条的维修工钱也一样） | — | |
 
 ## 22. 共用电表怎么分（抄表开单）— `src/lib/utilitySplit.ts`（`splitUsage`、`sharedPayers`）、`src/lib/utilityBilling.ts`（`getTenancies`）
@@ -346,7 +371,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 房间自己的电表（冷气）= 那个月住那间房的人付；同一个月有两位住过，平分 | `splitUsage` | |
 | 单位共用的电表（电费、洗衣烘干）：**一间有人住的房一份**；空房不算；月中入住或搬走也算一整份 | `splitUsage` | |
 | 电费可以改成按人数分；洗衣烘干一定按房间 | `splitsByPeople` | |
-| **同一间房这个月换了租客（一个搬走、一个搬进来）只算一份**：算这个月住得比较久的那位；住一样久 → 算后面搬进来的。另一位共用电表不用付，页面写「同一间房：…这个月算 X 的」（Chloe 4/12/2026 定） | `sharedPayers` | PXC2701 11 月洗衣烘干 RM63.95：6 间有人住，06 号房换了租客 → 6 份，每份 RM10.66（以前算成 7 份 RM9.14，06 号房收了两次） |
+| **同一间房这个月换了租客（一个搬走、一个搬进来）只算一份**：算这个月住得比较久的那位；住一样久 → 算后面搬进来的。另一位共用电表不用付，页面写「同一间房：…这个月算 X 的」（Chloe 4/12/2026 定） | `sharedPayers` | PXC-2701 11 月洗衣烘干 RM63.95：6 间有人住，06 号房换了租客 → 6 份，每份 RM10.66（以前算成 7 份 RM9.14，06 号房收了两次） |
 | 豁免、合同没勾的租客照样算一份，那份公司付，别人不会多付 | — | |
 | Admin 还是可以「这个月不算他」或直接改金额 | `finalBills` | |
 
@@ -385,4 +410,80 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 删除：还没买的才可以（申请人、Boss / Admin），10 秒内可撤回 | `canDeletePurchase` | |
 | **采购用公司的钱**（公司户口 / 公司卡）。自己垫钱的照旧用「报销」（第 17 条），不要两边都记 | — | |
 | 管理层首页（Boss）：今日待办「采购等审批」 | `getDashboardData` | |
+
+
+## 25. 维修工名单 — `src/lib/technicians.ts`（`canManageTechnicians`、`missingInfo`、`assigneeLabel`、`cleanScope`、`cleanCarPlates`）、`/technicians`
+
+谁可以被派去修东西，分内部和外包；每个人都记下 **名字、电话、IC / Passport、银行、户口号码、负责什么**（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **内部** = 账号有 Worker 身份的人（第 16 条）。资料（电话、IC、银行）存在他的账号上，跟「用户」页同一份；「负责什么」存在 `User.repairScope` | — | Lai Yi Xuan、Tan Phui Yian |
+| 加内部：在名单选一个员工账号 → 系统加上 Worker 身份（报修「在职员工」会列出他，他可以切换到 Worker 看自己的任务）。租客账号不能加 | `POST /api/technicians/internal` | |
+| 移出内部 = 拿掉 Worker 身份，账号、以前的报修和薪水留着；只有 Worker 一个身份的账号要去「用户」停用 | `DELETE /api/technicians/internal/[userId]` | |
+| **外包** = Contractor（公司 / 承包商，编号 CTR-xxxx），下面可以有**分包商**和**工人**（编号 CTW-xxxx），每个人各自的电话、IC、银行、负责什么。资料库表叫 `RepairContractor`、`RepairContractorMember`，跟 PR #57 维修工单的「师傅资料库」`Contractor` 分开 | `RepairContractor`、`RepairContractorMember` | Anson → 分包商：冷气师傅 A；工人：Ali |
+| Contractor 名字不能重复（大小写当一样） | — | |
+| 不再合作：用「停用」（报修指派不列出，名单里勾「显示已停用」还看得到）；删除会连下面的人一起删，10 秒内可撤回，以前的报修照样留着名字 | — | |
+| 电话、IC、银行一定要有吗？不一定（可以之后补），缺的显示琥珀色「缺：…」，付钱之前补齐 | `missingInfo` | |
+| 「负责什么」：常用的按一下（冷气、水喉、电工、隔间 / 装修、油漆…），没有的自己打；名单可以按工种筛选 | `REPAIR_SCOPES`、`cleanScope` | |
+| **车牌**：每个人都可以记（Contractor、分包商、工人、内部员工），一个人可以有几个，按「+ 加车牌」加，可以删。去公寓做工申请 permit、登记停车用，只有 Boss / Admin 看得到（跟 IC、银行一样）。卡片上显示，搜索框也搜得到（Chloe 9/12/2026 要的） | `cleanCarPlate`、`cleanCarPlates` | |
+| 车牌统一写法：大写、去掉空格和横线；同一个人重复的只存一次 | `cleanCarPlates` | `wrf 8100`、`WRF-8100` → `WRF8100` |
+| **报修指派外包**：先选 Contractor，再选下面的分包商 / 工人（或「Contractor 自己做」）；不在名单的选「其他（手填名字）」 | `PATCH /api/maintenance/[id]` 的 `contractorCode`、`contractorMemberCode` | |
+| 报修上记的名字 = 「Contractor · 那个人」，所以会计导出的维修工钱照人合计（第 20 条）；Contractor 改名、删除，以前的报修名字不变 | `assigneeLabel` | Anson Renovation · Ali |
+| 谁看到：维修工名单（有 IC、银行）只有 Boss / Admin；报修页外包的电话只有 Boss / Admin 看到（采购员、装修部看不到） | `canManageTechnicians` | |
+
+## 26. 屋主报表 Owner Payout Report — `src/lib/ownerReport.ts`（`unitTotals`、`reportTotals`、`managementFeeFor`、`paymentBucket`、`expenseSection`）、`src/lib/ownerReportServer.ts`、`/owner-reports`
+
+帮屋主管理、抽管理费的单位（楼盘填了**屋主名字** + **管理费 %**），每个月给屋主一份 report（PDF，WhatsApp 发）。Chloe 9/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **一位屋主一个月一份**：屋主名字一样（不分大小写、多余空格）的单位合在同一份 | `ownerKey` | Nikka 22-03 + Platinum C-26-21 同一位屋主 → 一份，第 1 页总数，之后一个单位一页 |
+| **按那个月收到的钱算**：已确认（Paid）、付款日期在那个月；月份界线跟 P&L 一样 | `buildOwnerReportData`、`rangeBounds` | 9 月房租 2/10 才付 → 算进 10 月的 report |
+| 房租 + 车位 → A 房间和租金；电费、冷气、洗衣烘干、其他 → B 其他收入；押金、水电押金、门卡押金 → E 押金进出；Admin Fee、续约行政费、迟交罚款 → 公司的，不进 report | `paymentBucket` | |
+| **管理费只按 房租 + 车位 算 %**，水电、洗衣烘干这些代收的不抽；到仙 | `managementFeeFor` | 房租 RM6,000 × 15% = RM900（不是 RM6,530.30 × 15%） |
+| 那个月记在这个单位的支出：水费、电费、WiFi → D 代付账单；代金券 → 公司的，不进；其他（清洁、维修、佣金…）→ C 管理费和服务 | `expenseSection` | |
+| **押金全部转给屋主、屋主保管**：收到的押金加进 payout；退押金写负数，从那个月 payout 扣（系统还没有退押金功能，Admin 在草稿手动加一行） | `unitTotals` | 收 850 + 700，退 925 → 押金净额 +625 |
+| Payout = 总收入（A + B）− C − D + E；每一步到仙，印出来一定加得起来 | `unitTotals`、`reportTotals` | |
+| **每月 1 号早上 9 点**自动生成上个月的草稿（已经有的不重做）；也可以在页面按「生成草稿」 | `runOwnerReportJob`、`previousMonth`（`/api/cron/owner-reports`） | |
+| 草稿可以改：租客、状态、金额、加减行、本月重点；「按系统重新生成」= 手动改的不见；改好按「确认」 | `canEditReport` | |
+| 确认了才可以发：手机按「发 WhatsApp 给屋主」直接分享 PDF；电脑下载 PDF + 打开屋主的 WhatsApp。发了记下谁、哪天 | — | |
+| 转账：填日期 + 参考号，PDF 第 1 页写 Transferred；没填写 Pending transfer | — | |
+| 缺资料的单位（没有屋主名字、管理费 %、屋主 WhatsApp、楼盘代号 / 单位号码）列在屋主报表页，去 楼盘 → 单位资料 补 | `ownerUnitIssues` | |
+| PDF 只印英文（中文会被拿掉），编辑时有提醒 | `pdfSafe`、`hasUnprintable` | |
+| 谁：Boss / Admin 看、改、确认、发；会计只看 | `canSeeOwnerReports`、`canEditOwnerReports` | |
+
+## 27. 待办、会议派待办、每月重复的待办 — `src/lib/todos.ts`、`src/lib/meetingAgenda.ts`（`agendaLines`）、`src/lib/todoRepeat.ts`（`repeatDueDay`、`firstRepeatMonth`、`repeatDueNow`）、`src/lib/todoRepeatServer.ts`（`issueRepeats`）
+
+会议讨论出来的事，直接在系统里派给人，不用自己再写一张 to do list（Chloe 9/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 谁可以派待办给别人：Boss、Admin（可以派给员工名单上的任何人）；其他人只能加给自己 | `isManager`、`todoPeople` | |
+| **负责人待确认**：Boss / Admin 可以先开没有负责人的待办，显示「负责人待确认」，列在「待办 → 团队」最上面，之后再选给谁。不算任何人的逾期，不寄 email | `Todo.ownerId` = 空 | 问 Jayden 转 Sdn Bhd → 待确认 |
+| 改内容、删除：写这项的人、Boss、Admin。**改期限：再加上负责人自己**（别人派给你的，期限你可以改，内容不能改） | `canEdit`、`canEditDate` | Boss 派给 Yi Xuan，期限 9/12 → Yi Xuan 可以改成 15/12 |
+| **会议 → 派待办**：会议页「会议内容」按「派待办」，会议内容（大家的备注，加上我正在写的）一行一项；编号、符号自动拿掉，「议程：」这种短标题、空行、重复的一行不列 | `agendaLines`、`cleanAgendaLine`、`sameItemKey` | 「1. 公司 6 jar 比例」→「公司 6 jar 比例」 |
+| 每项选谁做（这次开会的人排前面，或「待确认」）和期限（可不填）；按一次全部派出，**一个人一封 email 列出派给他的全部**；派给自己的不寄 | `POST /api/meetings/[code]/todos` | |
+| 会议派的待办记下是哪个会议（`Todo.meetingCode`），会议页「这次派的待办」列出谁做、期限、做好没有；已经派过的，下次派待办会写「已经派给 X」 | `meetingDetail` | |
+| **每月重复的待办**：Boss / Admin 在「待办 → 团队」最下面开：要做什么、每个月几号、谁做（可以待确认） | `POST /api/todos/repeats` | Regular 打扫，每月 14 号，Yi Xuan |
+| 每个月 1 号早上 8 点（`todo-reminders` cron）派出这个月的，**期限 = 那个月的那一天，月份比较短就用月尾**；负责人收到一封 email 列出这个月的全部 | `repeatDueDay`、`issueRepeats` | 每月 31 号 → 2 月是 28/2 |
+| 新开的：这个月那一天还没过 → 马上派这个月的；已经过了 → 下个月 1 号才开始 | `firstRepeatMonth` | 9/12 开：每月 14 号 → 这个月马上派；每月 3 号 → 1/1/2027 开始 |
+| 每个月只派一次（记下派到哪个月，`TodoRepeat.lastMonth`），系统跑两次也不会重复 | `repeatDueNow` | |
+| 改、暂停、删除每月重复：Boss / Admin；只影响之后的月份，已经派了的待办照留 | `PATCH/DELETE /api/todos/repeats/[code]` | |
+| 到期提醒照旧：到期那天早上 8 点还没打勾，email 负责人；每个星期一 Boss 收到团队逾期总表（待确认的不算） | `todo-reminders` | |
+
+## 28. 空房 Update（发到 Agent WhatsApp 群）— `src/lib/vacancyUpdate.ts`（`vacancyText`）、`src/lib/vacancyUpdateServer.ts`（`loadVacancy`）、`/vacancy-update`
+
+每天把空房排成 WhatsApp 的格式，Boss / Admin 复制发到 Agent 群，Agent 拿到第一手资料（Chloe 9/12/2026 要的）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 列出：**现在空的房和空的车位**（`VACANT`，车位放在它那个单位下面）+ **快到期的房**（跟房一起租的车位一起列）（跟 Agent「空房」页同一个规则：60 天内到期，租客要续约的不列，租客说不续约的不到 60 天也列 —— 第 7、18 条） | `expiringRoomDates`（`renewalFollowUpServer.ts`） | |
+| 快到期的房后面写**哪天开始可以入住** = 合约到期日的第二天 | `loadVacancy` | 到期 31/12/2026 → (1/1/2027) |
+| 不列：已经有人订（`RESERVED`）、维修中、储物的房；测试、装修中、停用的单位；在设定里拿掉勾的单位 | `loadVacancy` | |
+| **楼盘顺序**（Chloe 9/12/2026 定）：Pixel City → Nikka City → Midah Ria Condominium → Cemara → Lestari → Lumayan → Majestic Maxim → Platinum Splendor → 1 World → Golden Triangle 1；名单以外的（Laman Midah，再来其他 A–Z）放后面 | `VACANCY_BUILDINGS`、`compareVacancyBuilding` | |
+| **同一个楼盘不管系统里怎样写，都合成一个**：先看楼盘代号，再看楼盘名字、单位名字、地址（单位还没放进楼盘也可以）；发出去用统一的名字 | `vacancyBuildingOf` | 1-World、One World → *1 World*；The Golden Triangle → *Golden Triangle 1*；Midah Ria Apartment → *Midah Ria Condominium* |
+| 每个楼盘里：单位按层数（LVL，从单位号码读；有 Block 先写 Block）→ 房间号，车位放最后 | `vacancyText`、`levelOf` | A-09-07 → *Block A* / *LVL 09*；同一个 Block 的单位，*Block C* 只写一次，下面接 *LVL 12*、*LVL 14* |
+| 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
+| 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
 

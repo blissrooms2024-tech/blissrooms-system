@@ -79,7 +79,8 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           tile: "bg-amber-50 text-amber-700",
           title: u.name,
           ref: u.ref,
-          sub: [u.code, u.building, u.unitNo].filter(Boolean).join(" · "),
+          // The unit code is the pill; the system code only while it has none.
+          sub: [u.ref ? null : u.code, u.building, u.unitNo].filter(Boolean).join(" · "),
           pill: null as null | { tone: "rose" | "teal" | "amber" | "gray" | "violet"; l: string },
           group: t("楼盘", "Properties"),
         })),
@@ -88,8 +89,9 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           href: `/rooms/${r.code}`,
           icon: IconBed,
           tile: "bg-brand-light text-brand",
-          title: r.code,
-          ref: r.ref,
+          // The Room code is the room's name; the system code only while it has none.
+          title: r.ref ?? r.code,
+          ref: null,
           sub: [r.unitName, r.isCarpark ? t("车位", "Carpark") : r.type].filter(Boolean).join(" · "),
           pill: { tone: ROOM_TONE[r.status] ?? "gray", l: roomStatusLabel(r.status, locale) },
           group: t("房间", "Rooms"),
@@ -101,7 +103,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           tile: "bg-teal-50 text-teal-700",
           title: c.tenantName,
           ref: c.ref,
-          sub: [c.roomCode, c.code, c.phone].filter(Boolean).join(" · "),
+          sub: [c.ref ? null : c.roomCode, c.code, c.phone].filter(Boolean).join(" · "),
           pill: { tone: contractStatusTone(c.status), l: contractStatusLabel(c.status, locale) },
           group: t("合同 / 租客", "Contracts / tenants"),
         })),
@@ -127,7 +129,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           enterKeyHint="search"
-          placeholder={t("例如 PXC250305、Siti、6789、CT-U2", "e.g. PXC250305, Siti, 6789, CT-U2")}
+          placeholder={t("例如 PXC-2503-05、Siti、6789、CT-U2", "e.g. PXC-2503-05, Siti, 6789, CT-U2")}
           className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 [&::-webkit-search-cancel-button]:hidden"
         />
         {q && (
@@ -146,8 +148,8 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
         {term.length < 2 && (
           <p className="px-1 text-sm text-gray-500">
             {t(
-              "打房号（PXC-01 或 Room code PXC250305）、租客名字、电话最后几个号码，或者合同号。",
-              "Type a room number (PXC-01 or Room code PXC250305), a tenant's name, the last digits of a phone number, or a contract number."
+              "打 Room code（PXC-2503-05，有没有横线都可以）、租客名字、电话最后几个号码，或者合同号。",
+              "Type a Room code (PXC-2503-05, with or without the dashes), a tenant's name, the last digits of a phone number, or a contract number."
             )}
           </p>
         )}

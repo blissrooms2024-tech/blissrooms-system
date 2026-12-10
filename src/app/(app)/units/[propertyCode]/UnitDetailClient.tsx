@@ -74,8 +74,8 @@ export default function UnitDetailClient({ propertyCode, canEdit, onChanged }: {
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-        <Info label={t("楼盘号", "Property Code")}>
-          {property.propertyCode} <UnitRef propertyCode={property.propertyCode} />
+        <Info label={t("单位代号", "Unit code")}>
+          <UnitRef propertyCode={property.propertyCode} fallback />
         </Info>
         <Info label={t("地址", "Address")}>{property.address || "-"}</Info>
         <Info label={t("地区", "Region")}>{property.region || "-"}</Info>

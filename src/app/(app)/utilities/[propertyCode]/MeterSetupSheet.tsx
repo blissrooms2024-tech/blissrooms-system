@@ -208,10 +208,10 @@ export default function MeterSetupSheet({
         onClose={onClose}
         title={
           <>
-            {data.unit.propertyCode}{" "}
             <UnitRef
               propertyCode={data.unit.propertyCode}
               className="align-middle"
+              fallback
             />{" "}
             {t("的电表", "meters")}
           </>
@@ -226,7 +226,7 @@ export default function MeterSetupSheet({
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-gray-900">
                       {t(KIND_LABELS[m.kind].zh, KIND_LABELS[m.kind].en)} ·{" "}
-                      {where(m)} <RoomRef roomCode={m.roomCode} />
+                      {m.roomCode ? <RoomRef roomCode={m.roomCode} fallback /> : where(m)}
                     </span>
                     <span className="block text-xs text-gray-500">
                       {t(
@@ -315,10 +315,7 @@ export default function MeterSetupSheet({
                         </option>
                         {data.rooms.map((r) => (
                           <option key={r.id} value={r.id}>
-                            {r.roomCode}
-                            {codeText.room(r.roomCode)
-                              ? ` ${codeText.room(r.roomCode)}`
-                              : ""}
+                            {codeText.roomLabel(r.roomCode)}
                           </option>
                         ))}
                       </select>
@@ -435,10 +432,7 @@ export default function MeterSetupSheet({
               </option>
               {data.rooms.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.roomCode}
-                  {codeText.room(r.roomCode)
-                    ? ` ${codeText.room(r.roomCode)}`
-                    : ""}
+                  {codeText.roomLabel(r.roomCode)}
                   {roomsWithAc.has(r.id) && form.kind === "AC"
                     ? t("（已有冷气电表）", " (has an aircon meter)")
                     : ""}

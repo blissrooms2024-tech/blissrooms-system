@@ -24,14 +24,21 @@ export async function GET() {
     include: {
       contract: { select: { contractCode: true, room: { select: { property: { select: { propertyCode: true } } } } } },
       property: { select: { propertyCode: true } },
+      contractor: { select: { contractorCode: true, phone: true } },
+      contractorMember: { select: { memberCode: true, phone: true } },
     },
   });
+  // Phone numbers of who's doing it: management only (not 采购员 / 装修部).
+  const showPhone = user.role === "ADMIN" || user.role === "BOSS";
 
   return NextResponse.json({
     success: true,
     requests: serialize(
-      requests.map(({ contract, property, ...r }) => ({
+      requests.map(({ contract, property, contractor, contractorMember, ...r }) => ({
         ...r,
+        contractorCode: contractor?.contractorCode ?? null,
+        contractorMemberCode: contractorMember?.memberCode ?? null,
+        assigneePhone: showPhone ? (contractorMember?.phone || contractor?.phone || null) : null,
         contractCode: contract?.contractCode ?? null,
         propertyCode: property?.propertyCode ?? contract?.room.property?.propertyCode ?? null,
       }))
@@ -74,7 +81,7 @@ async function handlePOST(req: NextRequest) {
 
   const { contractCode, ...data } = place;
   await prisma.maintenanceRequest.create({
-    data: { requestCode, ...data, title: d.title, description: d.description, photos: photoUrls },
+    data: { requestCode, ...data, title: d.title, description: d.description, photos: photoUrls, createdById: user.sub, createdByName: user.name, createdByRole: user.role },
   });
 
   await notifyAdminsMaintenanceSubmitted(

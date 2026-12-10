@@ -537,7 +537,7 @@ export default function ContractForm({
                 <option value="">-- {t("请选车位", "Pick a carpark")} --</option>
                 {vacantCarparks.map((r) => (
                   <option key={r.roomCode} value={r.roomCode}>
-                    {r.roomCode} ({r.propertyName})
+                    {refs?.[r.roomCode] ?? r.roomCode} ({r.propertyName})
                   </option>
                 ))}
               </select>
@@ -802,7 +802,7 @@ function Grid({ children }: { children: React.ReactNode }) {
 
 function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className={wide ? "col-span-2" : "col-span-1"}>
+    <div className={`min-w-0 ${wide ? "col-span-2" : "col-span-1"}`}>
       <label className="mb-1 block text-xs text-gray-600">{label}</label>
       {children}
     </div>

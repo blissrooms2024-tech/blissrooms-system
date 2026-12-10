@@ -141,7 +141,7 @@ export default function WorkerClient() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="text-sm text-gray-500">
-                    🏠 {j.roomCode} <RoomRef roomCode={j.roomCode} /> · {whoText(j)}
+                    🏠 <RoomRef roomCode={j.roomCode} fallback /> · {whoText(j)}
                   </div>
                   <b className="text-sm">{j.title}</b>
                   {j.description && <div className="text-xs text-gray-500">{j.description}</div>}
@@ -225,7 +225,7 @@ export default function WorkerClient() {
             {done.map((j) => (
               <div key={j.requestCode} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-50 py-2 text-sm last:border-none">
                 <div>
-                  🏠 {j.roomCode} <RoomRef roomCode={j.roomCode} /> · {j.title}
+                  🏠 <RoomRef roomCode={j.roomCode} fallback /> · {j.title}
                   {j.cost != null && <span className="text-gray-500"> · {fmt(j.cost)}</span>}
                 </div>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_BADGE[j.status] ?? "bg-gray-100 text-gray-600"}`}>

@@ -149,7 +149,7 @@ export default function UsersClient() {
         (u.roomCode ?? "").toLowerCase().includes(keyword) ||
         (u.roomCode ?? "")
           .split(", ")
-          .some((rc) => codeText.room(rc).toLowerCase().includes(keyword))
+          .some((rc) => codeText.roomSearch(rc).toLowerCase().includes(keyword))
       );
     }) ?? null;
 
@@ -245,11 +245,13 @@ export default function UsersClient() {
                       {u.roomCode ? (
                         <>
                           <Link href={`/rooms/${u.roomCode.split(", ")[0]}`} className="text-brand hover:underline">
-                            {u.roomCode}
+                            {u.roomCode.split(", ").map((rc, i) => (
+                              <span key={rc}>
+                                {i > 0 && ", "}
+                                <RoomRef roomCode={rc} fallback />
+                              </span>
+                            ))}
                           </Link>
-                          {u.roomCode.split(", ").map((rc) => (
-                            <RoomRef key={rc} roomCode={rc} className="ml-1" />
-                          ))}
                           {u.roomContractStatus && (
                             <span className="ml-1 text-xs text-gray-400">
                               ({contractStatusLabel(u.roomContractStatus, locale)})

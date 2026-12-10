@@ -219,7 +219,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
       !q ||
       p.contractCode.toLowerCase().includes(q) ||
       p.roomCode.toLowerCase().includes(q) ||
-      codeText.room(p.roomCode).toLowerCase().includes(q) ||
+      codeText.roomSearch(p.roomCode).toLowerCase().includes(q) ||
       (p.tenantName ?? "").toLowerCase().includes(q)
     );
   });
@@ -279,8 +279,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <Link href={`/contracts/${p.contractCode}`} className="flex min-w-0 items-baseline gap-1.5">
-                    <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
-                    <RoomRef roomCode={p.roomCode} className="shrink-0" />
+                    <RoomRef roomCode={p.roomCode} className="shrink-0" fallback="text-[15px] font-semibold text-gray-900" />
                     <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                   </Link>
                   <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(p.slipAmount ?? p.amountPaid)}</b>
@@ -358,8 +357,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2">
               <Link href={`/contracts/${p.contractCode}`} className="flex min-w-0 items-baseline gap-1.5">
-                <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
-                <RoomRef roomCode={p.roomCode} className="shrink-0" />
+                <RoomRef roomCode={p.roomCode} className="shrink-0" fallback="text-[15px] font-semibold text-gray-900" />
                 <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
               </Link>
               <b className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums text-gray-900">{fmtMoney(sum)}</b>
@@ -527,7 +525,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           <div className="flex items-center justify-between gap-3 px-4 pb-2 text-white" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">
-                {viewing.roomCode} {codeText.room(viewing.roomCode)} · {viewing.tenantName}
+                {codeText.roomLabel(viewing.roomCode)} · {viewing.tenantName}
               </p>
               <p className="text-xs text-white/60">
                 {viewingGroup.length > 1
@@ -603,7 +601,7 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           return (
             <div className="space-y-3">
               <p className="text-sm text-gray-600">
-                {checking[0].roomCode} · {checking[0].tenantName} · {checking.map((x) => label(x)).join(" + ")}
+                <RoomRef roomCode={checking[0].roomCode} fallback /> · {checking[0].tenantName} · {checking.map((x) => label(x)).join(" + ")}
               </p>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="rounded-xl bg-gray-50 px-3 py-2">
@@ -702,13 +700,13 @@ export default function ReviewQueueClient({ canAct, propertyCode, embedded = fal
           <>
             {rejectingGroup ? (
               <p className="text-sm text-gray-600">
-                {rejectingGroup[0].roomCode} <RoomRef roomCode={rejectingGroup[0].roomCode} /> · {rejectingGroup[0].tenantName} ·{" "}
+                <RoomRef roomCode={rejectingGroup[0].roomCode} fallback /> · {rejectingGroup[0].tenantName} ·{" "}
                 {rejectingGroup.map((x) => label(x)).join(" + ")} {fmtMoney(groupTotal(rejectingGroup))}
               </p>
             ) : (
               rejecting && (
                 <p className="text-sm text-gray-600">
-                  {rejecting.roomCode} <RoomRef roomCode={rejecting.roomCode} /> · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
+                  <RoomRef roomCode={rejecting.roomCode} fallback /> · {rejecting.tenantName} · {label(rejecting)} {fmtMoney(rejecting.amountPaid)}
                 </p>
               )
             )}

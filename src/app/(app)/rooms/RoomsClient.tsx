@@ -108,7 +108,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
     try {
       if (await changeStatus(r.roomCode, status)) {
         const l = roomStatusLabel(status, locale);
-        toast.success(t(`${r.roomCode} 改成「${l}」`, `${r.roomCode} is now ${l}`));
+        toast.success(t(`${codeText.roomLabel(r.roomCode)} 改成「${l}」`, `${codeText.roomLabel(r.roomCode)} is now ${l}`));
         setMenuRoom(null);
       }
     } catch {
@@ -151,13 +151,16 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
   const matchesQ = (r: Room) =>
     !q ||
     r.roomCode.toLowerCase().includes(q) ||
-    codeText.room(r.roomCode).toLowerCase().includes(q) ||
+    codeText.roomSearch(r.roomCode).toLowerCase().includes(q) ||
     r.propertyName.toLowerCase().includes(q) ||
     (r.propertyCode ?? "").toLowerCase().includes(q) ||
     (r.roomType ?? "").toLowerCase().includes(q);
   const matchesStatus = (r: Room) => !statusFilter || r.status === statusFilter;
   const matchesAir = (r: Room) => !airconFilter || (airconFilter === "YES" ? r.hasAircon : !r.hasAircon);
-  const filteredRooms = rooms?.filter((r) => matchesQ(r) && matchesStatus(r) && matchesAir(r));
+  // In the order of the Room code each card shows (PXC-2503-01, PXC-2503-02…), not the system code.
+  const filteredRooms = rooms
+    ?.filter((r) => matchesQ(r) && matchesStatus(r) && matchesAir(r))
+    .sort((a, b) => codeText.roomLabel(a.roomCode).localeCompare(codeText.roomLabel(b.roomCode), undefined, { numeric: true }));
   const statusCounts: Record<string, number> = {};
   for (const r of rooms ?? []) if (matchesQ(r) && matchesAir(r)) statusCounts[r.status] = (statusCounts[r.status] ?? 0) + 1;
   const airBase = (rooms ?? []).filter((r) => matchesQ(r) && matchesStatus(r));
@@ -302,8 +305,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                   <li key={r.roomCode} className="flex items-center gap-2 rounded-2xl bg-white py-2 pl-3 pr-1.5 shadow-[0_1px_2px_rgba(30,27,46,0.05)]">
                     <Link href={`/rooms/${r.roomCode}`} className="min-w-0 flex-1">
                       <p className="flex min-w-0 items-baseline gap-1.5">
-                        <b className="shrink-0 text-[15px] font-semibold text-gray-900">{r.roomCode}</b>
-                        <RoomRef roomCode={r.roomCode} className="shrink-0" />
+                        <RoomRef roomCode={r.roomCode} className="shrink-0" size="md" fallback="text-[15px] font-semibold text-gray-900" />
                         <span className="truncate text-[13px] text-gray-700">
                           {r.isCarpark ? `🅿️ ${r.carparkLotNumber || t("车位", "Carpark")}` : r.roomType}
                         </span>
@@ -325,7 +327,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                         <button
                           type="button"
                           onClick={() => setMenuRoom(r)}
-                          aria-label={t(`${r.roomCode} 改状态`, `Change ${r.roomCode} status`)}
+                          aria-label={t(`${codeText.roomLabel(r.roomCode)} 改状态`, `Change ${codeText.roomLabel(r.roomCode)} status`)}
                           className="flex shrink-0 items-center py-1.5"
                         >
                           <span className={`flex items-center gap-0.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-1.5 text-[11px] font-medium ${ROOM_STATUS_BADGE[r.status]}`}>
@@ -336,7 +338,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                         <button
                           type="button"
                           onClick={() => setMenuRoom(r)}
-                          aria-label={t(`${r.roomCode} 更多操作`, `More for ${r.roomCode}`)}
+                          aria-label={t(`${codeText.roomLabel(r.roomCode)} 更多操作`, `More for ${codeText.roomLabel(r.roomCode)}`)}
                           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"
                         >
                           <IconDots size={18} />
@@ -384,9 +386,8 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                     <tr key={r.roomCode} className="border-b border-gray-100">
                       <Td className="sticky left-0 bg-white shadow-[4px_0_4px_-4px_rgba(0,0,0,0.15)]">
                         <Link href={`/rooms/${r.roomCode}`} className="font-semibold text-brand hover:underline">
-                          {r.roomCode}
+                          <RoomRef roomCode={r.roomCode} fallback />
                         </Link>
-                        <RoomRef roomCode={r.roomCode} className="ml-1.5" />
                         {r.isCarpark && (
                           <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
                             🅿️ {r.carparkLotNumber || t("车位", "Carpark")}
@@ -495,7 +496,7 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
         title={
           menuRoom ? (
             <>
-              {menuRoom.roomCode} <RoomRef roomCode={menuRoom.roomCode} className="align-middle" />
+              <RoomRef roomCode={menuRoom.roomCode} className="align-middle" fallback />
               {menuRoom.roomType ? ` · ${menuRoom.roomType}` : ""}
             </>
           ) : (
@@ -585,8 +586,8 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
         danger
         title={`⚠️ ${t("删除房间", "Delete Room")}`}
         message={t(
-          `确定要删除房间 ${deletingRoom?.roomCode} 吗？此操作不能撤销。`,
-          `Are you sure you want to delete room ${deletingRoom?.roomCode}? This action cannot be undone.`
+          `确定要删除房间 ${codeText.roomLabel(deletingRoom?.roomCode)} 吗？此操作不能撤销。`,
+          `Are you sure you want to delete room ${codeText.roomLabel(deletingRoom?.roomCode)}? This action cannot be undone.`
         )}
         confirmLabel={t("确定删除", "Confirm Delete")}
         onConfirm={confirmDeleteRoom}

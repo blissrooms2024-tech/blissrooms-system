@@ -9,7 +9,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import StepTimeline, { TimelineStep } from "@/components/StepTimeline";
 import { useLanguage } from "@/components/LanguageProvider";
 import UnitRoomSelect, { EMPTY_PICK, pickOf, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
-import { maintenanceStatusLabel } from "@/lib/config";
+import { ROLE_LABELS, maintenanceStatusLabel } from "@/lib/config";
 import { fmtDate, fmtMoney as fmt, isPdfUrl } from "@/lib/format";
 import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
@@ -31,6 +31,9 @@ interface MaintenanceRow {
   assignedTo: string | null;
   adminNote: string | null;
   createdAt: string;
+  /** Who opened it (account name + the role they were using). */
+  createdByName: string | null;
+  createdByRole: string | null;
   resolvedAt: string | null;
   workerType: "IN_HOUSE" | "OUTSOURCED" | null;
   assignedWorkerId: string | null;
@@ -39,7 +42,24 @@ interface MaintenanceRow {
   invoiceUrl: string | null;
   cost: number | null;
   costPaidAt: string | null;
+  /** 外包 from 维修工名单 (docs/RULES.md 第 25 条). */
+  contractorCode: string | null;
+  contractorMemberCode: string | null;
+  /** Phone of who's doing it (外包) — management only. */
+  assigneePhone: string | null;
 }
+
+interface PickContractor {
+  contractorCode: string;
+  name: string;
+  contactName: string | null;
+  phone: string | null;
+  scope: string[];
+  members: { memberCode: string; name: string; kind: "SUBCONTRACTOR" | "WORKER"; phone: string | null; scope: string[] }[];
+}
+
+/** 外包 dropdown value for a name typed by hand (not on 维修工名单). */
+const OTHER = "__OTHER__";
 
 interface Worker {
   id: string;
@@ -80,6 +100,8 @@ interface AssignDraft {
   workerType: "IN_HOUSE" | "OUTSOURCED";
   assignedWorkerId: string;
   contractorName: string;
+  contractorCode: string;
+  memberCode: string;
   cost: string;
   note: string;
 }
@@ -92,6 +114,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   const { locale, t } = useLanguage();
   const [items, setItems] = useState<MaintenanceRow[] | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
+  const [contractors, setContractors] = useState<PickContractor[]>([]);
   const [error, setError] = useState("");
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, AssignDraft>>({});
@@ -142,6 +165,10 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       fetch("/api/users/workers")
         .then((res) => res.json())
         .then((data) => data.success && setWorkers(data.workers));
+      fetch("/api/technicians/picker")
+        .then((res) => res.json())
+        .then((data) => data.success && setContractors(data.contractors))
+        .catch(() => {});
     }
   }, [load, canAct]);
 
@@ -209,7 +236,9 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       draft[r.requestCode] ?? {
         workerType: r.workerType ?? "IN_HOUSE",
         assignedWorkerId: r.assignedWorkerId ?? "",
-        contractorName: r.workerType === "OUTSOURCED" ? (r.assignedTo ?? "") : "",
+        contractorName: r.workerType === "OUTSOURCED" && !r.contractorCode ? (r.assignedTo ?? "") : "",
+        contractorCode: r.contractorCode ?? (r.workerType === "OUTSOURCED" && r.assignedTo ? OTHER : ""),
+        memberCode: r.contractorMemberCode ?? "",
         cost: r.cost != null ? String(r.cost) : "",
         note: r.adminNote ?? "",
       }
@@ -237,15 +266,24 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       toast.warning(t("请选一个员工", "Please select a worker"));
       return;
     }
-    if (d.workerType === "OUTSOURCED" && !d.contractorName.trim()) {
-      toast.warning(t("请填外包工人/公司名字", "Please enter the outsourced worker/company name"));
+    const fromList = d.workerType === "OUTSOURCED" && d.contractorCode && d.contractorCode !== OTHER;
+    if (d.workerType === "OUTSOURCED" && !fromList && !d.contractorName.trim()) {
+      toast.warning(
+        contractors.length
+          ? t("请选 Contractor，或选「其他」填名字", "Please pick a contractor, or choose Other and type a name")
+          : t("请填外包工人/公司名字", "Please enter the outsourced worker/company name")
+      );
       return;
     }
     const workerName = workers.find((w) => w.id === d.assignedWorkerId)?.name;
     await patchRequest(r.requestCode, {
       workerType: d.workerType,
       assignedWorkerId: d.workerType === "IN_HOUSE" ? d.assignedWorkerId : "",
-      assignedTo: d.workerType === "IN_HOUSE" ? (workerName ?? "") : d.contractorName.trim(),
+      ...(d.workerType === "OUTSOURCED"
+        ? fromList
+          ? { contractorCode: d.contractorCode, contractorMemberCode: d.memberCode }
+          : { contractorCode: "", assignedTo: d.contractorName.trim() }
+        : { assignedTo: workerName ?? "" }),
       ...(r.status === "SUBMITTED" ? { status: "ACKNOWLEDGED" } : {}),
     });
   }
@@ -362,7 +400,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
       r.requestCode.toLowerCase().includes(closedQ) ||
       (r.contractCode ?? "").toLowerCase().includes(closedQ) ||
       r.roomCode.toLowerCase().includes(closedQ) ||
-      codeText.room(r.roomCode).toLowerCase().includes(closedQ) ||
+      codeText.roomSearch(r.roomCode).toLowerCase().includes(closedQ) ||
       r.title.toLowerCase().includes(closedQ) ||
       (r.assignedTo ?? "").toLowerCase().includes(closedQ) ||
       (r.tenantName ?? "").toLowerCase().includes(closedQ)
@@ -396,6 +434,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                   <div className="min-w-[220px] flex-1">
                     <div className="text-xs text-gray-400">
                       🧾 {r.requestCode} · {t("收到日期", "Received")} {fmtDate(r.createdAt)}
+                      {" · "}
+                      {t("开单", "Opened by")}：{r.createdByName ? `${r.createdByName}${r.createdByRole ? `（${ROLE_LABELS[r.createdByRole] ?? r.createdByRole}）` : ""}` : t("不知道（旧的报修）", "unknown (older request)")}
                     </div>
                     <div className="text-sm font-semibold">
                       {r.contractCode && (
@@ -539,12 +579,56 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                           ))}
                         </select>
                       ) : (
-                        <input
-                          className="input w-[140px] text-xs"
-                          placeholder={t("外包公司/工人名字", "Outsourced company/worker name")}
-                          value={d.contractorName}
-                          onChange={(e) => setDraftFor(r.requestCode, { contractorName: e.target.value })}
-                        />
+                        <>
+                          {contractors.length > 0 && (
+                            <select
+                              className="input w-[170px] text-xs"
+                              value={d.contractorCode}
+                              onChange={(e) => setDraftFor(r.requestCode, { contractorCode: e.target.value, memberCode: "" })}
+                            >
+                              <option value="">{t("选 Contractor...", "Select contractor...")}</option>
+                              {contractors.map((c) => (
+                                <option key={c.contractorCode} value={c.contractorCode}>
+                                  {c.name}
+                                  {c.scope.length ? ` · ${c.scope.join("/")}` : ""}
+                                </option>
+                              ))}
+                              <option value={OTHER}>{t("其他（手填名字）", "Other (type a name)")}</option>
+                            </select>
+                          )}
+                          {(() => {
+                            const c = contractors.find((x) => x.contractorCode === d.contractorCode);
+                            if (!c || c.members.length === 0) return null;
+                            return (
+                              <select
+                                className="input w-[170px] text-xs"
+                                value={d.memberCode}
+                                onChange={(e) => setDraftFor(r.requestCode, { memberCode: e.target.value })}
+                              >
+                                <option value="">{t(`${c.name} 自己做`, `${c.name} itself`)}</option>
+                                {c.members.map((m) => (
+                                  <option key={m.memberCode} value={m.memberCode}>
+                                    {m.kind === "SUBCONTRACTOR" ? t("分包", "Sub") : t("工人", "Worker")}：{m.name}
+                                    {m.scope.length ? ` · ${m.scope.join("/")}` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()}
+                          {(contractors.length === 0 || d.contractorCode === OTHER) && (
+                            <input
+                              className="input w-[140px] text-xs"
+                              placeholder={t("外包公司/工人名字", "Outsourced company/worker name")}
+                              value={d.contractorName}
+                              onChange={(e) => setDraftFor(r.requestCode, { contractorName: e.target.value })}
+                            />
+                          )}
+                          {contractors.length === 0 && (
+                            <Link href="/technicians" className="text-xs font-semibold text-brand underline">
+                              {t("去维修工名单加", "Add to worker list")}
+                            </Link>
+                          )}
+                        </>
                       )}
                       <button
                         onClick={() => saveAssignment(r)}
@@ -555,6 +639,14 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       {r.assignedTo && (
                         <span className="text-xs text-gray-500">
                           {t("当前", "Current")}: {r.assignedTo}
+                          {r.assigneePhone && (
+                            <>
+                              {" · "}
+                              <a href={`tel:${r.assigneePhone}`} className="text-brand underline">
+                                📞 {r.assigneePhone}
+                              </a>
+                            </>
+                          )}
                         </span>
                       )}
                     </div>
@@ -915,13 +1007,13 @@ function Where({ r }: { r: MaintenanceRow }) {
   if (area) {
     return (
       <>
-        {r.propertyCode ?? r.roomCode} <UnitRef propertyCode={r.propertyCode} /> · <span className="font-semibold text-amber-700">{area}</span>
+        {r.propertyCode ? <UnitRef propertyCode={r.propertyCode} fallback /> : <RoomRef roomCode={r.roomCode} fallback />} · <span className="font-semibold text-amber-700">{area}</span>
       </>
     );
   }
   return (
     <>
-      {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName ?? (r.contractCode ? "" : <span className="text-gray-500">{t("空房", "Vacant")}</span>)}
+      <RoomRef roomCode={r.roomCode} fallback /> · {r.tenantName ?? (r.contractCode ? "" : <span className="text-gray-500">{t("空房", "Vacant")}</span>)}
     </>
   );
 }

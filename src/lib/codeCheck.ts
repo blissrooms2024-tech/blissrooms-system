@@ -1,13 +1,13 @@
 /**
  * 代号检查 — every 楼盘 has a code and every unit a 单位号码, so every room has its Room code
- * (楼盘代号 + 单位号码 + 房间号, see roomRef). docs/RULES.md §10.
+ * (楼盘代号-单位号码-房间号, see roomRef). docs/RULES.md §10.
  *
  * One function decides what is missing or clashing, and the 楼盘 page's 代号检查, new contracts
  * (no Room code → no contract) and every save that would change a code all use it. Codes are
  * fixed once set: a 楼盘代号 can't be cleared, and changing a code that rooms already carry needs
  * a confirm (the screen says how many rooms and contracts it touches).
  */
-import { roomRef, cleanBuildingCode } from "./roomRef";
+import { roomRef, cleanBuildingCode, codeKey } from "./roomRef";
 import { findUnitNo, isPlaced, normUnitNo } from "./buildingNames";
 import { isTestUnit } from "./unitStatus";
 
@@ -70,8 +70,10 @@ export interface CodeCheck {
   untidyUnitNo: { propertyCode: string; name: string; unitNo: string; tidy: string }[];
   /** One 单位号码 used by two units in the same 楼盘. */
   sameUnitNo: { building: string; unitNo: string; units: string[] }[];
-  /** Rooms that come out with the same Room code (not counting a 单位号码 used twice). */
-  sameRoomCode: { ref: string; rooms: string[] }[];
+  /** Rooms that come out with the same Room code (not counting a 单位号码 used twice). Codes that
+   *  differ only in where the dash sits (PC-A0907-01, PCA-0907-01) count as the same: they search
+   *  the same and are easy to mix up. `ref` shows each way it's written, `key` compares them. */
+  sameRoomCode: { key: string; ref: string; rooms: string[] }[];
   /** Rooms with no Room code, unit by unit, with what is missing. */
   roomsWithoutCode: { propertyCode: string; name: string; building: string | null; rooms: string[]; reason: NoCodeReason }[];
   /** Test units — they need no codes and aren't checked. */
@@ -115,7 +117,7 @@ export function checkCodes(all: CodeUnit[]): CodeCheck {
   const unitsWithoutUnitNo: CodeCheck["unitsWithoutUnitNo"] = [];
   const untidyUnitNo: CodeCheck["untidyUnitNo"] = [];
   const roomsWithoutCode: CodeCheck["roomsWithoutCode"] = [];
-  const refs = new Map<string, { room: string; unit: string }[]>();
+  const refs = new Map<string, { ref: string; room: string; unit: string }[]>();
   const unitNos = new Map<string, { building: string; unitNo: string; units: string[] }>();
   let rooms = 0;
   let roomsWithCode = 0;
@@ -157,7 +159,8 @@ export function checkCodes(all: CodeUnit[]): CodeCheck {
         continue;
       }
       roomsWithCode++;
-      refs.set(ref, [...(refs.get(ref) ?? []), { room: r.roomCode, unit: u.propertyCode }]);
+      const key = codeKey(ref);
+      refs.set(key, [...(refs.get(key) ?? []), { ref, room: r.roomCode, unit: u.propertyCode }]);
     }
     if (missing.length) {
       const reason: NoCodeReason = !u.building?.code
@@ -175,7 +178,7 @@ export function checkCodes(all: CodeUnit[]): CodeCheck {
   const twiceUsed = new Set(sameUnitNo.flatMap((g) => g.units));
   const sameRoomCode = [...refs]
     .filter(([, list]) => list.length > 1 && !list.every((x) => twiceUsed.has(x.unit)))
-    .map(([ref, list]) => ({ ref, rooms: list.map((x) => x.room) }));
+    .map(([key, list]) => ({ key, ref: [...new Set(list.map((x) => x.ref))].join(" / "), rooms: list.map((x) => x.room) }));
   const buildingsWithoutCode = [...byBuilding.values()]
     .filter((b) => !b.code)
     .map((b) => ({ id: b.id, name: b.name, units: b.units, rooms: b.rooms, suggested: suggestBuildingCode(b.name) }));
@@ -207,9 +210,9 @@ export function newClashes(before: CodeUnit[], after: CodeUnit[]): string[] {
   const a = checkCodes(before);
   const b = checkCodes(after);
   const hadUnit = new Set(a.sameUnitNo.map((g) => `${g.building}|${g.unitNo}`));
-  const hadRef = new Set(a.sameRoomCode.map((g) => g.ref));
+  const hadRef = new Set(a.sameRoomCode.map((g) => g.key));
   return [
     ...b.sameUnitNo.filter((g) => !hadUnit.has(`${g.building}|${g.unitNo}`)).map((g) => `${g.building} 已经有单位号码 ${g.unitNo}`),
-    ...b.sameRoomCode.filter((g) => !hadRef.has(g.ref)).map((g) => `Room code ${g.ref} 会重复（${g.rooms.join("、")}）`),
+    ...b.sameRoomCode.filter((g) => !hadRef.has(g.key)).map((g) => `Room code ${g.ref} 会重复（${g.rooms.join("、")}）`),
   ];
 }

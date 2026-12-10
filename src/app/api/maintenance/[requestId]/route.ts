@@ -7,6 +7,8 @@ import { newId } from "@/lib/id";
 import { notifyTenantMaintenanceUpdated, notifyTenantMaintenanceNoteAdded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { locateMaintenance } from "@/lib/maintenanceServer";
+import { roomRefLabel } from "@/lib/roomRefServer";
+import { assigneeLabel } from "@/lib/technicians";
 
 const schema = z.object({
   title: z.string().trim().min(1).optional(),
@@ -16,6 +18,10 @@ const schema = z.object({
   adminNote: z.string().trim().optional(),
   workerType: z.enum(["IN_HOUSE", "OUTSOURCED"]).optional(),
   assignedWorkerId: z.string().trim().optional(),
+  /** 外包 from 维修工名单 (docs/RULES.md 第 25 条): the contractor, and who under it ("" = the
+   * contractor itself). The name saved in `assignedTo` is built from these. */
+  contractorCode: z.string().trim().optional(),
+  contractorMemberCode: z.string().trim().optional(),
   invoiceDataUrl: z.string().min(1).optional(),
   cost: z.coerce.number().optional(),
   markCostPaid: z.boolean().optional(),
@@ -66,6 +72,25 @@ async function handlePATCH(
       ? { propertyId: place.propertyId, roomId: place.roomId, roomCode: place.roomCode, area: place.area, contractId: place.contractId, tenantId: place.tenantId, tenantName: place.tenantName }
       : null;
 
+  // 外包 picked from 维修工名单: check the worker really is under that contractor, and save the
+  // name with it so the job still reads right if the contractor later leaves the list.
+  let outsourced: { contractorId: string | null; contractorMemberId: string | null; assignedTo?: string } | null = null;
+  if (d.contractorCode !== undefined) {
+    if (!d.contractorCode) {
+      outsourced = { contractorId: null, contractorMemberId: null };
+    } else {
+      const c = await prisma.repairContractor.findUnique({ where: { contractorCode: d.contractorCode }, include: { members: true } });
+      if (!c) return NextResponse.json({ success: false, message: "维修工名单里找不到这个 Contractor" }, { status: 400 });
+      const m = d.contractorMemberCode ? c.members.find((x) => x.memberCode === d.contractorMemberCode) : null;
+      if (d.contractorMemberCode && !m) {
+        return NextResponse.json({ success: false, message: `这个人不在 ${c.name} 下面` }, { status: 400 });
+      }
+      outsourced = { contractorId: c.id, contractorMemberId: m?.id ?? null, assignedTo: assigneeLabel(c.name, m?.name) };
+    }
+  } else if (d.workerType === "IN_HOUSE") {
+    outsourced = { contractorId: null, contractorMemberId: null };
+  }
+
   let invoiceUrl: string | undefined;
   if (d.invoiceDataUrl) {
     try {
@@ -92,6 +117,7 @@ async function handlePATCH(
       ...(d.cost !== undefined ? { cost: d.cost } : {}),
       ...(d.markCostPaid ? { costPaidAt: new Date() } : {}),
       ...(moveTo ?? {}),
+      ...(outsourced ?? {}),
     },
   });
 
@@ -106,7 +132,7 @@ async function handlePATCH(
     const propertyId = reqRow.propertyId ?? reqRow.contract?.room.propertyId ?? null;
     if (finalCost && finalCost > 0 && propertyId) {
       const workerType = d.workerType ?? reqRow.workerType;
-      const assignedTo = d.assignedTo !== undefined ? d.assignedTo : reqRow.assignedTo;
+      const assignedTo = outsourced?.assignedTo ?? (d.assignedTo !== undefined ? d.assignedTo : reqRow.assignedTo);
       const now = new Date();
       await prisma.expense.create({
         data: {
@@ -117,7 +143,7 @@ async function handlePATCH(
           amount: finalCost,
           periodMonth: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
           expenseDate: now,
-          notes: `报修单 ${reqRow.requestCode} (${reqRow.roomCode}) — ${workerType === "OUTSOURCED" ? "外包" : "员工"}: ${assignedTo ?? "-"}`,
+          notes: `报修单 ${reqRow.requestCode} (${await roomRefLabel(reqRow.roomCode)}) — ${workerType === "OUTSOURCED" ? "外包" : "员工"}: ${assignedTo ?? "-"}`,
           recordedBy: user.name,
         },
       });

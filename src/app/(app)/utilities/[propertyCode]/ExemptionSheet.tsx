@@ -84,7 +84,7 @@ export default function ExemptionSheet({
     <Sheet open={!!tenancy} onClose={onClose} title={
         tenancy ? (
           <>
-            {tenancy.roomCode} <RoomRef roomCode={tenancy.roomCode} className="align-middle" /> {t(`${tenancy.tenantName} 的豁免`, `${tenancy.tenantName} — exemptions`)}
+            <RoomRef roomCode={tenancy.roomCode} className="align-middle" fallback /> {t(`${tenancy.tenantName} 的豁免`, `${tenancy.tenantName} — exemptions`)}
           </>
         ) : (
           ""
