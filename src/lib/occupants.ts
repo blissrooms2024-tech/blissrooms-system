@@ -16,7 +16,8 @@ export function occupantsError(v: unknown): string | null {
 }
 
 /** Contract statuses where the tenant can see the contract and lives (or is about to live) there. */
-const LIVE = new Set(["PENDING_SIGN", "ACTIVE", "EXPIRING"]);
+export const OCCUPANTS_ASK_STATUSES = ["PENDING_SIGN", "ACTIVE", "EXPIRING"] as const;
+const LIVE = new Set<string>(OCCUPANTS_ASK_STATUSES);
 
 /** The tenant still has to tell us how many people live in the room: a room contract (not
  * 只租车位), still live, and nobody has confirmed the number yet. */

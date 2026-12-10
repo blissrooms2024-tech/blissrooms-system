@@ -1182,3 +1182,20 @@ export async function notifyApproversPurchaseOverBudget(
     await send(a.email, `Bliss Rooms — 采购超出预算：${p.title}（${p.purchaseCode}）`, html, "PurchaseOverBudget", p.purchaseCode, triggeredBy);
   }
 }
+
+/** 几个人住 (docs/RULES.md 第 22 条): ask a tenant once to say how many people live in their
+ * room(s). relatedId lists the contract codes, so each contract is only ever asked once. */
+export async function askTenantOccupants(tenant: { name: string; email: string }, rooms: { contractCode: string; roomRef: string }[], triggeredBy: string) {
+  const list = rooms.map((r) => `<li>${r.roomRef}</li>`).join("");
+  const html = wrap(
+    "How Many People Live in Your Room?",
+    `<p>Hi ${tenant.name},</p>
+     <p>Please tell us how many people live in your room. The unit's electricity is sometimes shared by the number of people, so we need this to bill everyone fairly.</p>
+     <ul>${list}</ul>
+     <p>Log in and answer on your home page — it takes a few seconds. You only need to do this once.</p>
+     <p><a href="${APP_URL}/my-home" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Answer Now</a></p>
+     <p style="color:#555;">请登入系统，在首页填「这间房住几个人」，只需要填一次。</p>`
+  );
+  return send(tenant.email, "Bliss Rooms — How many people live in your room?", html, OCCUPANTS_ASK_LOG, rooms.map((r) => r.contractCode).join(","), triggeredBy);
+}
+export const OCCUPANTS_ASK_LOG = "OccupantsAsk";

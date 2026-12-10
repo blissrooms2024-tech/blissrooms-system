@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { todayMY } from "@/lib/tenure";
 import { DUE_SOON_DAYS, LIVE_CONTRACT_STATUSES, dueReminderFor, daysOverdue, type ReminderSlot } from "@/lib/lateFees";
 import { sendPaymentReminders } from "@/lib/dueReminders";
+import { emailOccupantsAsks } from "@/lib/occupantsAskServer";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -36,5 +37,7 @@ export async function GET(req: NextRequest) {
     const r = await sendPaymentReminders(ids, kind, "system-cron");
     out[kind] = { sent: r.sent, skipped: r.skipped };
   }
-  return NextResponse.json({ success: true, slot, today, ...out });
+  // 几个人住 not confirmed yet → ask the tenant by email, once per contract (RULES 第 22 条).
+  const occupantsAsk = slot === "MORNING" ? await emailOccupantsAsks("system-cron") : undefined;
+  return NextResponse.json({ success: true, slot, today, ...out, occupantsAsk });
 }
