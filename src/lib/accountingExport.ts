@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
+import { inIncomeRange, incomeWhere } from "@/lib/incomeMonth";
 import { computePnl } from "@/lib/pnl";
 import { roomRef, unitRef } from "@/lib/roomRef";
 import { myDay } from "@/lib/tenure";
@@ -45,7 +46,7 @@ function sheet(wb: ExcelJS.Workbook, name: string, title: string, header: string
 export async function buildAccountingWorkbook(from: string, to: string, label: string): Promise<ArrayBuffer> {
   const { start, end } = rangeBounds(from, to);
 
-  const [rooms, payments, expenses, depositRows, commissions, jobs, pnl] = await Promise.all([
+  const [rooms, fetchedPayments, expenses, depositRows, commissions, jobs, pnl] = await Promise.all([
     prisma.room.findMany({
       select: {
         roomCode: true,
@@ -53,8 +54,9 @@ export async function buildAccountingWorkbook(from: string, to: string, label: s
         property: { select: { propertyCode: true, name: true, building: { select: { code: true } }, info: { select: { unitNo: true } } } },
       },
     }),
+    // 房租、车位 by the bill's month, the rest by the day paid (lib/incomeMonth) — same as P&L.
     prisma.payment.findMany({
-      where: { status: "Paid", paidDate: { gte: start, lt: end } },
+      where: incomeWhere(from, to),
       select: {
         paymentCode: true,
         type: true,
@@ -115,6 +117,7 @@ export async function buildAccountingWorkbook(from: string, to: string, label: s
     }),
     computePnl(from, to),
   ]);
+  const payments = fetchedPayments.filter((p) => inIncomeRange(p, from, to));
 
   const refOf = new Map(
     rooms.map((r) => [
@@ -140,7 +143,7 @@ export async function buildAccountingWorkbook(from: string, to: string, label: s
   const rc = sheet(
     wb,
     "收款明细 Receipts",
-    `收款明细 ${label}（已确认的收款，按收款日期）`,
+    `收款明细 ${label}（已确认的收款；房租、车位按账单月份，其他按收款日期）`,
     ["收款日期 Date", "编号 Ref", "合同 Contract", "Room code", "租客 Tenant", "项目 Item", "月份 Period", "分类 Class", "方式 Method", "金额 Amount"],
     [13, 14, 12, 14, 24, 16, 10, 20, 18, 13],
     [9]

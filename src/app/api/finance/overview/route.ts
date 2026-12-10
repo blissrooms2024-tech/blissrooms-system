@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { inIncomeRange, incomeWhere } from "@/lib/incomeMonth";
 import { getCurrentUser } from "@/lib/auth/session";
 import { paymentTypeLabel, expenseCategoryLabel } from "@/lib/config";
 import { bookedLegacyRefs } from "@/lib/pnl";
@@ -54,9 +55,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, message: "period 要是 month / year / all" }, { status: 400 });
   }
 
-  const [payments, rooms, properties, paidCommissions, paidMaintenance, expenses] = await Promise.all([
+  const fromM = period === "month" ? month : period === "year" ? `${year}-01` : null;
+  const toM = period === "month" ? month : period === "year" ? `${year}-12` : null;
+  const [fetched, rooms, properties, paidCommissions, paidMaintenance, expenses] = await Promise.all([
     prisma.payment.findMany({
-      where: { status: "Paid", ...(rangeStart && rangeEnd ? { paidDate: { gte: rangeStart, lt: rangeEnd } } : {}) },
+      // 房租、车位 by the bill's month, the rest by the day paid (lib/incomeMonth).
+      where: incomeWhere(fromM, toM),
       select: {
         type: true,
         amountPaid: true,
@@ -118,6 +122,7 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  const payments = fetched.filter((p) => inIncomeRange(p, fromM, toM));
   const roomToProperty = new Map(rooms.map((r) => [r.roomCode, r.propertyId]));
 
   // --- Income transaction list (for reconciling against the bank statement line by line) ----

@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { isDepositLiabilityType } from "@/lib/config";
+import { incomeMonth, incomeWhere } from "@/lib/incomeMonth";
 
 /**
  * Company P&L, per unit and per month.
  *
- * Revenue  = Paid payments by paidDate, excluding deposit-type money (DEPOSIT / UTILITIES /
+ * Revenue  = Paid payments by lib/incomeMonth (房租、车位 by the bill's month, the rest by paidDate), excluding deposit-type money (DEPOSIT / UTILITIES /
  *            ACCESS_CARD / CREDIT — held in trust, same rule as the Revenue Report).
  * Costs    = - fixed owner rent for master-leased units, per month the lease runs
  *            - landlord's share for units managed for a landlord (revenue × (1 − fee rate))
@@ -130,8 +131,8 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     }),
     prisma.room.findMany({ select: { roomCode: true, propertyId: true, isCarpark: true } }),
     prisma.payment.findMany({
-      where: { status: "Paid", paidDate: { gte: rangeStart, lt: rangeEnd } },
-      select: { roomCode: true, type: true, amountPaid: true, paidDate: true, contract: { select: { carparkRoomId: true } } },
+      where: incomeWhere(fromMonth, toMonth),
+      select: { roomCode: true, type: true, amountPaid: true, paidDate: true, periodMonth: true, method: true, contract: { select: { carparkRoomId: true } } },
     }),
     prisma.expense.findMany({
       where: { periodMonth: { in: months } },
@@ -192,11 +193,12 @@ export async function computePnl(fromMonth: string, toMonth: string) {
 
   // Revenue
   for (const p of payments) {
-    if (!p.paidDate || isDepositLiabilityType(p.type)) continue;
+    const month = incomeMonth(p);
+    if (!month || !months.includes(month) || isDepositLiabilityType(p.type)) continue;
     const room = roomInfo.get(p.roomCode);
     const unit = room?.propertyId ?? UNASSIGNED;
     const key: RevenueKey = p.type === "RENTAL" ? (room?.isCarpark ? "CARPARK" : "RENTAL") : p.type === "CARPARK" ? "CARPARK" : "OTHER";
-    cell(unit, monthOf(p.paidDate)).revenue[key] += Number(p.amountPaid);
+    cell(unit, month).revenue[key] += Number(p.amountPaid);
   }
 
   // Owner rent (master lease), only for months the lease is running
