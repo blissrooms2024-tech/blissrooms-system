@@ -1278,7 +1278,7 @@ test("几个人住：开合同一定要选；租客填一次，之后只有 Admi
   assert.equal(canSetOccupants("TENANT", false, false), false);
   assert.equal(canSetOccupants("ADMIN", false, true), true);
   assert.equal(canSetOccupants("AGENT", false, false), false);
-
+});
 
 // 第 6 条 — Agent 佣金 按人发放 + Receipt
 
