@@ -420,6 +420,11 @@ model Contract {
   /// How many people live in the room under this contract — only used when a unit's shared
   /// electricity / washer-dryer usage is split by headcount instead of by room.
   occupants Int @default(1)
+  /// When the number above was confirmed (picked on the new-contract form, answered once by
+  /// the tenant, or set by Admin). Null = never asked — still the default 1 (RULES 第 22 条).
+  occupantsConfirmedAt DateTime?
+  /// Who confirmed it (name).
+  occupantsConfirmedBy String?
 
   payments            Payment[]
   commissions         Commission[]

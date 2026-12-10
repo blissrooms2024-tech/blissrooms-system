@@ -1259,3 +1259,23 @@ test("报修工钱：审核通过 + 填了工钱就算支出（像报销），�
   const paidEarly = maintenanceExpensePlan({ ...base, status: "IN_PROGRESS", resolvedAt: null, costPaidAt: new Date("2026-12-08T02:00:00Z") });
   assert.equal(paidEarly.book && paidEarly.month, "2026-12");
 });
+
+import { canSetOccupants, occupantsError, occupantsNeeded } from "@/lib/occupants";
+test("几个人住：开合同一定要选；租客填一次，之后只有 Admin 改（第 22 条）", () => {
+  assert.notEqual(occupantsError(""), null); // 没有默认，一定要选
+  assert.notEqual(occupantsError("0"), null);
+  assert.notEqual(occupantsError(11), null);
+  assert.notEqual(occupantsError("1.5"), null);
+  assert.equal(occupantsError("2"), null);
+  // 以前的合同没确认 → 问租客；车位、已经结束的不问
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE" }), true);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: new Date(), status: "ACTIVE" }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE", isCarpark: true }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "MOVED_OUT" }), false);
+  // 租客自己的合同填一次；填了只有 Admin 改
+  assert.equal(canSetOccupants("TENANT", true, false), true);
+  assert.equal(canSetOccupants("TENANT", true, true), false);
+  assert.equal(canSetOccupants("TENANT", false, false), false);
+  assert.equal(canSetOccupants("ADMIN", false, true), true);
+  assert.equal(canSetOccupants("AGENT", false, false), false);
+});

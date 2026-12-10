@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { loadContractMoney } from "@/lib/contractMoney";
+import { occupantsNeeded } from "@/lib/occupants";
 import { roomRefsFor } from "@/lib/roomRefServer";
 
 export async function GET() {
@@ -101,6 +102,9 @@ export async function GET() {
       openMaintenanceCount: openMaintenanceCount.get(c.id) ?? 0,
       warningLetterCount: warningLetterCount.get(c.id) ?? 0,
       pendingAmendmentCount: amendmentCount.get(c.id) ?? 0,
+      // 几个人住 — the tenant answers once (RULES 第 22 条).
+      occupants: c.occupants,
+      occupantsNeeded: occupantsNeeded({ occupantsConfirmedAt: c.occupantsConfirmedAt, status: c.status, isCarpark: c.room.isCarpark }),
       expiredDate: c.expiredDate,
       daysToExpiry,
       moveOutNoticeDate: c.moveOutNoticeDate,
