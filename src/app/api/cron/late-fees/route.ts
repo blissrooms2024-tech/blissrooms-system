@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { syncAllMaintenanceExpenses } from "@/lib/maintenanceExpense";
 import { newId } from "@/lib/id";
 import { PAYMENT_TYPE_LABELS, RENT_ARREARS } from "@/lib/config";
 import { notifyTenantLateFee, sendWarningLetter, notifyAdminsRentEscalation, notifyTenantBillOverdue } from "@/lib/mail";
@@ -28,6 +29,8 @@ export async function GET(req: NextRequest) {
   }
 
   const today = todayMY();
+  // Finished repairs not booked as expenses yet (docs/RULES.md 第 21 条) — a daily catch-up.
+  await syncAllMaintenanceExpenses().catch((e) => console.error("[late-fees] maintenance expense sync failed", e));
   const startOfTodayMY = new Date(`${today}T00:00:00+08:00`);
   const endOfTodayMY = new Date(startOfTodayMY.getTime() + DAY);
   // Stored like every other bill's due date: midnight UTC of that day.

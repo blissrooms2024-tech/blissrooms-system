@@ -1239,3 +1239,23 @@ test("收入算哪个月：房租、车位按账单月份，其他按收款日�
   assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, "2026-12", "2026-12"), true);
   assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, null, null), true);
 });
+
+import { maintenanceExpensePlan } from "@/lib/maintenanceExpense";
+test("报修工钱：审核通过 + 填了工钱就算支出（像报销），按完成那个月（第 21 条）", () => {
+  const base = { requestCode: "MR-0021", cost: 15, propertyId: "p1", costPaidAt: null, updatedAt: new Date("2026-12-10T02:00:00Z") };
+  // 已完成、还没出钱 → 算 12 月支出
+  const done = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-12-06T03:00:00Z") });
+  assert.equal(done.book && done.month, "2026-12");
+  assert.equal(done.book && done.amount, 15);
+  // 30/11 晚上 11 点（马来西亚）完成 → 11 月
+  const late = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-11-30T15:00:00Z") });
+  assert.equal(late.book && late.month, "2026-11");
+  // 还在处理 / 待审核 / 没填工钱 / RM0 / 没有单位 → 不算
+  assert.equal(maintenanceExpensePlan({ ...base, status: "PENDING_REVIEW", resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: 0, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: null, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", propertyId: null, resolvedAt: null }).book, false);
+  // 还没完成就先出钱 → 照旧算出钱那个月
+  const paidEarly = maintenanceExpensePlan({ ...base, status: "IN_PROGRESS", resolvedAt: null, costPaidAt: new Date("2026-12-08T02:00:00Z") });
+  assert.equal(paidEarly.book && paidEarly.month, "2026-12");
+});
