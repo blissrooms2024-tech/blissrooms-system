@@ -76,6 +76,8 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/rooms", roles: ["BOSS", "ADMIN", "AGENT"] },
   // 空房 Update (docs/RULES.md 第 28 条).
   { prefix: "/vacancy-update", roles: ["BOSS", "ADMIN"] },
+  // 佣金 Receipt (docs/RULES.md 第 6 条): an Agent only opens their own (the API checks).
+  { prefix: "/commission-receipts", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT"] },
   { prefix: "/contracts", roles: ["BOSS", "ADMIN", "AGENT"] },
 ];
 

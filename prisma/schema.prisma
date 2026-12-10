@@ -386,6 +386,9 @@ model Contract {
   commAmount Decimal?  @db.Decimal(10, 2)
   commStatus String?   @default("Pending")
   commPaidAt DateTime?
+  /// The 佣金 Receipt this commission was paid on (CommissionPayout.payoutCode, ACC261201).
+  /// docs/RULES.md 第 6 条.
+  commPayoutCode String?
 
   createdBy   String
   createdAt   DateTime  @default(now())
@@ -441,6 +444,7 @@ model Contract {
   @@index([agentId])
   @@index([tenantId])
   @@index([roomId])
+  @@index([commPayoutCode])
 }
 
 model Payment {
@@ -1467,4 +1471,27 @@ model OwnerReport {
 
   @@unique([ownerKey, month])
   @@index([month])
+}
+
+/// 佣金 Receipt (docs/RULES.md 第 6 条, lib/commissionPayout.ts): one transfer to one Agent for
+/// one or more commissions (Contract.commPayoutCode). Numbered ACC + yy + mm + nn by the payment
+/// month. The bank name and the last 4 digits of the account are copied at payment time.
+model CommissionPayout {
+  id            String   @id @default(cuid())
+  payoutCode    String   @unique
+  agentId       String
+  agentName     String
+  paidAt        DateTime
+  total         Decimal  @db.Decimal(12, 2)
+  method        String?
+  paidFrom      String?
+  slip          String?
+  bankName      String?
+  accountLast4  String?
+  createdById   String?
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([agentId])
+  @@index([paidAt])
 }

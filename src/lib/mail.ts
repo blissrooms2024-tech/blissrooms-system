@@ -1199,3 +1199,21 @@ export async function askTenantOccupants(tenant: { name: string; email: string }
   return send(tenant.email, "Bliss Rooms — How many people live in your room?", html, OCCUPANTS_ASK_LOG, rooms.map((r) => r.contractCode).join(","), triggeredBy);
 }
 export const OCCUPANTS_ASK_LOG = "OccupantsAsk";
+
+// --- Agent 佣金 Receipt (docs/RULES.md 第 6 条) ------------------------------------------------
+
+/** Commission paid out: one email per Receipt, with the link to view / print it. */
+export async function notifyAgentCommissionPaid(
+  agent: { name: string; email: string },
+  r: { payoutCode: string; paidAt: string; total: number; count: number },
+  triggeredBy: string
+) {
+  const html = wrap(
+    "Commission Paid",
+    `<p>Hi ${esc(agent.name)},</p>
+     <p>Your commission has been paid: <b>RM${r.total.toFixed(2)}</b> for ${r.count} ${r.count === 1 ? "contract" : "contracts"}, paid on ${fmtDate(r.paidAt)}.</p>
+     <p>Receipt <b>${esc(r.payoutCode)}</b> lists each contract. You can view, print or save it as PDF:</p>
+     <p><a href="${APP_URL}/commission-receipts/${encodeURIComponent(r.payoutCode)}" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">View Receipt</a></p>`
+  );
+  return send(agent.email, `Bliss Rooms — Commission paid RM${r.total.toFixed(2)} (${r.payoutCode})`, html, "CommissionPaid", r.payoutCode, triggeredBy);
+}
