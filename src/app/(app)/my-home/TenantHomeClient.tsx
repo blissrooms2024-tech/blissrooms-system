@@ -9,7 +9,6 @@ import Sheet from "@/components/Sheet";
 import TenantWifiCard from "@/components/TenantWifiCard";
 import { SupportList } from "@/components/SupportContact";
 import TenantSetup, { type SetupCard } from "@/components/TenantSetup";
-import OccupantsAsk from "@/components/OccupantsAsk";
 import { buildContractSteps } from "@/lib/contractSteps";
 import { RULES } from "@/lib/config";
 import QuickActions, { type Action } from "../dashboard/QuickActions";
@@ -52,8 +51,6 @@ interface Card extends SetupCard {
   daysToExpiry: number | null;
   moveOutNoticeDate: string | null;
   renewalRequestedAt: string | null;
-  /** 几个人住 not confirmed yet — asked once (RULES 第 22 条). */
-  occupantsNeeded?: boolean;
 }
 
 type Todo = { key: string; href: string; tone: "rose" | "amber"; text: string; sub?: string };
@@ -233,7 +230,6 @@ export default function TenantHomeClient({ name, userCode, hour, today }: { name
       </nav>
 
       <div className="mt-5 space-y-4 px-0.5 sm:px-3 md:px-6">
-        {cards && <OccupantsAsk contracts={cards} onDone={load} />}
         {cards && <TenantSetup cards={cards} userCode={userCode} />}
 
         <QuickActions
