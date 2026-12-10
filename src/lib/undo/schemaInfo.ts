@@ -109,6 +109,7 @@ export const MODEL_ORDER: readonly string[] = [
   "Expense",
   "ExpenseClaim",
   "OwnerReport",
+  "CommissionPayout",
   "RepairContractor",
   "RepairContractorMember",
   "MaintenanceRequest",

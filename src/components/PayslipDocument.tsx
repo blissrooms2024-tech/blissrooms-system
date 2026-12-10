@@ -22,7 +22,8 @@ export interface PayslipData {
   deductions: PayslipLine[];
 }
 
-const DOC_STYLE = `
+/** Shared with the 佣金 Receipt (CommissionReceiptDocument), so both print the same way. */
+export const DOC_STYLE = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 .docSheet{font-family:'Inter',Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#1a1a1a;}
 .docSheet .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px solid #0f2a5c;padding-bottom:14px;margin-bottom:18px;gap:16px;}

@@ -59,6 +59,7 @@ const SELECT = {
   commAmount: true,
   commStatus: true,
   commPaidAt: true,
+  commPayoutCode: true,
   bookingForfeitedAt: true,
   createdAt: true,
   room: { select: { roomCode: true, isCarpark: true } },

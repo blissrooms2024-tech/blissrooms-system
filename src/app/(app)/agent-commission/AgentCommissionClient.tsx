@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { fmtMoney } from "@/lib/format";
 import { useLanguage } from "@/components/LanguageProvider";
-import { PageTitle } from "@/components/PageUI";
+import { CardTitle, PageTitle } from "@/components/PageUI";
+import { ReceiptTable } from "../agent-commissions/PaymentOverview";
 
 interface ContractRow {
   contractCode: string;
@@ -22,6 +23,15 @@ export default function AgentCommissionClient() {
   const { t } = useLanguage();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
+  /** 佣金 Receipt — every payout to me (docs/RULES.md 第 6 条). */
+  const [receipts, setReceipts] = useState<Parameters<typeof ReceiptTable>[0]["receipts"]>(null);
+
+  useEffect(() => {
+    fetch("/api/commission-payouts")
+      .then((r) => r.json())
+      .then((d) => setReceipts(d.success ? d.receipts : []))
+      .catch(() => setReceipts([]));
+  }, []);
 
   useEffect(() => {
     fetch("/api/contracts/agent-dashboard")
@@ -107,6 +117,11 @@ export default function AgentCommissionClient() {
             </div>
           </>
         )}
+      </div>
+
+      <div className="card">
+        <CardTitle title={t("佣金 Receipt", "Commission receipts")} sub={t("每次发佣金的付款证明，可以打印 / 存 PDF", "Proof of each payout — print or save as PDF")} />
+        <ReceiptTable receipts={receipts} />
       </div>
     </div>
   );

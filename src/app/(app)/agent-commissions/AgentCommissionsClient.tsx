@@ -7,13 +7,20 @@ import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney as fmt } from "@/lib/format";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import RoomRef, { useCodeText } from "@/components/RoomRef";
+import PayByAgentSheet from "./PayByAgentSheet";
+import PaymentOverview from "./PaymentOverview";
 
 interface CommissionRow {
   contractCode: string;
   roomCode: string;
   tenantName: string;
+  agentId: string;
   agentName: string;
   agentUserCode: string;
+  /** 租约开始日 — 按人发放 ticks the ones that started by the end of last month. */
+  startDate: string | null;
+  /** The 佣金 Receipt it was paid on (docs/RULES.md 第 6 条). */
+  payoutCode: string | null;
   commAmount: number;
   /** Paid = 已发, Pending = 待发 (can be paid now), Waiting = 等入住/押金 (not yet). */
   commStatus: "Paid" | "Pending" | "Waiting";
@@ -41,9 +48,10 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
   const [agentFilter, setAgentFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [paying, setPaying] = useState<CommissionRow | null>(null);
-  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [paySaving, setPaySaving] = useState(false);
+  /** 按人发放 (docs/RULES.md 第 6 条): every payout — one, several or one Agent's lot — is one
+   *  transfer and one Receipt. `picked` = exactly these ticked; none = the default rule. */
+  const [sheet, setSheet] = useState<{ agentId: string; picked?: string[] } | null>(null);
+  const [reloadReceipts, setReloadReceipts] = useState(0);
   /** 改金额: the commission being changed by hand, and the amount typed so far. */
   const [editing, setEditing] = useState<CommissionRow | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -70,44 +78,14 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
     load();
   }, [load]);
 
-  async function payOne(contractCode: string) {
-    const res = await fetch(`/api/contracts/${contractCode}/pay-commission`, { method: "POST" });
-    const data = await res.json();
-    if (data.success) toast.success(data.message);
-    else toast.danger(data.message);
-    return data.success as boolean;
-  }
-
-  async function confirmPayOne() {
-    if (!paying) return;
-    setPaySaving(true);
-    try {
-      await payOne(paying.contractCode);
-    } finally {
-      setPaying(null);
-      setPaySaving(false);
-      load();
+  function payPicked(codes: string[]) {
+    const rows = (items ?? []).filter((c) => codes.includes(c.contractCode));
+    const agentIds = [...new Set(rows.map((c) => c.agentId))];
+    if (agentIds.length !== 1) {
+      toast.warning(t("一次只能发给同一个 Agent（一次转账 = 一张 Receipt）", "Pay one agent at a time (one transfer = one receipt)"));
+      return;
     }
-  }
-
-  async function confirmBulkPay() {
-    setPaySaving(true);
-    try {
-      const codes = [...selectedIds];
-      const results = await Promise.all(codes.map((c) => payOne(c)));
-      const okCount = results.filter(Boolean).length;
-      const failCount = results.length - okCount;
-      if (failCount === 0) {
-        toast.success(t(`✅ 已发放 ${okCount} 笔佣金`, `✅ Paid ${okCount} commissions`));
-      } else {
-        toast.danger(t(`发放了 ${okCount} 笔，${failCount} 笔失败`, `Paid ${okCount}, ${failCount} failed`));
-      }
-    } finally {
-      setBulkConfirmOpen(false);
-      setSelectedIds(new Set());
-      setPaySaving(false);
-      load();
-    }
+    setSheet({ agentId: agentIds[0], picked: codes });
   }
 
   function startEdit(c: CommissionRow) {
@@ -200,12 +178,14 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
       .join(t("、", ", "));
 
   return (
+    <div className="space-y-4">
+    <PaymentOverview rows={items} reload={reloadReceipts} canPay={canAct} onPayAgent={(agentId) => setSheet({ agentId })} />
     <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
       <h3 className="mb-2 text-base font-semibold text-brand">💰 {t("Agent 佣金", "Agent Commissions")}</h3>
       <p className="mb-3.5 text-xs leading-relaxed text-gray-500">
         {t(
-          "新合同自动算：合约月数 ÷ 12 × 月租（房租 + 车位；一年合约 = 1 个月租金）。公司开的、续约、旧合同没有佣金。租客做完入住检查、押金全部付清，才会变成「待发」。特别情况按「改金额」。发放时会自动记一笔支出，发了金额就锁住。",
-          "New contracts are worked out for you: months ÷ 12 × monthly rent, room + carpark (a 1-year contract = one month's rent); none for company, renewal or imported contracts. It becomes payable once the tenant has done the move-in check and paid every deposit. For special cases, use Change. Paying books a matching expense and locks the amount."
+          "新合同自动算：合约月数 ÷ 12 × 月租（房租 + 车位；一年合约 = 1 个月租金）。公司开的、续约、旧合同没有佣金。租客做完入住检查、押金全部付清，才会变成「待发」。特别情况按「改金额」。发放 = 按人发放：一次转账一张 Receipt，每一笔自动记支出，发了金额就锁住。",
+          "New contracts are worked out for you: months ÷ 12 × monthly rent, room + carpark (a 1-year contract = one month's rent); none for company, renewal or imported contracts. It becomes payable once the tenant has done the move-in check and paid every deposit. For special cases, use Change. Paying is per agent: one transfer, one receipt; each commission is booked as an expense and its amount locked."
         )}
       </p>
 
@@ -257,7 +237,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
         <div className="mb-3.5 flex flex-wrap items-center gap-2.5 rounded-lg bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
           <span className="font-semibold">{t(`已选 ${selectedIds.size} 笔`, `${selectedIds.size} selected`)}</span>
           <button
-            onClick={() => setBulkConfirmOpen(true)}
+            onClick={() => payPicked([...selectedIds])}
             className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
           >
             💰 {t("批量发放", "Pay Selected")}
@@ -305,6 +285,11 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                         {statusPill(c)}
                         <span className="text-xs text-gray-500">
                           {c.commStatus === "Paid" ? t(`${fmtDate(c.commPaidAt)} 发的`, `paid ${fmtDate(c.commPaidAt)}`) : howWorkedOut(c)}
+                          {c.payoutCode && (
+                            <Link href={`/commission-receipts/${c.payoutCode}`} className="ml-1.5 text-brand underline">
+                              {c.payoutCode}
+                            </Link>
+                          )}
                         </span>
                       </div>
                       {c.commStatus === "Waiting" && (
@@ -317,7 +302,7 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                       {canPay && (
                         <button
                           type="button"
-                          onClick={() => setPaying(c)}
+                          onClick={() => payPicked([c.contractCode])}
                           className="flex-1 rounded-xl bg-amber-500 py-2 text-sm font-semibold text-white hover:bg-amber-600"
                         >
                           💰 {t("发放", "Pay")}
@@ -397,12 +382,19 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
                         {statusPill(c)}
                         {c.commStatus === "Waiting" && <div className="mt-1 text-xs text-gray-600">{stillNeeds(c)}</div>}
                       </td>
-                      <td className="px-2.5 py-1.5 text-gray-600">{fmtDate(c.commPaidAt)}</td>
+                      <td className="px-2.5 py-1.5 text-gray-600">
+                        {fmtDate(c.commPaidAt)}
+                        {c.payoutCode && (
+                          <Link href={`/commission-receipts/${c.payoutCode}`} className="block text-xs text-brand hover:underline">
+                            {c.payoutCode}
+                          </Link>
+                        )}
+                      </td>
                       {canAct && (
                         <td className="whitespace-nowrap px-2.5 py-1.5">
                           {canPay && (
                             <button
-                              onClick={() => setPaying(c)}
+                              onClick={() => payPicked([c.contractCode])}
                               className="mr-1.5 rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
                             >
                               💰 {t("发放", "Pay")}
@@ -426,18 +418,6 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
           </div>
         </>
       )}
-
-      <ConfirmDialog
-        open={!!paying}
-        title={t("发放佣金", "Pay Commission")}
-        message={t(
-          `确定要发放 ${paying?.agentName} 的佣金 ${paying ? fmt(paying.commAmount) : ""} (合同 ${paying?.contractCode}) 吗？会自动记一笔支出，发放后金额不能再改。`,
-          `Pay ${paying?.agentName}'s commission ${paying ? fmt(paying.commAmount) : ""} (contract ${paying?.contractCode})? This books a matching Expense automatically, and the amount can't be changed afterward.`
-        )}
-        confirmLabel={paySaving ? t("处理中...", "Processing...") : t("确定发放", "Confirm Pay")}
-        onConfirm={confirmPayOne}
-        onCancel={() => setPaying(null)}
-      />
 
       <ConfirmDialog
         open={!!editing}
@@ -475,17 +455,21 @@ export default function AgentCommissionsClient({ canAct }: { canAct: boolean }) 
         onCancel={() => setEditing(null)}
       />
 
-      <ConfirmDialog
-        open={bulkConfirmOpen}
-        title={t("批量发放佣金", "Pay Selected Commissions")}
-        message={t(
-          `确定要发放这 ${selectedIds.size} 笔佣金吗？会各自记一笔支出，发放后金额不能再改。`,
-          `Pay these ${selectedIds.size} commissions? Each books its own matching Expense, and amounts can't be changed afterward.`
-        )}
-        confirmLabel={paySaving ? t("处理中...", "Processing...") : t("确定发放", "Confirm Pay")}
-        onConfirm={confirmBulkPay}
-        onCancel={() => setBulkConfirmOpen(false)}
-      />
+      {sheet && (
+        <PayByAgentSheet
+          rows={items}
+          agentId={sheet.agentId}
+          picked={sheet.picked}
+          onClose={() => setSheet(null)}
+          onPaid={() => {
+            setSheet(null);
+            setSelectedIds(new Set());
+            setReloadReceipts((n) => n + 1);
+            load();
+          }}
+        />
+      )}
+    </div>
     </div>
   );
 }

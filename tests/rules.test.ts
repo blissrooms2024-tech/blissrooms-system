@@ -1239,3 +1239,41 @@ test("收入算哪个月：房租、车位按账单月份，其他按收款日�
   assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, "2026-12", "2026-12"), true);
   assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, null, null), true);
 });
+
+
+// 第 6 条 — Agent 佣金 按人发放 + Receipt
+
+test("佣金 Receipt 编号：ACC + 年 + 月 + 那个月第几张，月份按付款日期", async () => {
+  const { payoutCode, payoutPrefix } = await import("@/lib/commissionPayout");
+  assert.equal(payoutCode("2026-12-10", 1), "ACC261201");
+  assert.equal(payoutCode("2027-01-05", 3), "ACC270103");
+  assert.equal(payoutPrefix("2026-12-31"), "ACC2612");
+  assert.equal(payoutCode("2026-12-10", 100), "ACC2612100");
+});
+
+test("按人发放：默认勾租约开始日在上个月底或以前的", async () => {
+  const { tickedByDefault, lastMonthEnd } = await import("@/lib/commissionPayout");
+  assert.equal(lastMonthEnd("2026-12-10"), "2026-11-30");
+  assert.equal(lastMonthEnd("2027-03-01"), "2027-02-28");
+  assert.equal(lastMonthEnd("2027-01-15"), "2026-12-31");
+  assert.equal(tickedByDefault("2026-11-30", "2026-12-10"), true);
+  assert.equal(tickedByDefault("2026-10-15", "2026-12-10"), true);
+  assert.equal(tickedByDefault("2026-12-01", "2026-12-10"), false);
+  assert.equal(tickedByDefault(null, "2026-12-10"), false);
+});
+
+test("佣金 Receipt：一次发放一张，合计到仙；户口只印最后 4 位；Boss / Admin 发，会计只看", async () => {
+  const { payoutTotal, accountLast4, canPayCommissions, canSeeAllReceipts } = await import("@/lib/commissionPayout");
+  assert.equal(payoutTotal([700, 800]), 1500);
+  assert.equal(payoutTotal([0.1, 0.2]), 0.3);
+  assert.equal(accountLast4("5123 4567 8901"), "8901");
+  assert.equal(accountLast4("1148-4207-0559"), "0559");
+  assert.equal(accountLast4(""), null);
+  assert.equal(accountLast4(null), null);
+  assert.equal(canPayCommissions({ role: "ADMIN" }), true);
+  assert.equal(canPayCommissions({ role: "BOSS" }), true);
+  assert.equal(canPayCommissions({ role: "ACCOUNTANT" }), false);
+  assert.equal(canPayCommissions({ role: "AGENT" }), false);
+  assert.equal(canSeeAllReceipts({ role: "ACCOUNTANT" }), true);
+  assert.equal(canSeeAllReceipts({ role: "AGENT" }), false);
+});

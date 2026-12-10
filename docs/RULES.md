@@ -99,7 +99,7 @@
 - **不要用 `Contract.totalOutstanding`**：那是签约当天的快照（印在合约上），不是现在还欠多少
 - **取消 + 没收 Booking**（`isBookingForfeited`、`src/lib/forfeit.ts`）：租客入住前取消，已经收到的钱没收、不退；那张合同 总款 = 已收、还欠 = 0，没付的账单一起取消（不罚迟交、不发警告信）
 
-## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`
+## 6. Agent 佣金 — `src/lib/commission.ts`、`src/lib/commissions.ts`、`src/lib/commissionPayout.ts`（发放、Receipt）
 
 - 佣金 = 合约月数 ÷ 12 × 月租，**月租 = 房租 + 车位**（`autoCommission`、`commissionRent`；12 个月 = 1 个月租金；6 个月 = 一半；3 个月 = 3/12）
   - 例：房租 RM750 + 车位 RM150，租 12 个月 → 佣金 RM900；6 个月 → RM450
@@ -122,6 +122,22 @@
 | 按之前先看：收了多少（没收）、几张没付的账单会取消、Agent 佣金多少 | `forfeitPlan` | 房租 RM750 + 车位 RM150，收了 RM750 → 没收 RM750，Agent 佣金 RM450 待发 |
 | 合同变「已终止」，房间放回空房；按错可以在活动记录「恢复」 | — | |
 | 寄正式通知（email）给租客和 Agent：取消日期、没收多少（引用合约的 Earnest Deposit 条款）、不用再付；Agent 那封写佣金多少。公司开的合同不寄 Agent；已经寄出的 email「恢复」也收不回来 | `notifyTenantBookingForfeited`、`notifyAgentBookingForfeited`（`src/lib/mail.ts`） | |
+
+
+**发放 + 佣金 Receipt**（Chloe 10/12/2026 定）— `src/lib/commissionPayout.ts`、`src/lib/commissionPayoutServer.ts`（`payCommissions`）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 谁可以发：Boss、Admin；会计只能看 | `canPayCommissions`、`canSeeAllReceipts` | |
+| **按人发放**：选一个 Agent，列出他全部「待发」；默认勾**租约开始日在上个月底或以前**的，可以自己加勾、取消勾 | `tickedByDefault` | 10/12/2026 发：开始 30/11 的默认勾，1/12 的不勾 |
+| 一次只发给同一个 Agent；**一次发放 = 1 次转账 = 1 张 Receipt**。原本的「发放」「批量发放」也走这个（只发一笔也有 Receipt） | `payCommissions` | 上个月 2 间房 RM700 + RM800 → 1 张 Receipt RM1,500 |
+| 付款日期必填（不能是还没到的日子）；方式、户口、转账截图可不填 | — | |
+| 每一笔：锁金额、变「已发」、发放日期 = 付款日期、记在那张 Receipt 上（`Contract.commPayoutCode`）、自动记一笔 COMMISSION 支出（P&L 月份 = 付款日期的月份，备注写 Receipt 编号） | `payCommissions` | |
+| **Receipt 编号** = ACC + 年 2 位 + 月 2 位 + 那个月第几张 2 位，月份按付款日期；号码不会再用（撤销了也不收回） | `payoutCode` | 2026 年 12 月第 1 张 = ACC261201；2027 年 1 月第 3 张 = ACC270103 |
+| Receipt 写：编号、付款日期、付给谁（Agent 名字、银行、户口**只印最后 4 位**）、每一笔（合同、Room code、租期、月租、佣金）、合计、付款方式。打印照 Payslip 的格式 | `accountLast4`、`loadReceipt` | 户口 5123 4567 8901 → **** 8901 |
+| 发放后 email 给 Agent（有 Receipt 链接）；Agent 在「我的佣金」看自己的全部 Receipt；Boss / Admin / 会计看全部 | `notifyAgentCommissionPaid` | |
+| 「Agent 佣金」页最上面 **Payment Overview**：每个 Agent 一行（待发、等入住/押金、本月已发、今年已发），下面 Receipt 列表可以按 Agent、月份筛选 | — | |
+| **撤销**：Boss / Admin 在活动记录按「恢复」→ 那张 Receipt 拿掉、佣金回到待发、支出删掉（email 收不回来） | `withActivity` | |
 
 ## 7. 快到期 — `RULES.EXPIRING_SOON_DAYS`（`src/lib/config.ts`）
 
