@@ -188,7 +188,7 @@ export default function OpenRentalBillCard() {
                 className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-100"
                 title={t("点一下带入下面的表单", "Click to fill the form below")}
               >
-                {g.billType === "CARPARK" ? "🚗" : "🏠"} {g.roomCode} <RoomRef roomCode={g.roomCode} /> · {g.tenantName}
+                {g.billType === "CARPARK" ? "🚗" : "🏠"} <RoomRef roomCode={g.roomCode} fallback /> · {g.tenantName}
               </button>
             ))}
           </div>

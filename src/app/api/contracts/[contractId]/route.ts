@@ -11,6 +11,8 @@ import { notifyTenantBillCreated } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { describeChanges, parseChanges } from "@/lib/amendments";
 import { myDay } from "@/lib/tenure";
+import { agreementRoomCode } from "@/lib/roomRef";
+import { roomRefsFor } from "@/lib/roomRefServer";
 import { prorataAllowed } from "@/lib/contractDefaults";
 
 const PRORATA_NOTE = "Pro-rata 租金 (提前入住)";
@@ -89,6 +91,17 @@ export async function GET(
   // this route alone still used the static move-in-time totalOutstanding snapshot).
   const { totalDue, totalPaid, totalOutstanding } = computeBillBreakdown(contract, payments, contract.room.isCarpark);
 
+  // The room code the agreement prints (docs/RULES.md 第 10 条): signed before 9/12/2026 → the
+  // code it was signed with (the system code); otherwise the Room code. A paper-signed contract
+  // brought in without a signature counts as signed when it was brought in.
+  const carparkSystemCode = contract.room.isCarpark ? contract.room.roomCode : (contract.carparkRoom?.roomCode ?? null);
+  const printedRefs = await roomRefsFor([contract.room.roomCode, carparkSystemCode]);
+  const signedDay = contract.tenantSignDate
+    ? myDay(contract.tenantSignDate)
+    : ["DRAFT", "PENDING_APPROVE", "PENDING_SIGN"].includes(contract.status)
+      ? null
+      : myDay(contract.createdAt);
+
   const { agent, room: roomWithProperty, ...rest } = contract;
   // The page links back to the unit (楼盘 › unit › room breadcrumb) and shows the unit's
   // 注意事项, both keyed by the unit's code, so it rides along flat on the room.
@@ -121,6 +134,8 @@ export async function GET(
       // The 10-notice appendix now lives in 入住指南. Only contracts the tenant already signed
       // under the old flow (no click-to-sign evidence) keep showing it, exactly as they signed it.
       _showAppendix: !!contract.tenantSignature && !signEvidence,
+      _agreementRoomCode: agreementRoomCode(signedDay, contract.room.roomCode, printedRefs.get(contract.room.roomCode)),
+      _agreementCarparkCode: carparkSystemCode ? agreementRoomCode(signedDay, carparkSystemCode, printedRefs.get(carparkSystemCode)) : null,
       _expiryAmended: signedAmendments.some((a) => !!parseChanges(a.changes).expiry),
       amendments: signedAmendments.map((a) => {
         const ch = parseChanges(a.changes);

@@ -156,8 +156,8 @@ export default function CodeCheckSheet({ onClose, onPlace, onChanged }: { onClos
 
           <p className="text-xs leading-relaxed text-gray-500">
             {t(
-              "Room code = 楼盘代号 + 单位号码 + 房间号，例 PXC + 25-03 + 05 = PXC250305。合同、报销、维修都用它。代号设了就固定，要改会先提醒影响几间房、几张合同。",
-              "Room code = building code + unit number + room number, e.g. PXC + 25-03 + 05 = PXC250305. Contracts, claims and repairs all use it. Codes are fixed once set — changing one tells you first how many rooms and contracts it touches."
+              "Room code = 楼盘代号-单位号码-房间号，例 PXC + 25-03 + 05 = PXC-2503-05。合同、报销、维修、佣金都用它。代号设了就固定，要改会先提醒影响几间房、几张合同。",
+              "Room code = building code-unit number-room number, e.g. PXC + 25-03 + 05 = PXC-2503-05. Contracts, claims, repairs and commissions all use it. Codes are fixed once set — changing one tells you first how many rooms and contracts it touches."
             )}
           </p>
 
@@ -243,7 +243,7 @@ export default function CodeCheckSheet({ onClose, onPlace, onChanged }: { onClos
               <h3 className="text-[13px] font-semibold text-gray-800">{t("Room code 重复", "Room codes used twice")}</h3>
               <ul className="mt-1 space-y-0.5 text-xs text-gray-700">
                 {c.sameRoomCode.map((g) => (
-                  <li key={g.ref}>
+                  <li key={g.key}>
                     <b className="font-mono">{g.ref}</b>：{g.rooms.join("、")}
                   </li>
                 ))}

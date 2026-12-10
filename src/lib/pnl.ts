@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { isDepositLiabilityType } from "@/lib/config";
 import { incomeMonth, incomeWhere } from "@/lib/incomeMonth";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 /**
  * Company P&L, per unit and per month.
@@ -164,6 +165,9 @@ export async function computePnl(fromMonth: string, toMonth: string) {
   ]);
 
   const booked = bookedLegacyRefs(bookedNotes);
+  // Detail lines name the room by its Room code (PXC-2503-05). docs/RULES.md 第 10 条.
+  const shownRoom = await roomRefsFor([...expenses.map((e) => e.room?.roomCode), ...maintenance.map((m) => m.roomCode)]);
+  const roomName = (c: string) => shownRoom.get(c) ?? c;
   const roomInfo = new Map(rooms.map((r) => [r.roomCode, r]));
   const propById = new Map(properties.map((p) => [p.id, p]));
 
@@ -224,7 +228,7 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     addLine(unit, {
       key: e.category,
       label: e.customLabel ?? "",
-      ref: e.expenseCode + (e.room ? ` · ${e.room.roomCode}` : ""),
+      ref: e.expenseCode + (e.room ? ` · ${roomName(e.room.roomCode)}` : ""),
       date: e.expenseDate.toISOString().slice(0, 10),
       amount: Number(e.amount),
       notes: e.notes,
@@ -240,7 +244,7 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     addLine(unit, {
       key: "LEGACY_MAINTENANCE",
       label: m.title,
-      ref: `${m.requestCode} · ${m.roomCode}`,
+      ref: `${m.requestCode} · ${roomName(m.roomCode)}`,
       date: m.costPaidAt.toISOString().slice(0, 10),
       amount: Number(m.cost),
       notes: null,

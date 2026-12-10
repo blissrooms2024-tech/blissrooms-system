@@ -34,6 +34,7 @@ import {
   IconBox,
   IconDoorIn,
   IconHeadset,
+  IconIdCard,
 } from "./icons";
 
 export type NavIcon = ComponentType<{ size?: number; className?: string }>;
@@ -106,16 +107,19 @@ export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: To
   "/dashboard": meta(IconHome, "tenancy"),
   "/units": meta(IconBuilding, "property"),
   "/rooms": meta(IconBed, "property"),
+  "/vacancy-update": meta(IconMegaphone, "property"),
   "/contracts": meta(IconContract, "tenancy"),
   "/contracts/new": meta(IconSignature, "tenancy"),
   "/contracts/renewal": meta(IconRefresh, "tenancy"),
   "/maintenance": meta(IconWrench, "tenancy"),
+  "/technicians": meta(IconIdCard, "tenancy"),
   "/setups": meta(IconListCheck, "property"),
   "/purchases": meta(IconBox, "property"),
   "/warning-letters": meta(IconAlert, "tenancy"),
   "/vouchers": meta(IconTicket, "tenancy"),
   "/finance": meta(IconPie, "money"),
   "/pnl": meta(IconTrend, "money"),
+  "/owner-reports": meta(IconReceipt, "money"),
   "/accounting": meta(IconChart, "money"),
   "/revenue-report": meta(IconChart, "money"),
   "/payments/review": meta(IconWallet, "payments"),

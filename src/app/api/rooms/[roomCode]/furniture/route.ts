@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { withActivity } from "@/lib/activity";
 import { cleanFurniture, readFurniture } from "@/lib/roomFurniture";
+import { roomRefLabel } from "@/lib/roomRefServer";
 
 /** GET /api/rooms/[roomCode]/furniture — the room's furniture list and who confirmed it.
  * Boss / Admin / Agent (Agents show rooms to tenants). */
@@ -59,11 +60,12 @@ async function handlePUT(req: NextRequest, { params }: { params: Promise<{ roomC
       furnitureConfirmedBy: parsed.data.confirm ? user.name : null,
     },
   });
+  const shown = await roomRefLabel(roomCode);
   return NextResponse.json({
     success: true,
     message: parsed.data.confirm
-      ? `✅ ${roomCode} 家具已确认（${cleaned.items.length} 样）`
-      : `${roomCode} 家具已保存（${cleaned.items.length} 样，还没确认）`,
+      ? `✅ ${shown} 家具已确认（${cleaned.items.length} 样）`
+      : `${shown} 家具已保存（${cleaned.items.length} 样，还没确认）`,
   });
 }
 

@@ -102,6 +102,16 @@ export function agentSeesExpiring(expiredDate: string, state: RenewalState, toda
   return state === "MOVING_OUT" || left <= RULES.EXPIRING_SOON_DAYS;
 }
 
+/**
+ * The 楼盘 page's 快到期 mark for Boss / Admin (docs/RULES.md 第 7 条): the contract ends within
+ * RULES.EXPIRING_SOON_DAYS (today is day 0) and its renewal contract isn't open yet — the same
+ * contracts the dashboard lists as 60 天内到期.
+ */
+export function staffSeesExpiring(expiredDate: string, renewalOpened: boolean, today: string): boolean {
+  const left = daysBetween(today, expiredDate);
+  return !renewalOpened && left >= 0 && left <= RULES.EXPIRING_SOON_DAYS;
+}
+
 export interface FollowUpInput {
   status: string;
   method?: string | null;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useT } from "@/components/LanguageProvider";
+import { useCodeText } from "@/components/RoomRef";
 import { contractExpiry, monthsBetween, myDay } from "@/lib/tenure";
 import { autoCommission, autoCommissionApplies, type CommissionTerms } from "@/lib/commission";
 import { fmtMoney } from "@/lib/format";
@@ -24,6 +25,7 @@ export default function EditContractModal({
 }) {
   const toast = useToast();
   const t = useT();
+  const codeText = useCodeText();
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [utils, setUtils] = useState({ electric: false, aircond: false, dryer: false });
   const [message, setMessage] = useState("");
@@ -239,7 +241,7 @@ export default function EditContractModal({
                 <option value="">-- {t("没有车位", "No Carpark")} --</option>
                 {vacantCarparks.map((r) => (
                   <option key={r.roomCode} value={r.roomCode}>
-                    {r.roomCode} ({r.propertyName})
+                    {codeText.roomLabel(r.roomCode)} ({r.propertyName})
                   </option>
                 ))}
               </select>

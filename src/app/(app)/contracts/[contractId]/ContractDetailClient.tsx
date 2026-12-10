@@ -12,7 +12,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import ContractActions, { type ActionableContract } from "../ContractActions";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 import { monthsBetween, myDay } from "@/lib/tenure";
 import AmendmentsPanel from "./AmendmentsPanel";
 import RemoveProrataNotice from "./RemoveProrataNotice";
@@ -74,6 +74,7 @@ interface ContractDetail extends ActionableContract {
 
 export default function ContractDetailClient({ contractId, role, userId }: { contractId: string; role: string; userId?: string }) {
   const { locale, t } = useLanguage();
+  const codeText = useCodeText();
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [error, setError] = useState("");
 
@@ -135,9 +136,9 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
           ...(contract.room.propertyCode
             ? [
                 { label: contract.room.propertyName, href: `/units/${contract.room.propertyCode}?tab=contracts` },
-                { label: contract.room.roomCode, href: `/rooms/${contract.room.roomCode}` },
+                { label: codeText.roomLabel(contract.room.roomCode), href: `/rooms/${contract.room.roomCode}` },
               ]
-            : [{ label: contract.room.roomCode, href: `/rooms/${contract.room.roomCode}` }]),
+            : [{ label: codeText.roomLabel(contract.room.roomCode), href: `/rooms/${contract.room.roomCode}` }]),
           { label: c.contractCode },
         ]}
       />
@@ -176,15 +177,15 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <Info label={t("房间", "Room")}>
             <Link href={`/rooms/${c.room.roomCode}`} className="text-brand hover:underline">
-              {c.room.roomCode} <RoomRef roomCode={c.room.roomCode} />
+              <RoomRef roomCode={c.room.roomCode} fallback />
             </Link>
           </Info>
           <Info label={t("楼盘地址", "Property Address")}>{c.propertyAddress || c.room.propertyName}</Info>
           <Info label={t("车位", "Carpark")}>
             {c.carparkRoom ? (
               <Link href={`/rooms/${c.carparkRoom.roomCode}`} className="text-brand hover:underline">
-                {c.carparkRoom.roomCode}
-                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""} <RoomRef roomCode={c.carparkRoom.roomCode} />
+                <RoomRef roomCode={c.carparkRoom.roomCode} fallback />
+                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""}
               </Link>
             ) : (
               "-"

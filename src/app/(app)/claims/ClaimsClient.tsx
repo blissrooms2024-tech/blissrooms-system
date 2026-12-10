@@ -202,10 +202,10 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         c.claimCode,
         c.submittedByName,
         c.propertyCode,
-        codeText.unit(c.propertyCode),
+        codeText.unitSearch(c.propertyCode),
         c.propertyName,
         c.roomCode,
-        codeText.room(c.roomCode),
+        codeText.roomSearch(c.roomCode),
         c.notes,
         c.customLabel,
         c.merchant,
@@ -381,7 +381,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
           <dd>
             {c.propertyCode ? (
               <>
-                {c.roomCode ? <RoomRef roomCode={c.roomCode} /> : <UnitRef propertyCode={c.propertyCode} />}
+                {c.roomCode ? <RoomRef roomCode={c.roomCode} fallback /> : <UnitRef propertyCode={c.propertyCode} fallback />}
                 {c.propertyName && <span className="text-gray-500"> · {c.propertyName}</span>}
               </>
             ) : (

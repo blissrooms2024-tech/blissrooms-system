@@ -30,6 +30,7 @@ export const ACTIONS: Action[] = [
   { id: "utility", href: "/payments/utility-report", meta: "/payments/utility-report", zh: "水电报表", en: "Utilities" },
   { id: "units", href: "/units", meta: "/units", zh: "楼盘", en: "Properties" },
   { id: "rooms", href: "/rooms", meta: "/rooms", zh: "房间", en: "Rooms" },
+  { id: "vacancy", href: "/vacancy-update", meta: "/vacancy-update", zh: "空房 Update", en: "Vacancy update" },
   { id: "contracts", href: "/contracts", meta: "/contracts", zh: "合同", en: "Contracts" },
   { id: "vouchers", href: "/vouchers", meta: "/vouchers", zh: "代金券", en: "Vouchers" },
   { id: "warnings", href: "/warning-letters", meta: "/warning-letters", zh: "警告信", en: "Warnings" },

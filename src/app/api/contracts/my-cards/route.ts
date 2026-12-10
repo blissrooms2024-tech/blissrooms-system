@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { loadContractMoney } from "@/lib/contractMoney";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -57,6 +58,9 @@ export async function GET() {
   for (const m of openMaintenance) if (m.contractId) openMaintenanceCount.set(m.contractId, (openMaintenanceCount.get(m.contractId) ?? 0) + 1);
   const warningLetterCount = new Map<string, number>();
   for (const w of warningLetters) warningLetterCount.set(w.contractId, (warningLetterCount.get(w.contractId) ?? 0) + 1);
+  // Tenants see their rooms by Room code (PXC-2503-05), as staff do — docs/RULES.md 第 10 条.
+  const roomRefs = await roomRefsFor(contracts.flatMap((c) => [c.room.roomCode, c.carparkRoom?.roomCode]));
+  const shown = (code: string | null | undefined) => (code ? (roomRefs.get(code) ?? code) : null);
   const amendmentCount = new Map<string, number>();
   for (const a of openAmendments) amendmentCount.set(a.contractId, (amendmentCount.get(a.contractId) ?? 0) + 1);
 
@@ -70,11 +74,11 @@ export async function GET() {
       : null;
     return {
       contractCode: c.contractCode,
-      roomCode: c.room.roomCode,
+      roomCode: shown(c.room.roomCode) ?? c.room.roomCode,
       status: c.status,
       // Either the main room itself IS the carpark, or there's a separate linked carpark
       // add-on — either way, show the tenant which lot is theirs.
-      carparkRoomCode: c.room.isCarpark ? c.room.roomCode : (c.carparkRoom?.roomCode ?? null),
+      carparkRoomCode: shown(c.room.isCarpark ? c.room.roomCode : c.carparkRoom?.roomCode),
       carparkLotNumber: c.room.isCarpark ? c.room.carparkLotNumber : (c.carparkRoom?.carparkLotNumber ?? null),
       totalDue: m.totalDue,
       paid,

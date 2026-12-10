@@ -272,8 +272,9 @@ export default function UnitBillingClient({
   }
 
   const kindLabel = (k: UtilityKind) => t(KIND_LABELS[k].zh, KIND_LABELS[k].en);
-  // " PXC-01 PXC250301" for the line below (text only, so it reads in one sentence).
-  const roomWithRef = (roomCode: string | null) => (roomCode ? ` ${[roomCode, codeText.room(roomCode)].filter(Boolean).join(" ")}` : "");
+  // " PXC-2503-01" (the system code while a room has none) for the line below — text only, so it
+  // reads in one sentence.
+  const roomWithRef = (roomCode: string | null) => (roomCode ? ` ${codeText.roomLabel(roomCode)}` : "");
   // Meters that only start in a later month, e.g. aircon moving from top-up to monthly billing.
   const upcomingText = data?.upcoming.length
     ? t(
@@ -308,10 +309,10 @@ export default function UnitBillingClient({
   const preview =
     data && calc
       ? whatsappText(
-          data.unit.propertyCode,
+          codeText.unitLabel(data.unit.propertyCode),
           data.period,
           calc.usages,
-          calc.toBill.map((b) => ({ roomCode: data.tenancies.find((x) => x.contractId === b.contractId)!.roomCode, amount: b.amount })),
+          calc.toBill.map((b) => ({ roomCode: codeText.roomLabel(data.tenancies.find((x) => x.contractId === b.contractId)!.roomCode), amount: b.amount })),
           dueDate
         )
       : "";
@@ -330,8 +331,7 @@ export default function UnitBillingClient({
             <h2 className="text-[15px] font-semibold text-gray-900">{t("抄表开单", "Meter billing")}</h2>
           ) : (
             <h1 className="text-xl font-semibold text-gray-900">
-              {propertyCode}
-              <UnitRef propertyCode={propertyCode} className="ml-1.5 align-middle" />
+              <UnitRef propertyCode={propertyCode} className="align-middle" size="md" fallback />
               {data && <span className="ml-1.5 text-base font-normal text-gray-500">{data.unit.name}</span>}
             </h1>
           )}
@@ -402,7 +402,7 @@ export default function UnitBillingClient({
                           <KindIcon kind={m.kind} />
                         </span>
                         <span className="truncate">
-                          {kindLabel(m.kind)} · {m.roomCode ?? t("整个单位", "whole unit")} <RoomRef roomCode={m.roomCode} />
+                          {kindLabel(m.kind)} · {m.roomCode ? <RoomRef roomCode={m.roomCode} fallback /> : t("整个单位", "whole unit")}
                         </span>
                       </span>
                       <button
@@ -542,7 +542,7 @@ export default function UnitBillingClient({
                     <li key={tn.contractId} className={`py-3 ${skipped ? "opacity-50" : ""}`}>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="min-w-0">
-                          <b className="font-semibold">{tn.roomCode}</b> <RoomRef roomCode={tn.roomCode} /> <span className="text-sm text-gray-600">{tn.tenantName}</span>
+                          <RoomRef roomCode={tn.roomCode} fallback="font-semibold" /> <span className="text-sm text-gray-600">{tn.tenantName}</span>
                         </span>
                         <b className="shrink-0 text-lg tabular-nums">{skipped ? "—" : fmtMoney(round2(total))}</b>
                       </div>

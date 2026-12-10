@@ -12,7 +12,7 @@ import { FEES, RULES } from "@/lib/config";
 import { renewalDates } from "@/lib/tenure";
 import { waNumber } from "@/lib/quote";
 import { defaultNextOn, type RenewalState } from "@/lib/renewalFollowUp";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 
 interface Candidate {
   contractCode: string;
@@ -64,6 +64,7 @@ const FILTERS: { key: Filter; zh: string; en: string; test: (c: Candidate) => bo
 ];
 
 export default function RenewalClient() {
+  const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
@@ -261,7 +262,7 @@ export default function RenewalClient() {
                     <Link href={`/contracts/${c.contractCode}`} className="font-semibold text-brand hover:underline">
                       {c.contractCode}
                     </Link>{" "}
-                    · {c.tenantName} · {c.roomCode} <RoomRef roomCode={c.roomCode} /> · {c.agentName}
+                    · {c.tenantName} · <RoomRef roomCode={c.roomCode} fallback /> · {c.agentName}
                     <div className="text-xs text-gray-500">
                       {t("到期日", "Expiry Date")}: {fmtDate(c.expiredDate)}{" "}
                       {c.daysToExpiry !== null && c.daysToExpiry < 0 ? (
@@ -397,7 +398,7 @@ export default function RenewalClient() {
       {followUp && (
         <FollowUpModal
           contractCode={followUp.contractCode}
-          heading={`${followUp.tenantName} · ${followUp.roomCode}`}
+          heading={`${followUp.tenantName} · ${codeText.roomLabel(followUp.roomCode)}`}
           onClose={() => setFollowUp(null)}
           onSaved={load}
         />
@@ -418,8 +419,8 @@ export default function RenewalClient() {
         open={!!movingOut}
         danger
         message={t(
-          `确定 ${movingOut?.tenantName} (${movingOut?.contractCode}) 已经搬出吗？这会把合同标记为已搬出，房间 ${movingOut?.roomCode} 马上变回空房，可以租给新租客。`,
-          `Confirm ${movingOut?.tenantName} (${movingOut?.contractCode}) has moved out? This marks the contract as moved out and immediately frees up room ${movingOut?.roomCode} for a new tenant.`
+          `确定 ${movingOut?.tenantName} (${movingOut?.contractCode}) 已经搬出吗？这会把合同标记为已搬出，房间 ${codeText.roomLabel(movingOut?.roomCode)} 马上变回空房，可以租给新租客。`,
+          `Confirm ${movingOut?.tenantName} (${movingOut?.contractCode}) has moved out? This marks the contract as moved out and immediately frees up room ${codeText.roomLabel(movingOut?.roomCode)} for a new tenant.`
         )}
         confirmLabel={movingOutSaving ? t("处理中...", "Processing...") : t("确定搬出", "Confirm Move Out")}
         onConfirm={confirmMoveOut}

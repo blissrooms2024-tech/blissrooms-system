@@ -178,10 +178,10 @@ export default function TodayTodo({
       <b className="font-semibold">{bold}</b> <span className="text-gray-600">{name}</span>
     </>
   );
-  /** A room, with its Room code (PXC250305) when it has one. */
+  /** A room, by its Room code (PXC-2503-05) when it has one. */
   const room = (roomCode: string, name: string | null) => (
     <>
-      <b className="font-semibold">{roomCode}</b> <RoomRef roomCode={roomCode} /> <span className="text-gray-600">{name}</span>
+      <RoomRef roomCode={roomCode} fallback="font-semibold" /> <span className="text-gray-600">{name}</span>
     </>
   );
   const codeText = useCodeText();
@@ -364,7 +364,7 @@ export default function TodayTodo({
           href="/maintenance"
           main={
             <>
-              <b className="font-semibold">{m.roomCode}</b> <RoomRef roomCode={m.roomCode} /> {m.title}
+              <RoomRef roomCode={m.roomCode} fallback="font-semibold" /> {m.title}
             </>
           }
           sub={join(m.requestCode, m.assignedTo ?? t("还没指派", "unassigned"))}
@@ -389,8 +389,8 @@ export default function TodayTodo({
       items: todo.bills.map((b) => (
         <li key={`${b.kind}-${b.id}-${b.period}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
           <Link href={`/units/${b.propertyCode}`} className="min-w-0">
-            <b className="font-semibold">{b.propertyCode}</b> <UnitRef propertyCode={b.propertyCode} /> {billLabel(b)}
-            <span className="block truncate text-xs text-gray-500">{join(b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null)}</span>
+            <UnitRef propertyCode={b.propertyCode} fallback="font-semibold" /> {billLabel(b)}
+            <span className="block truncate text-xs text-gray-500">{join(b.payee ? t(`付给：${b.payee}`, `Pay to: ${b.payee}`) : b.provider, b.accountNo, b.amount !== null ? fmtMoney(b.amount) : null)}</span>
             <span className={`block text-xs ${b.overdue ? "font-medium text-rose-600" : "text-amber-700"}`}>
               {fmtDate(b.dueDate)} {b.overdue ? t(`逾期 ${-b.daysLeft} 天`, `${-b.daysLeft} days overdue`) : `· ${relDay(b.daysLeft)}`}
             </span>
@@ -410,7 +410,7 @@ export default function TodayTodo({
       key: "meters",
       count: counts.meters,
       label: t(`个单位 ${Number(meterPeriod.slice(5))}月还没抄表开单`, en(counts.meters, `unit's meters not billed for ${meterPeriod}`, `units' meters not billed for ${meterPeriod}`)),
-      sub: todo.meterBilling.units.map((u) => codeText.unit(u.propertyCode) || u.propertyCode).join(locale === "en" ? ", " : "、"),
+      sub: todo.meterBilling.units.map((u) => codeText.unitLabel(u.propertyCode)).join(locale === "en" ? ", " : "、"),
       urgent: false,
       items: todo.meterBilling.units.slice(0, PEEK).map((u) => (
         <Item
@@ -418,7 +418,7 @@ export default function TodayTodo({
           href={`/utilities/${u.propertyCode}?period=${meterPeriod}`}
           main={
             <>
-              <b className="font-semibold">{u.propertyCode}</b> <UnitRef propertyCode={u.propertyCode} /> <span className="text-gray-600">{u.name}</span>
+              <UnitRef propertyCode={u.propertyCode} fallback="font-semibold" /> <span className="text-gray-600">{u.name}</span>
             </>
           }
           right={<span className="font-medium text-brand">{t("去开单", "Bill it")}</span>}

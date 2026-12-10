@@ -162,7 +162,7 @@ function FurnitureSheet({
   return (
     <Sheet open onClose={() => !saving && onClose()} title={
         <>
-          {roomCode} <RoomRef roomCode={roomCode} className="align-middle" /> {t("的家具", "furniture")}
+          <RoomRef roomCode={roomCode} className="align-middle" fallback /> {t("的家具", "furniture")}
         </>
       } tall>
       <div className="space-y-4">

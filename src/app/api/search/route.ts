@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AGENT_VISIBLE_ROOM, AGENT_VISIBLE_UNIT } from "@/lib/unitStatus";
-import { roomRef, unitRef } from "@/lib/roomRef";
+import { codeKey, roomRef, unitRef } from "@/lib/roomRef";
 
 /** GET /api/search?q= — the home page's one search box: units, rooms, and contracts (by contract
- * number, tenant name or phone, or the Room code / unit code like PXC250305 / PXC2503), best
+ * number, tenant name or phone, or the Room code / unit code like PXC-2503-05 / PXC-2503), best
  * matches first. Boss / Admin see everything; an Agent sees
  * every unit and room but only their own contracts.
  *
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
-  // Room code of every room (PXC250305), so it can be searched and shown — contracts reuse it.
+  // Room code of every room (PXC-2503-05), so it can be searched and shown — contracts reuse it.
   const refOf = new Map<string, string>();
   for (const r of rooms) {
     const p = r.property;
@@ -52,10 +52,11 @@ export async function GET(req: NextRequest) {
     const ref = roomRef({ roomCode: r.roomCode, propertyCode: p.propertyCode, buildingCode: p.building?.code, unitNo: p.info?.unitNo, unitName: p.name, isCarpark: r.isCarpark });
     if (ref) refOf.set(r.roomCode, ref);
   }
-  // Codes are typed without punctuation ("PXC 2503", "pxc-25-03" → "pxc2503").
-  const qCode = q.replace(/[^a-z0-9]/g, "");
+  // Codes match however they're typed: PXC-2503-05, PXC250305, "pxc 2503" — dashes and spaces
+  // don't count on either side.
+  const qCode = codeKey(q);
   const codeScore = (code: string | null | undefined) => {
-    const v = (code ?? "").toLowerCase();
+    const v = codeKey(code);
     if (!v || qCode.length < 2) return 0;
     if (v === qCode) return 3;
     if (v.startsWith(qCode)) return 2;

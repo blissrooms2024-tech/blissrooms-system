@@ -257,7 +257,7 @@ export default function VouchersClient({ role }: { role: string }) {
                       <Td className="sticky left-0 z-[1] bg-white font-semibold">{v.voucherCode}</Td>
                       <Td>
                         <div className="font-semibold">
-                          {v.roomCode} <RoomRef roomCode={v.roomCode} />
+                          <RoomRef roomCode={v.roomCode} fallback />
                         </div>
                         <Link href={`/contracts/${v.contractCode}`} className="text-xs text-brand hover:underline">
                           {v.contractCode}
@@ -304,7 +304,7 @@ export default function VouchersClient({ role }: { role: string }) {
                   ? occupied.filter(
                       (o) =>
                         o.roomCode.toLowerCase().includes(q) ||
-                        codeText.room(o.roomCode).toLowerCase().includes(q) ||
+                        codeText.roomSearch(o.roomCode).toLowerCase().includes(q) ||
                         o.tenantName.toLowerCase().includes(q)
                     )
                   : occupied;
@@ -349,9 +349,8 @@ export default function VouchersClient({ role }: { role: string }) {
                           />
                           <span className="font-semibold">
                             {o.isCarpark && "🅿️ "}
-                            {o.roomCode}
+                            <RoomRef roomCode={o.roomCode} fallback />
                           </span>
-                          <RoomRef roomCode={o.roomCode} />
                           <span className="text-gray-500">— {o.tenantName}</span>
                         </label>
                       ))}

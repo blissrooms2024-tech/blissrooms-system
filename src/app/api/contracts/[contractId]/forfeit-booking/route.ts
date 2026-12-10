@@ -109,7 +109,7 @@ async function handlePOST(req: NextRequest, { params }: { params: Promise<{ cont
   // The formal notices (22C) — after the change is saved; an email can't be taken back by 恢复.
   const notice = {
     contractCode: contract.contractCode,
-    // The Room code the team and tenant know (PXC250305), or the system's own when it has none.
+    // The Room code the team and tenant know (PXC-2503-05), or the system's own when it has none.
     roomCode:
       (contract.room.property &&
         roomRef({

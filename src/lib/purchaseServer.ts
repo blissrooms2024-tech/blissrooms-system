@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { BOSS_USERS_WHERE } from "@/lib/roles";
 import { expenseCategoryLabel } from "@/lib/config";
 import { purchasePeriodMonth } from "@/lib/purchases";
+import { unitRef } from "@/lib/roomRef";
 import {
   notifyApproversPurchaseOverBudget,
   notifyApproversPurchaseRequested,
@@ -16,13 +17,13 @@ import {
 import type { Prisma, PurchaseRequest } from "@/generated/prisma/client";
 
 export const purchaseInclude = {
-  property: { select: { propertyCode: true, name: true } },
+  property: { select: { propertyCode: true, name: true, building: { select: { code: true } }, info: { select: { unitNo: true } } } },
   setup: { select: { setupCode: true } },
   expense: { select: { expenseCode: true } },
 } as const;
 
 type WithInclude = PurchaseRequest & {
-  property: { propertyCode: string; name: string } | null;
+  property: { propertyCode: string; name: string; building?: { code: string | null } | null; info?: { unitNo: string | null } | null } | null;
   setup: { setupCode: string } | null;
   expense: { expenseCode: string } | null;
 };
@@ -107,7 +108,8 @@ export function mailInfo(p: WithInclude, amount?: number): PurchaseMailInfo {
     title: p.title,
     what: [
       `RM${(amount ?? Number(p.estAmount)).toFixed(2)}`,
-      p.property?.propertyCode ?? "公司",
+      // The unit code the team uses (PXC-2503), the system code while it has none.
+      p.property ? (unitRef({ buildingCode: p.property.building?.code, unitNo: p.property.info?.unitNo, unitName: p.property.name }) ?? p.property.propertyCode) : "公司",
       expenseCategoryLabel(p.category),
     ].join(" · "),
   };

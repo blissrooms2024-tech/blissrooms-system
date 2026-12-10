@@ -101,6 +101,12 @@ enum MaintenanceWorkerType {
   OUTSOURCED
 }
 
+/// 外包 Contractor 下面的人：分包商 (subcontractor) 或工人 (docs/RULES.md 第 25 条).
+enum ContractorMemberKind {
+  SUBCONTRACTOR
+  WORKER
+}
+
 enum ExpenseCategory {
   WATER
   ELECTRIC
@@ -173,6 +179,10 @@ model User {
   bankName          String?
   bankAccountName   String?
   bankAccountNumber String?
+  /// 维修工名单 — what an in-house 维修工 (Worker identity) handles: 冷气, 水电, 油漆 …
+  repairScope       String[]  @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[]  @default([])
   status       UserStatus @default(ACTIVE)
   verified     Boolean    @default(false)
   verifyToken  String?
@@ -192,6 +202,8 @@ model User {
   meetingIssuesFollowed MeetingIssue[]    @relation("IssueFollowUp")
   todosOwned            Todo[]            @relation("TodoOwner")
   todosCreated          Todo[]            @relation("TodoCreator")
+  todoRepeatsOwned      TodoRepeat[]      @relation("TodoRepeatOwner")
+  todoRepeatsCreated    TodoRepeat[]      @relation("TodoRepeatCreator")
 
   @@index([role])
 }
@@ -235,6 +247,10 @@ model Property {
   setups        UnitSetup[]
   /// 采购 (docs/RULES.md 第 24 条).
   purchases     PurchaseRequest[]
+  /// 空房 Update (docs/RULES.md 第 28 条): written after LVL, e.g. "Mix Race Male Unit".
+  listingLabel  String?
+  /// 空房 Update leaves this unit out.
+  listingHidden Boolean  @default(false)
 
   createdAt DateTime @default(now())
 }
@@ -594,11 +610,74 @@ model MaintenanceRequest {
   invoiceUrl         String?
   cost               Decimal?               @db.Decimal(10, 2)
   costPaidAt         DateTime?
+  /// 外包: the contractor from 维修工名单, and (optional) the subcontractor / worker under it who
+  /// does the job. `assignedTo` keeps the name as text, so an old job still reads right after
+  /// the contractor is removed from the list.
+  contractorId       String?
+  contractor         RepairContractor?       @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  contractorMemberId String?
+  contractorMember   RepairContractorMember? @relation(fields: [contractorMemberId], references: [id], onDelete: SetNull)
 
   @@index([contractId])
   @@index([propertyId])
   @@index([status])
   @@index([assignedWorkerId])
+  @@index([contractorId])
+}
+
+/// 维修工名单 — 外包 Contractor (docs/RULES.md 第 25 条). Named RepairContractor so it can't clash
+/// with the 师傅资料库 `Contractor` table in PR #57 (维修工单). Contact and payment details, what they
+/// handle, and the subcontractors / workers under them. Boss / Admin only (IC + bank).
+model RepairContractor {
+  id                String   @id @default(cuid())
+  contractorCode    String   @unique
+  /// Company or contractor name, e.g. "Anson Renovation".
+  name              String
+  /// The person to call (often the boss of the company).
+  contactName       String?
+  phone             String?
+  /// IC number or passport number.
+  icOrPassport      String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  /// 负责什么: 冷气, 水电, 隔间 …
+  scope             String[] @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[] @default([])
+  notes             String?
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  members           RepairContractorMember[]
+  maintenanceJobs   MaintenanceRequest[]
+}
+
+/// A subcontractor or worker under a Contractor.
+model RepairContractorMember {
+  id                String               @id @default(cuid())
+  memberCode        String               @unique
+  contractorId      String
+  contractor        RepairContractor     @relation(fields: [contractorId], references: [id], onDelete: Cascade)
+  kind              ContractorMemberKind @default(WORKER)
+  name              String
+  phone             String?
+  icOrPassport      String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  scope             String[]             @default([])
+  /// 车牌 — for permits / parking at the buildings (docs/RULES.md 第 25 条). Boss / Admin only.
+  carPlates         String[]             @default([])
+  notes             String?
+  active            Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  maintenanceJobs   MaintenanceRequest[]
+
+  @@index([contractorId])
 }
 
 /// Recurring/operational running costs for a property (water, electricity, wifi, cleaning,
@@ -835,6 +914,9 @@ model PropertyInfo {
 
   // Owner lease (owner pays maintenance fee, sinking fund, quit rent, assessment, insurance)
   ownerPhone             String?
+  /// 收租人: someone other than the owner who receives the rent (docs/RULES.md 第 13 条). Blank = the owner.
+  ownerPayeeName         String?
+  ownerPayeePhone        String?
   ownerBank              String?
   ownerLeaseStart        DateTime?
   ownerLeaseEnd          DateTime?
@@ -1170,9 +1252,9 @@ model Todo {
   todoCode      String    @unique
   title         String
   note          String?
-  /// Who has to do it.
-  ownerId       String
-  owner         User      @relation("TodoOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  /// Who has to do it — empty = 待确认 (not decided yet; Boss / Admin give it to someone later).
+  ownerId       String?
+  owner         User?     @relation("TodoOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   /// The Malaysian day it's due, stored as UTC midnight like every other date-only field.
   dueDate       DateTime?
   /// OPEN | DONE
@@ -1183,11 +1265,44 @@ model Todo {
   createdById   String?
   createdBy     User?     @relation("TodoCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdByName String
+  /// The meeting it was given out at (会议议程 → 派待办), by meeting code; empty for ordinary to-dos.
+  meetingCode   String?
+  /// Made by a 每月重复 to-do (TodoRepeat), by its code; empty for one-off to-dos.
+  repeatCode    String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([ownerId, status])
   @@index([status, dueDate])
+  @@index([meetingCode])
+  @@index([repeatCode])
+}
+
+/// 每月重复的待办: on the 1st of every month (8am) it becomes that month's to-do, due on
+/// `dayOfMonth` (the last day in shorter months), and its owner gets an email.
+model TodoRepeat {
+  id            String    @id @default(cuid())
+  repeatCode    String    @unique
+  title         String
+  note          String?
+  /// Who does it each month — empty = 待确认.
+  ownerId       String?
+  owner         User?     @relation("TodoRepeatOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// 1–31
+  dayOfMonth    Int
+  /// First month it's given out, "2026-12".
+  startMonth    String
+  /// Last month it was given out, "2026-12" — so a month is never given out twice.
+  lastMonth     String?
+  active        Boolean   @default(true)
+  meetingCode   String?
+  createdById   String?
+  createdBy     User?     @relation("TodoRepeatCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([active])
 }
 
 /// A condo / apartment building. Every unit in it shows the building's 注意事项
@@ -1300,4 +1415,51 @@ model PurchaseRequest {
   @@index([status])
   @@index([propertyId])
   @@index([setupId])
+}
+
+/// 空房 Update (docs/RULES.md 第 28 条): the name and Google Maps link written in the WhatsApp post
+/// for one 楼盘 — keyed by the update's own 楼盘 key (PXC, 1W, GT1… or "name:<unit name>"), so it
+/// works whether or not the units have been put in a 楼盘 yet.
+model VacancyListing {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  listingName String?
+  mapsLink    String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// 屋主报表 Owner Payout Report (docs/RULES.md 第 26 条, lib/ownerReport.ts) — one per owner per
+/// month. An owner = every unit with the same Property.landlord (managed for a % fee). Built as a
+/// draft on the 1st for last month, checked and edited by Boss / Admin, then confirmed and sent to
+/// the owner as a PDF on WhatsApp. `data` holds the rooms and lines exactly as printed.
+model OwnerReport {
+  id            String    @id @default(cuid())
+  reportCode    String    @unique
+  /// lib/ownerReport ownerKey(landlord) — the landlord name, lower case, single spaces.
+  ownerKey      String
+  ownerName     String
+  ownerPhone    String?
+  ownerBank     String?
+  /// YYYY-MM
+  month         String
+  /// DRAFT → CONFIRMED → SENT
+  status        String    @default("DRAFT")
+  /// OwnerReportData: { units: [{ propertyCode, title, unitRef, feeRate, rooms, lines }], highlights }
+  data          Json
+  /// Total payout, kept in step with `data` on every save (for lists).
+  payout        Decimal   @default(0) @db.Decimal(12, 2)
+  generatedAt   DateTime  @default(now())
+  generatedBy   String
+  updatedAt     DateTime  @updatedAt
+  updatedBy     String?
+  confirmedAt   DateTime?
+  confirmedBy   String?
+  sentAt        DateTime?
+  sentBy        String?
+  /// Money transferred to the owner — printed on the report when filled in.
+  transferDate  DateTime?
+  transferRef   String?
+
+  @@unique([ownerKey, month])
+  @@index([month])
 }
