@@ -92,6 +92,25 @@ export default function UtilityReportClient() {
 
   const years = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
 
+  /** 交易单 / 收据 links for one payment (phone list and computer table). */
+  const slipLinks = (r: { paymentCode: string; receiptLink: string | null }) => (
+    <>
+      {r.receiptLink &&
+        (isPdfUrl(r.receiptLink) ? (
+          <a href={r.receiptLink} target="_blank" rel="noopener noreferrer" className="mr-2 font-semibold text-gray-700 underline">
+            📎 {t("交易单", "Slip")}
+          </a>
+        ) : (
+          <button type="button" onClick={() => setZoomUrl(r.receiptLink)} className="mr-2 font-semibold text-gray-700 underline">
+            📎 {t("交易单", "Slip")}
+          </button>
+        ))}
+      <Link href={`/receipt/${r.paymentCode}`} target="_blank" className="font-semibold text-brand underline">
+        🧾 {t("收据", "Receipt")}
+      </Link>
+    </>
+  );
+
   return (
     <div className="rounded-xl bg-white p-5 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -174,7 +193,26 @@ export default function UtilityReportClient() {
           ) : (
             <>
               <div className="mb-2 text-xs text-gray-500">{t(`共 ${report.rows.length} 笔`, `${report.rows.length} total`)}</div>
-              <table className="w-full text-sm">
+              {/* Phone: one row per payment, so nothing pushes the page sideways. */}
+              <ul className="divide-y divide-gray-100 md:hidden">
+                {report.rows.map((r) => (
+                  <li key={r.paymentCode} className="py-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 text-sm">
+                        <span className="text-brand">{r.contractCode}</span> <RoomRef roomCode={r.roomCode} fallback />
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">{fmtMoney(r.amountPaid)}</span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-gray-500">
+                      {r.tenantName} · {paymentTypeLabelLocale(r.type, r.customLabel, locale)} · {fmtDate(r.paidDate)}
+                    </div>
+                    <div className="mt-1 text-xs">{slipLinks(r)}</div>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Computer: the table. */}
+              <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="bg-gray-50 text-left text-gray-600">
                   <th className="px-2.5 py-1.5 font-semibold">{t("合同", "Contract")}</th>
@@ -196,21 +234,7 @@ export default function UtilityReportClient() {
                     <td className="px-2.5 py-1.5">{paymentTypeLabelLocale(r.type, r.customLabel, locale)}</td>
                     <td className="px-2.5 py-1.5 font-semibold">{fmtMoney(r.amountPaid)}</td>
                     <td className="px-2.5 py-1.5">{fmtDate(r.paidDate)}</td>
-                    <td className="px-2.5 py-1.5 text-xs">
-                      {r.receiptLink &&
-                        (isPdfUrl(r.receiptLink) ? (
-                          <a href={r.receiptLink} target="_blank" rel="noopener noreferrer" className="mr-2 font-semibold text-gray-700 underline">
-                            📎 {t("交易单", "Slip")}
-                          </a>
-                        ) : (
-                          <button type="button" onClick={() => setZoomUrl(r.receiptLink)} className="mr-2 font-semibold text-gray-700 underline">
-                            📎 {t("交易单", "Slip")}
-                          </button>
-                        ))}
-                      <Link href={`/receipt/${r.paymentCode}`} target="_blank" className="font-semibold text-brand underline">
-                        🧾 {t("收据", "Receipt")}
-                      </Link>
-                    </td>
+                    <td className="px-2.5 py-1.5 text-xs">{slipLinks(r)}</td>
                   </tr>
                 ))}
               </tbody>
