@@ -30,7 +30,8 @@ function autoCandidates(): Prisma.ContractWhereInput {
       {
         status: { not: "DRAFT" },
         AND: [
-          { OR: [{ moveInDate: { gte: from } }, { moveInDate: null, commencementDate: { gte: from } }] },
+          // Moved in, or the tenancy starts, on or after the cut-off (an early move-in still counts).
+          { OR: [{ moveInDate: { gte: from } }, { commencementDate: { gte: from } }] },
           // Not a legacy import (those went straight to ACTIVE with no digital signature).
           { OR: [{ agentSignature: { not: null } }, { tenantSignature: { not: null } }, { status: { in: ["PENDING_APPROVE", "PENDING_SIGN"] } }] },
         ],

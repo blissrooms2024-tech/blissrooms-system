@@ -170,6 +170,10 @@ test("Agent 佣金：合约月数 ÷ 12 × 月租（房租 + 车位）", () => {
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-12-02" }), true);
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-30" }), false);
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-12-02", renewedFromContractId: "CT0001" }), false);
+  // 租约 1/12 开始、提早几天入住也算（Chloe 10/12/2026，CT-0091 入住 28/11）
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-28", commencementDate: "2026-12-01" }), true);
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-28", commencementDate: "2026-11-28" }), false);
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: null, commencementDate: "2026-12-01" }), true);
 });
 
 test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都一样）", () => {
