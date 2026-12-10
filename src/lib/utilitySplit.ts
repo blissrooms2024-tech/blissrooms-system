@@ -54,6 +54,8 @@ export interface Tenancy {
   roomCode: string;
   tenantName: string;
   occupants: number;
+  /** False = nobody has confirmed 几个人住 yet (still the default 1, RULES 第 22 条). */
+  occupantsConfirmed?: boolean;
   /** Which usage charges this tenant's contract includes (ticked on the agreement). */
   pays: Record<UtilityKind, boolean>;
   /** Exemptions covering this billing month, by kind. */

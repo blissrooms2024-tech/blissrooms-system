@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { syncAllMaintenanceExpenses } from "@/lib/maintenanceExpense";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -17,6 +18,11 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user || !MAINTENANCE_VIEW_ROLES.includes(user.role)) {
     return NextResponse.json({ success: false, message: "没有权限查看" }, { status: 403 });
+  }
+
+  // Finished repairs with a cost from before they were booked as expenses (docs/RULES.md 第 21 条).
+  if (user.role === "ADMIN" || user.role === "BOSS") {
+    await syncAllMaintenanceExpenses().catch((e) => console.error("[maintenance] expense backfill failed", e));
   }
 
   const requests = await prisma.maintenanceRequest.findMany({

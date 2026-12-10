@@ -12,6 +12,7 @@ import { useRoomRefs } from "@/components/RoomRef";
 import UnitRoomSelect, { EMPTY_PICK, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 import { isTestUnit } from "@/lib/unitStatus";
 import { PillSwitch } from "@/components/PageUI";
+import { OCCUPANT_CHOICES, occupantsError } from "@/lib/occupants";
 
 /** What's being rented: a room with a carpark, a room only, or a carpark only. On 只租车位 the
  * contract's room is the carpark itself, and it owes only 车位租金 + 门卡押 (lib/billBreakdown.ts). */
@@ -75,6 +76,8 @@ const initialForm = {
   bookingAmount: "",
   bookingPaidDate: "",
   bookingMethod: "Bank Transfer",
+  // 几个人住 — must be picked (no default) so shared electricity can be split by headcount.
+  occupants: "",
 };
 type FormState = typeof initialForm;
 
@@ -128,7 +131,7 @@ export default function ContractForm({
   const [readingReceipt, setReadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ roomCode?: boolean; carpark?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean; booking?: boolean }>({});
+  const [errors, setErrors] = useState<{ roomCode?: boolean; carpark?: boolean; tenant?: boolean; rent?: boolean; receipt?: boolean; prorata?: boolean; start?: boolean; booking?: boolean; occupants?: boolean }>({});
 
   // ---------------------------------------------------------------- automatic figures
   const listing = useMemo(() => vacantRooms.find((r) => r.roomCode === form.roomCode), [vacantRooms, form.roomCode]);
@@ -313,6 +316,7 @@ export default function ContractForm({
       prorata: prorataBad,
       start: !form.commencementDate,
       booking: !(Number(form.bookingAmount) > 0),
+      occupants: !carparkOnly && !!occupantsError(form.occupants),
     };
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
@@ -320,6 +324,7 @@ export default function ContractForm({
         nextErrors.roomCode && (carparkOnly ? t("车位", "carpark") : t("房间", "room")),
         nextErrors.carpark && t("车位", "carpark"),
         nextErrors.tenant && t("租客", "tenant"),
+        nextErrors.occupants && t("几个人住", "number of occupants"),
         nextErrors.start && t("租约开始日", "tenancy start"),
         nextErrors.rent && (carparkOnly ? t("车位租金", "carpark rent") : t("房租", "rent")),
         nextErrors.receipt && t("Booking 收据", "booking receipt"),
@@ -354,6 +359,7 @@ export default function ContractForm({
           contactNumber: form.contactNumber,
           email: form.email,
           tenantCode: tenant!.userCode,
+          occupants: carparkOnly ? "" : form.occupants,
           utilElectric: !carparkOnly && utils.electric,
           utilAircond: !carparkOnly && utils.aircond,
           utilDryer: !carparkOnly && utils.dryer,
@@ -481,6 +487,26 @@ export default function ContractForm({
           <Field label={t("租客", "Tenant")} wide>
             <TenantPicker value={tenant} onChange={selectTenant} error={errors.tenant} />
           </Field>
+          {!carparkOnly && (
+            <Field label={t("几个人住", "Occupants")}>
+              <select
+                className={`input ${errors.occupants ? "border-red-400 ring-1 ring-red-300" : ""}`}
+                value={form.occupants}
+                onChange={(e) => {
+                  set("occupants", e.target.value);
+                  setErrors((x) => ({ ...x, occupants: false }));
+                }}
+              >
+                <option value="">— {t("请选择", "Please choose")} —</option>
+                {OCCUPANT_CHOICES.map((n) => (
+                  <option key={n} value={n}>
+                    {t(`${n} 人`, `${n} ${n === 1 ? "person" : "people"}`)}
+                  </option>
+                ))}
+              </select>
+              <div className="mt-1 text-[11px] leading-snug text-gray-400">{t("这间房住几个人（电费按人数分时用）", "How many people live in the room (used when electricity is split by headcount)")}</div>
+            </Field>
+          )}
         </Grid>
       </Section>
 

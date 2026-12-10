@@ -191,7 +191,7 @@ export default function UnitBillingClient({
     if (n < 1 || n > 10 || !data) return;
     const d = await fetch(`/api/contracts/${tn.contractCode}/occupants`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ occupants: n }) }).then((r) => r.json());
     if (!d.success) return toast.danger(d.message);
-    setData({ ...data, tenancies: data.tenancies.map((x) => (x.contractId === tn.contractId ? { ...x, occupants: n } : x)) });
+    setData({ ...data, tenancies: data.tenancies.map((x) => (x.contractId === tn.contractId ? { ...x, occupants: n, occupantsConfirmed: true } : x)) });
   }
 
   // 「改成要付」: tick the item on these contracts so the tenant pays from this bill on
@@ -648,6 +648,11 @@ export default function UnitBillingClient({
                                 <IconMinus size={15} />
                               </button>
                               {t(`${tn.occupants} 人`, `${tn.occupants} ${tn.occupants === 1 ? "person" : "people"}`)}
+                              {tn.occupantsConfirmed === false && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800" title={t("租客还没填几个人住，现在当作 1 人", "Tenant hasn't said how many live there — counted as 1 for now")}>
+                                  {t("未确认", "Unconfirmed")}
+                                </span>
+                              )}
                               <button type="button" onClick={() => setOccupants(tn, tn.occupants + 1)} aria-label={t("多一人", "One more")} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-white">
                                 <IconPlus size={15} />
                               </button>

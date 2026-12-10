@@ -1240,6 +1240,45 @@ test("收入算哪个月：房租、车位按账单月份，其他按收款日�
   assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, null, null), true);
 });
 
+import { maintenanceExpensePlan } from "@/lib/maintenanceExpense";
+test("报修工钱：审核通过 + 填了工钱就算支出（像报销），按完成那个月（第 21 条）", () => {
+  const base = { requestCode: "MR-0021", cost: 15, propertyId: "p1", costPaidAt: null, updatedAt: new Date("2026-12-10T02:00:00Z") };
+  // 已完成、还没出钱 → 算 12 月支出
+  const done = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-12-06T03:00:00Z") });
+  assert.equal(done.book && done.month, "2026-12");
+  assert.equal(done.book && done.amount, 15);
+  // 30/11 晚上 11 点（马来西亚）完成 → 11 月
+  const late = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-11-30T15:00:00Z") });
+  assert.equal(late.book && late.month, "2026-11");
+  // 还在处理 / 待审核 / 没填工钱 / RM0 / 没有单位 → 不算
+  assert.equal(maintenanceExpensePlan({ ...base, status: "PENDING_REVIEW", resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: 0, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: null, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", propertyId: null, resolvedAt: null }).book, false);
+  // 还没完成就先出钱 → 照旧算出钱那个月
+  const paidEarly = maintenanceExpensePlan({ ...base, status: "IN_PROGRESS", resolvedAt: null, costPaidAt: new Date("2026-12-08T02:00:00Z") });
+  assert.equal(paidEarly.book && paidEarly.month, "2026-12");
+});
+
+import { canSetOccupants, occupantsError, occupantsNeeded } from "@/lib/occupants";
+test("几个人住：开合同一定要选；租客填一次，之后只有 Admin 改（第 22 条）", () => {
+  assert.notEqual(occupantsError(""), null); // 没有默认，一定要选
+  assert.notEqual(occupantsError("0"), null);
+  assert.notEqual(occupantsError(11), null);
+  assert.notEqual(occupantsError("1.5"), null);
+  assert.equal(occupantsError("2"), null);
+  // 以前的合同没确认 → 问租客；车位、已经结束的不问
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE" }), true);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: new Date(), status: "ACTIVE" }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE", isCarpark: true }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "MOVED_OUT" }), false);
+  // 租客自己的合同填一次；填了只有 Admin 改
+  assert.equal(canSetOccupants("TENANT", true, false), true);
+  assert.equal(canSetOccupants("TENANT", true, true), false);
+  assert.equal(canSetOccupants("TENANT", false, false), false);
+  assert.equal(canSetOccupants("ADMIN", false, true), true);
+  assert.equal(canSetOccupants("AGENT", false, false), false);
+
 
 // 第 6 条 — Agent 佣金 按人发放 + Receipt
 
