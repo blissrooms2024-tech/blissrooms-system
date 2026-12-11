@@ -82,15 +82,16 @@ export async function depositsOut() {
   for (const u of await loadUnits()) {
     const leaseEnd = myDay(u.info?.ownerLeaseEnd);
     const base = { propertyCode: u.propertyCode, unitRef: refOf(u), unitName: u.name };
+    const owner = u.landlord?.trim().replace(/\s+/g, " ") || null;
     const state = (d: string | null) => leaseState(d, today, u.info?.renewalNoticeDays);
     const ownerDep = n(u.ownerDeposit);
     if (u.ownerRentalAmount && ownerDep) {
-      out.push({ ...base, kind: "OWNER", heldBy: u.landlord, label: "租金押金 + 水电押金（屋主合约）", amount: round2(ownerDep), backOn: leaseEnd, state: state(leaseEnd) });
+      out.push({ ...base, kind: "OWNER", heldBy: owner, label: "租金押金 + 水电押金（屋主合约）", amount: round2(ownerDep), backOn: leaseEnd, state: state(leaseEnd) });
     }
     for (const c of u.accessCards) {
       const amt = n(c.deposit);
       if (!amt || c.status === "LOST") continue;
-      out.push({ ...base, kind: "CARD", heldBy: c.holder === "OWNER" ? u.landlord : "管理处", label: `${CARD_LABEL[c.cardType] ?? c.cardType}${c.serialNo ? ` ${c.serialNo}` : ""}`, amount: round2(amt), backOn: leaseEnd, state: state(leaseEnd) });
+      out.push({ ...base, kind: "CARD", heldBy: c.holder === "OWNER" ? owner : "管理处", label: `${CARD_LABEL[c.cardType] ?? c.cardType}${c.serialNo ? ` ${c.serialNo}` : ""}`, amount: round2(amt), backOn: leaseEnd, state: state(leaseEnd) });
     }
     for (const a of u.utilities) {
       const amt = n(a.deposit);
