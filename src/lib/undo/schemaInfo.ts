@@ -12,7 +12,7 @@ export const pkOf = (model: string) => PRIMARY_KEYS[model] ?? "id";
 export const JSON_FIELDS: Record<string, readonly string[]> = {
   Room: ["furniture"],
   MoveInOutForm: ["photos", "conditions", "remarks"],
-  MaintenanceRequest: ["photos", "workerBeforePhotos", "workerAfterPhotos"],
+  MaintenanceRequest: ["photos", "workerBeforePhotos", "workerAfterPhotos", "quoteUrls", "receiptUrls"],
   UtilityBillRun: ["details"],
   ContractAmendment: ["changes"],
   ExpenseClaim: ["history"],
@@ -110,6 +110,7 @@ export const MODEL_ORDER: readonly string[] = [
   "ExpenseClaim",
   "OwnerReport",
   "CommissionPayout",
+  "RepairPayout",
   "RepairContractor",
   "RepairContractorMember",
   "MaintenanceRequest",

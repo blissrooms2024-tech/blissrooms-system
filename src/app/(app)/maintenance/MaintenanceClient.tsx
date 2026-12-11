@@ -48,6 +48,10 @@ interface MaintenanceRow {
   contractorMemberCode: string | null;
   /** Phone of who's doing it (外包) — management only. */
   assigneePhone: string | null;
+  /** 师傅上传链接 is open (docs/RULES.md 第 31 条). */
+  hasUploadLink: boolean;
+  /** 付款单 that paid the wage (MNTyymmnn). */
+  wagePayoutCode: string | null;
 }
 
 interface PickContractor {
@@ -307,9 +311,26 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     });
   }
 
-  async function uploadInvoice(r: MaintenanceRow, file: File) {
-    const dataUrl = await readAsDataURL(file);
-    await patchRequest(r.requestCode, { invoiceDataUrl: dataUrl });
+  /** 「WhatsApp 上传链接给师傅」 (docs/RULES.md 第 31 条): the job's link (the same one each time
+   * until 作废) to whoever it's assigned to. */
+  async function sendUploadLink(r: MaintenanceRow) {
+    const data = await fetch(`/api/maintenance/${r.requestCode}/upload-link`, { method: "POST" })
+      .then((res) => res.json())
+      .catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
+    if (!data.success) return toast.warning(data.message);
+    if (!data.hasPhone) toast.warning(t("维修工名单里没有这个人的电话，WhatsApp 里自己选人", "No phone on the worker list — pick the person in WhatsApp"));
+    const w = window.open(data.whatsapp, "_blank");
+    if (!w) window.location.href = data.whatsapp;
+    load();
+  }
+
+  async function voidUploadLink(r: MaintenanceRow) {
+    const data = await fetch(`/api/maintenance/${r.requestCode}/upload-link`, { method: "DELETE" })
+      .then((res) => res.json())
+      .catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
+    if (data.success) toast.success(data.message);
+    else toast.warning(data.message);
+    load();
   }
 
   async function saveNote(r: MaintenanceRow) {
@@ -319,7 +340,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
 
   async function complete(r: MaintenanceRow) {
     const d = draftFor(r);
-    const cost = d.cost.trim() ? Number(d.cost) : undefined;
+    const cost = r.workerType !== "OUTSOURCED" && d.cost.trim() ? Number(d.cost) : undefined;
     // Completing the job records what's owed (the wage/invoice amount) — it does NOT pay it
     // out. The company might settle it days later (e.g. on payday), so "出钱" is its own
     // separate action below (payWorker), which is also the only place the matching Expense
@@ -334,15 +355,11 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
    * presses 审核通过 to close it — same two steps an in-house worker's own "完成" goes through. */
   async function markDone(r: MaintenanceRow) {
     const d = draftFor(r);
-    const cost = d.cost.trim() ? Number(d.cost) : undefined;
+    const cost = r.workerType !== "OUTSOURCED" && d.cost.trim() ? Number(d.cost) : undefined;
     await patchRequest(r.requestCode, {
       status: "PENDING_REVIEW",
       ...(cost !== undefined ? { cost } : {}),
     });
-  }
-
-  async function payWorker(r: MaintenanceRow) {
-    await patchRequest(r.requestCode, { markCostPaid: true });
   }
 
   function openEdit(r: MaintenanceRow) {
@@ -719,23 +736,18 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       {(r.status === "IN_PROGRESS" || r.status === "PENDING_REVIEW") && (
                         <>
-                          <input
-                            className="input w-[100px] text-xs"
-                            type="number"
-                            placeholder={t("费用 RM", "Cost RM")}
-                            value={d.cost}
-                            onChange={(e) => setDraftFor(r.requestCode, { cost: e.target.value })}
-                          />
-                          {d.workerType === "OUTSOURCED" && (
-                            <label className="cursor-pointer rounded-md bg-gray-100 px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-200">
-                              {t("📎 上传单据", "📎 Upload Invoice")}
-                              <input
-                                type="file"
-                                accept="image/*,application/pdf"
-                                className="hidden"
-                                onChange={(e) => e.target.files?.[0] && uploadInvoice(r, e.target.files[0])}
-                              />
-                            </label>
+                          {r.workerType === "OUTSOURCED" ? (
+                            <span className="text-xs text-gray-500">
+                              {t("工钱", "Wage")}：{r.cost != null ? fmt(r.cost) : "-"} · {t("在 报销 › 维修工钱 核对（照收据 / 报价）", "checked in Claims › Repair wages (per receipt / quotation)")}
+                            </span>
+                          ) : (
+                            <input
+                              className="input w-[100px] text-xs"
+                              type="number"
+                              placeholder={t("费用 RM", "Cost RM")}
+                              value={d.cost}
+                              onChange={(e) => setDraftFor(r.requestCode, { cost: e.target.value })}
+                            />
                           )}
                           {r.invoiceUrl && (
                             isPdfUrl(r.invoiceUrl) ? (
@@ -763,6 +775,21 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                               {t("✅ 审核通过 · 已完成", "✅ Approve · Completed")}
                             </button>
                           )}
+                        </>
+                      )}
+                      {r.workerType === "OUTSOURCED" && r.assignedTo && (
+                        <>
+                          <button onClick={() => sendUploadLink(r)} className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white">
+                            📲 {r.hasUploadLink ? t("WhatsApp 再发上传链接", "WhatsApp the upload link again") : t("WhatsApp 上传链接给师傅", "WhatsApp upload link to worker")}
+                          </button>
+                          {r.hasUploadLink && (
+                            <button onClick={() => voidUploadLink(r)} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600">
+                              {t("作废链接", "Void link")}
+                            </button>
+                          )}
+                          <Link href={`/claims?tab=wages&job=${r.requestCode}`} className="rounded-md bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand">
+                            {t("自己去报销上传", "Upload in Claims myself")}
+                          </Link>
                         </>
                       )}
                       <button
@@ -868,13 +895,19 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                     <span className="text-gray-400"> · {fmtDate(r.resolvedAt ?? r.createdAt)}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {canAct && costUnpaid && (
-                      <button
-                        onClick={() => payWorker(r)}
+                    {canAct && costUnpaid && r.status === "COMPLETED" && (
+                      // 出工钱 = 按人出工钱 with only this one ticked → its own 付款单 (docs/RULES.md 第 31 条).
+                      <Link
+                        href={`/claims?tab=wages&pay=${r.requestCode}`}
                         className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
                       >
                         💰 {t("出工钱", "Pay Worker")}
-                      </button>
+                      </Link>
+                    )}
+                    {r.wagePayoutCode && (
+                      <Link href={`/repair-vouchers/${r.wagePayoutCode}`} className="text-xs font-semibold text-brand underline">
+                        {r.wagePayoutCode}
+                      </Link>
                     )}
                     {canAct && (
                       <button

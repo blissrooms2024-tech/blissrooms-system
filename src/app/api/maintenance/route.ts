@@ -40,8 +40,10 @@ export async function GET() {
   return NextResponse.json({
     success: true,
     requests: serialize(
-      requests.map(({ contract, property, contractor, contractorMember, ...r }) => ({
+      // The 师傅上传链接 code itself never goes out here — only whether there is one.
+      requests.map(({ contract, property, contractor, contractorMember, uploadToken, ...r }) => ({
         ...r,
+        hasUploadLink: !!uploadToken,
         contractorCode: contractor?.contractorCode ?? null,
         contractorMemberCode: contractorMember?.memberCode ?? null,
         assigneePhone: showPhone ? (contractorMember?.phone || contractor?.phone || null) : null,

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { notifyAdminsMaintenanceWorkerSubmitted } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
+import { completionGaps, gapsText } from "@/lib/repairWages";
+import { wageJobOf } from "@/lib/repairWagesServer";
 
 /** Worker marks their own IN_PROGRESS job as done — moves it to PENDING_REVIEW so Admin knows
  * to check the after-photos and close it out with a cost. Requires at least one after-photo,
@@ -27,9 +29,10 @@ async function handlePATCH(
   if (reqRow.status !== "IN_PROGRESS") {
     return NextResponse.json({ success: false, message: "只有处理中的任务才能提交" }, { status: 400 });
   }
-  const afterPhotos = Array.isArray(reqRow.workerAfterPhotos) ? (reqRow.workerAfterPhotos as string[]) : [];
-  if (afterPhotos.length === 0) {
-    return NextResponse.json({ success: false, message: "请至少传1张完工后的照片" }, { status: 400 });
+  // 完成之前要齐 (docs/RULES.md 第 31 条): 修前照片 (the tenant's count) and 修后照片.
+  const gaps = completionGaps(wageJobOf({ ...reqRow, workerType: "IN_HOUSE" }));
+  if (gaps.length) {
+    return NextResponse.json({ success: false, message: `不能完成：${gapsText(gaps)}` }, { status: 400 });
   }
 
   await prisma.maintenanceRequest.update({

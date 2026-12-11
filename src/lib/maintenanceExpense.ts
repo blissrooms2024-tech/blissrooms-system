@@ -35,6 +35,8 @@ export function maintenanceExpensePlan(r: Req): { book: false } | { book: true; 
 
 /** The note on its Expense row. Starts 「报修单 MR-xxxx 」 — bookedLegacyRefs reads that. */
 const tag = (code: string) => `报修单 ${code} `;
+/** 「 (MNT261201)」 — the 付款单 that paid it (docs/RULES.md 第 31 条). */
+const voucher = (r: { wagePayoutCode: string | null }) => (r.wagePayoutCode ? ` (${r.wagePayoutCode})` : "");
 
 /** Book / update / remove one request's expense to match it. Returns a warning when it can't be
  * booked because the request has no unit. */
@@ -51,7 +53,7 @@ export async function syncMaintenanceExpense(requestCode: string, recordedBy: st
   // Paid out: what was booked is fixed in the books.
   if (existing && r.costPaidAt) {
     if (!/已出钱/.test(existing.notes ?? "")) {
-      await prisma.expense.update({ where: { id: existing.id }, data: { notes: `${existing.notes!.replace(/ · 待出钱$/, "")} · 已出钱 ${fmtDate(r.costPaidAt.toISOString())}` } });
+      await prisma.expense.update({ where: { id: existing.id }, data: { notes: `${existing.notes!.replace(/ · 待出钱$/, "")} · 已出钱 ${fmtDate(r.costPaidAt.toISOString())}${voucher(r)}` } });
     }
     return "";
   }
@@ -64,7 +66,7 @@ export async function syncMaintenanceExpense(requestCode: string, recordedBy: st
     return (r.status === "COMPLETED" || r.costPaidAt) && cost > 0 && !propertyId ? " | ⚠️ 这间房没有关联楼盘，没有登记支出" : "";
   }
   const who = `${r.workerType === "OUTSOURCED" ? "外包" : "员工"}: ${r.assignedTo ?? "-"}`;
-  const paid = r.costPaidAt ? `已出钱 ${fmtDate(r.costPaidAt.toISOString())}` : "待出钱";
+  const paid = r.costPaidAt ? `已出钱 ${fmtDate(r.costPaidAt.toISOString())}${voucher(r)}` : "待出钱";
   const data = {
     propertyId,
     category: "MAINTENANCE" as const,

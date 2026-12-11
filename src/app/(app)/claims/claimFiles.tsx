@@ -51,3 +51,21 @@ export function FileThumb({ url, onView }: { url: string; onView: (u: string) =>
     </button>
   );
 }
+
+/** 维修工钱的报价单、收据 (docs/RULES.md 第 29、31 条): a PDF keeps every page (one image each);
+ * each is uploaded on its own. Returns their URLs in order. */
+export async function uploadWageFiles(file: File): Promise<string[]> {
+  const { readAsDataURLs } = await import("@/lib/imageUpload");
+  const out: string[] = [];
+  for (const dataUrl of await readAsDataURLs(file)) {
+    const res = await fetch("/api/claims/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataUrl }),
+    });
+    const data = await res.json().catch(() => ({ success: false, message: "上传失败" }));
+    if (!data.success) throw new Error(data.message || "上传失败");
+    out.push(data.url as string);
+  }
+  return out;
+}
