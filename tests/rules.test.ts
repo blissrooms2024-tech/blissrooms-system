@@ -23,6 +23,7 @@ import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewal
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
+import { isCompressibleImage, isOversized, isPdf, MAX_PDF_BYTES, MAX_UPLOAD_BYTES } from "@/lib/imageUpload";
 import { incomeMonth, inIncomeRange } from "@/lib/incomeMonth";
 import { ADVANCE_METHOD } from "@/lib/rentSchedule";
 import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
@@ -1315,4 +1316,23 @@ test("佣金 Receipt：一次发放一张，合计到仙；户口只印最后 4 
   assert.equal(canPayCommissions({ role: "AGENT" }), false);
   assert.equal(canSeeAllReceipts({ role: "ACCOUNTANT" }), true);
   assert.equal(canSeeAllReceipts({ role: "AGENT" }), false);
+});
+
+test("第 29 条：上传照片、PDF 一律先压缩", () => {
+  const MB = 1024 * 1024;
+  const file = (name: string, type: string, size: number) => ({ name, type, size }) as unknown as File;
+  assert.equal(MAX_UPLOAD_BYTES, 3 * MB);
+  assert.equal(MAX_PDF_BYTES, 15 * MB);
+  // 照片会先压缩，再大也不挡
+  assert.equal(isCompressibleImage(file("a.jpg", "image/jpeg", 1)), true);
+  assert.equal(isCompressibleImage(file("a.heic", "image/heic", 1)), true);
+  assert.equal(isCompressibleImage(file("a.gif", "image/gif", 1)), false);
+  assert.equal(isOversized(file("phone.jpg", "image/jpeg", 20 * MB)), false);
+  // PDF 先变成压缩的图片：15MB 以下可以
+  assert.equal(isPdf(file("slip.PDF", "", 1)), true);
+  assert.equal(isOversized(file("slip.pdf", "application/pdf", 15 * MB)), false);
+  assert.equal(isOversized(file("slip.pdf", "application/pdf", 15 * MB + 1)), true);
+  // 其他文件：超过 3MB 不让上传
+  assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB)), false);
+  assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB + 1)), true);
 });
