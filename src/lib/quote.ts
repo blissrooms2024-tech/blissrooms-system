@@ -243,13 +243,15 @@ export function buildQuoteText(
       L.push(`Bank: ${opts.bank.name}`);
       L.push(`Account no: ${opts.bank.accNo}`);
       L.push(`Account name: ${opts.bank.holder}`);
-      L.push(`Reference: *${q.roomCode}* (please put the room code so we can verify the payment)`);
+      L.push("");
+      L.push(`*IMPORTANT: put the room code ${q.roomCode} in your transfer reference*, so we can match your payment.`);
     } else {
       L.push("*付款户口*");
       L.push(`银行：${opts.bank.name}`);
       L.push(`户口号码：${opts.bank.accNo}`);
       L.push(`户口名字：${opts.bank.holder}`);
-      L.push(`转账备注：*${q.roomCode}*（请写上房号，方便我们核对）`);
+      L.push("");
+      L.push(`*重要：转账备注一定要写房号 ${q.roomCode}*，我们才对得到你的付款。`);
     }
   }
   L.push("");
@@ -262,8 +264,8 @@ export function quoteShareText(q: QuoteInput, r: QuoteResult, opts: { lang: "en"
   const name = (opts.tenantName ?? "").trim();
   const room = `${q.roomCode}${q.propertyName ? (opts.lang === "en" ? ` (${q.propertyName})` : `（${q.propertyName}）`) : ""}`;
   return opts.lang === "en"
-    ? `Hi${name ? ` ${name}` : ""}, here is the rental quotation for ${room}. Total to pay before key handover: ${money(r.total)}. Thank you! – Bliss Rooms`
-    : `你好${name ? ` ${name}` : ""}，这是 ${room} 的租房报价单（PDF）。交钥匙前总额：${money(r.total)}。谢谢！– Bliss Rooms`;
+    ? `Hi${name ? ` ${name}` : ""}, here is the rental quotation for ${room}. Total to pay before key handover: ${money(r.total)}. *Please put the room code ${q.roomCode} in your transfer reference.* Thank you! – Bliss Rooms`
+    : `你好${name ? ` ${name}` : ""}，这是 ${room} 的租房报价单（PDF）。交钥匙前总额：${money(r.total)}。*转账备注一定要写房号 ${q.roomCode}。* 谢谢！– Bliss Rooms`;
 }
 
 /** Malaysian phone → wa.me number: "012-345 6789" → "60123456789". Returns null if unusable. */

@@ -54,7 +54,8 @@
 
 - 押金、水电押金只按房租算（**车位不算**）；预付租金 = 房租 + 车位
 - Agent 开新合同：按那间房的楼盘自动算好，金额不对 Agent 还是可以自己改（目的是少填错）
-- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样。押金、费用默认照楼盘，报价时可以自己改（门卡几套、Admin Fee…）；报价可以出 PDF 发给租客（英文，`buildQuotePdf`，`src/lib/quotePdf.ts`），金额跟 WhatsApp 文字同一套（`computeQuote`）
+- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样。押金、费用默认照楼盘，报价时可以自己改（门卡几套、Admin Fee…）；报价可以出 PDF 发给租客（英文，`buildQuotePdf`，`src/lib/quotePdf.ts`），金额跟 WhatsApp 文字同一套（`computeQuote`）；PDF 和文字都大字提醒「转账备注一定要写房号（Room code）」
+- **快速报价也开给 Agent**（Chloe 11/12/2026 定）：Agent「空房」页上面「快速报价」、每间房「报价」。Agent 只能报他看得到的房（空房 + 快到期，不含测试 / 装修中的单位，第 7、9、18 条，`getQuoteOptions({ forAgent: true })`），看不到别的 Agent 的名单
 - 只影响新开的合同；已经开好的合同不变；续约照旧（押金带过去）
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - **租什么**：开新合同先选「只租房间」「房间 + 车位」「只租车位」。**只租车位** = 车位当作合同的房间（`Room.isCarpark`），收 **车位租金 + 押金 + Admin Fee + 门卡押**（`CARPARK_ONLY_ITEMS`，`src/lib/billBreakdown.ts`）：押金、Admin Fee 默认 0，要收就自己填；没有水电押、Pro-rata、水电项目；车位合同上的房租单不算欠（不罚、不提醒、不发警告信，`billsStillOwed`）；预付租金 = 1 个月车位租金；每月只开车位单，不开房租单（`monthlyRentJob`）；佣金照第 6 条（月租 = 车位租金）

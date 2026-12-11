@@ -19,6 +19,7 @@ const INK = rgb(0.11, 0.098, 0.09);
 const MUTE = rgb(0.34, 0.325, 0.306);
 const RULE = rgb(0.906, 0.898, 0.894);
 const TINT = rgb(0.98, 0.976, 0.969);
+const WARM = rgb(0.996, 0.957, 0.925);
 
 const money = (n: number) => `RM ${n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (n: number) => String(Number(n.toFixed(2)));
@@ -159,24 +160,31 @@ export async function buildQuotePdf(q: QuoteInput, r: QuoteResult, opts: QuotePd
   p.y -= 12;
 
   // Where to pay.
-  const pay: Array<{ k: string; v: string; note?: string }> = [
-    { k: "Bank", v: COMPANY.BANK },
-    { k: "Account no.", v: COMPANY.ACC_NO },
-    { k: "Account name", v: COMPANY.NAME },
-    { k: "Reference", v: q.roomCode, note: "Please put the room code in the transfer so we can match your payment." },
+  const pay: Array<[string, string]> = [
+    ["Bank", COMPANY.BANK],
+    ["Account no.", COMPANY.ACC_NO],
+    ["Account name", COMPANY.NAME],
   ];
-  const payRows = pay.map((row) => ({ ...row, notes: row.note ? p.wrap(row.note, 8.4, CW - labelW - 20) : [] }));
-  const boxH = 30 + payRows.reduce((h, row) => h + 16 + row.notes.length * 11, 0);
+  const boxH = 30 + pay.length * 16;
   p.rect(M, p.y - boxH, CW, boxH, TINT);
   p.text("PAYMENT DETAILS", M + 10, p.y - 16, 7.8, { bold: true, color: ACCENT });
   let y = p.y - 32;
-  for (const row of payRows) {
-    p.text(row.k, M + 10, y, 8.6, { color: MUTE });
-    p.text(row.v, M + 10 + labelW, y, 10, { bold: true });
-    row.notes.forEach((l, i) => p.text(l, M + 10 + labelW, y - 12 - i * 11, 8.4, { color: MUTE }));
-    y -= 16 + row.notes.length * 11;
+  for (const [k, v] of pay) {
+    p.text(k, M + 10, y, 8.6, { color: MUTE });
+    p.text(v, M + 10 + labelW, y, 10, { bold: true });
+    y -= 16;
   }
-  p.y -= boxH + 18;
+  p.y -= boxH + 10;
+
+  // The transfer reference — the one thing tenants forget, so it gets its own box.
+  const refH = 84;
+  p.rect(M, p.y - refH, CW, refH, ACCENT);
+  p.rect(M + 1.5, p.y - refH + 1.5, CW - 3, refH - 3, WARM);
+  p.text("IMPORTANT: PUT THE ROOM CODE IN YOUR TRANSFER REFERENCE", M + 14, p.y - 18, 8.6, { bold: true, color: ACCENT });
+  p.text("Transfer reference:", M + 14, p.y - 44, 10.5, { bold: true });
+  p.text(q.roomCode, M + 14 + p.width("Transfer reference:", 10.5, true) + 8, p.y - 46, 20, { bold: true, color: ACCENT });
+  p.text("We use the room code to match your payment to your room.", M + 14, p.y - 66, 8.6, { color: MUTE });
+  p.y -= refH + 18;
 
   p.text(`Quoted on ${quoteDateText(opts.today, "en")}. Subject to room availability.`, M, p.y, 8.6, { color: MUTE });
 

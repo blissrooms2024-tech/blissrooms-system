@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
-import { computeQuote, quoteDefaultsFor, quoteShareText, type QuoteInput } from "@/lib/quote";
+import { buildQuoteText, computeQuote, quoteDefaultsFor, quoteShareText, type QuoteInput } from "@/lib/quote";
 import { buildQuotePdf, quotePdfName } from "@/lib/quotePdf";
 
 const d = quoteDefaultsFor(null);
@@ -43,4 +43,13 @@ test("报价 PDF 的 WhatsApp 话：总额跟报价一样", () => {
   assert.equal(r.total, 2632.74);
   assert.match(quoteShareText(q, r, { lang: "en", tenantName: "Ali" }), /^Hi Ali, here is the rental quotation for PC-C1423-03 \(Pangsapuri Cemara\)\. Total to pay before key handover: RM2,632\.74\./);
   assert.match(quoteShareText(q, r, { lang: "zh" }), /交钥匙前总额：RM2,632\.74/);
+});
+
+test("报价：转账备注一定要写房号，PDF 话、WhatsApp 文字都大字（*粗体*）提醒", () => {
+  const r = computeQuote(q);
+  assert.match(quoteShareText(q, r, { lang: "en" }), /\*Please put the room code PC-C1423-03 in your transfer reference\.\*/);
+  assert.match(quoteShareText(q, r, { lang: "zh" }), /\*转账备注一定要写房号 PC-C1423-03。\*/);
+  const bank = { name: "HONG LEONG BANK", accNo: "123", holder: "BLISS ROOMS ENTERPRISE" };
+  assert.match(buildQuoteText(q, r, { lang: "en", companyName: "BLISS ROOMS ENTERPRISE", today: "2026-12-11", bank }), /\*IMPORTANT: put the room code PC-C1423-03 in your transfer reference\*/);
+  assert.match(buildQuoteText(q, r, { lang: "zh", companyName: "BLISS ROOMS ENTERPRISE", today: "2026-12-11", bank }), /\*重要：转账备注一定要写房号 PC-C1423-03\*/);
 });

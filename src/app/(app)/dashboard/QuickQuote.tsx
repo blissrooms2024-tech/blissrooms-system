@@ -30,7 +30,7 @@ const optional = (s: string) => (s.trim() === "" ? null : Number(s));
 /** Opened from the home page's 快速报价 shortcut or the "+" button (both fire the
  * "open-quick-quote" event). The form keeps what was typed when the sheet is closed, so
  * reopening it carries on where you left off; 重新开始 clears it. */
-export default function QuickQuote({ options, today }: { options: QuoteOptions; today: string }) {
+export default function QuickQuote({ options, today, forAgent = false }: { options: QuoteOptions; today: string; forAgent?: boolean }) {
   const { t, locale } = useLanguage();
   const codeText = useCodeText();
   const toast = useToast();
@@ -73,9 +73,16 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
   const [pdfDoc, setPdfDoc] = useState<{ key: string; file: File } | null>(null);
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    // "open-quick-quote" may name a room (an Agent's 报价 button on a room): start on that room.
+    const show = (e: Event) => {
+      const code = (e as CustomEvent<{ roomCode?: string } | undefined>).detail?.roomCode;
+      if (code && options.rooms.some((r) => r.roomCode === code)) pickRoom(code);
+      setOpen(true);
+    };
     window.addEventListener("open-quick-quote", show);
     return () => window.removeEventListener("open-quick-quote", show);
+    // options come from the server once per page; pickRoom only reads them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const room = options.rooms.find((r) => r.roomCode === f.roomCode) ?? null;
@@ -242,7 +249,9 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
     <Sheet open={open} onClose={() => setOpen(false)} title={t("快速报价", "Quick quote")}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <p className="text-xs text-gray-500">
-          {t("选房间和入住日期，自动算押金、pro-rata；出 PDF 发给租客，或 WhatsApp 文字给 Agent", "Pick a room and move-in date — deposits and pro-rata are worked out; send the tenant a PDF or WhatsApp the text to an agent")}
+          {forAgent
+            ? t("选房间和入住日期，自动算押金、pro-rata；出 PDF 发给租客", "Pick a room and move-in date — deposits and pro-rata are worked out; send the tenant a PDF")
+            : t("选房间和入住日期，自动算押金、pro-rata；出 PDF 发给租客，或 WhatsApp 文字给 Agent", "Pick a room and move-in date — deposits and pro-rata are worked out; send the tenant a PDF or WhatsApp the text to an agent")}
         </p>
         <button
           type="button"
@@ -398,11 +407,17 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             <div className="text-right text-xs text-gray-500">
               {t("其中可退还押金", "Refundable deposits")} {fmtMoney(result.refundable)}
             </div>
+            {input && (
+              <div className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                {t("转账备注一定要写房号", "Transfer reference must be the room code")} <b className="text-sm">{input.roomCode}</b>
+                {t("（PDF 和文字都会大字提醒租客）", " (the PDF and the text both remind the tenant in bold)")}
+              </div>
+            )}
           </div>
 
           <div className="mt-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-gray-700">{t("发给租客 / Agent", "Send to tenant / agent")}</span>
+              <span className="text-sm font-semibold text-gray-700">{forAgent ? t("发给租客", "Send to the tenant") : t("发给租客 / Agent", "Send to tenant / agent")}</span>
               <div className="flex rounded-lg bg-brand-light p-0.5 text-xs">
                 {(["en", "zh"] as const).map((l) => (
                   <button key={l} onClick={() => setLang(l)} className={`rounded-md px-2.5 py-1 font-semibold ${lang === l ? "bg-brand text-white" : "text-brand"}`}>
@@ -413,24 +428,26 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <select
-                className="input"
-                value={agentIdx}
-                onChange={(e) => {
-                  setAgentIdx(e.target.value);
-                  const a = e.target.value === "" ? null : options.agents[Number(e.target.value)];
-                  setPhone(a?.phone ?? "");
-                }}
-              >
-                <option value="">{t("— 选 Agent（或自己填租客号码）—", "— Choose an agent (or type the tenant's number) —")}</option>
-                {options.agents.map((a, i) => (
-                  <option key={`${a.name}-${i}`} value={i}>
-                    {a.name}
-                    {a.phone ? ` · ${a.phone}` : ` · ${t("没有电话", "no phone")}`}
-                  </option>
-                ))}
-              </select>
-              <input className="input" type="tel" inputMode="tel" placeholder={t("WhatsApp 号码，例如 012-345 6789", "WhatsApp no., e.g. 012-345 6789")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              {!forAgent && (
+                <select
+                  className="input"
+                  value={agentIdx}
+                  onChange={(e) => {
+                    setAgentIdx(e.target.value);
+                    const a = e.target.value === "" ? null : options.agents[Number(e.target.value)];
+                    setPhone(a?.phone ?? "");
+                  }}
+                >
+                  <option value="">{t("— 选 Agent（或自己填租客号码）—", "— Choose an agent (or type the tenant's number) —")}</option>
+                  {options.agents.map((a, i) => (
+                    <option key={`${a.name}-${i}`} value={i}>
+                      {a.name}
+                      {a.phone ? ` · ${a.phone}` : ` · ${t("没有电话", "no phone")}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input className="input" type="tel" inputMode="tel" placeholder={forAgent ? t("租客 WhatsApp 号码", "Tenant's WhatsApp no.") : t("WhatsApp 号码，例如 012-345 6789", "WhatsApp no., e.g. 012-345 6789")} value={phone} onChange={(e) => setPhone(e.target.value)} />
               <input
                 className="input sm:col-span-2"
                 placeholder={t("租客名字（印在 PDF 上，可不填）", "Tenant's name (printed on the PDF, optional)")}
