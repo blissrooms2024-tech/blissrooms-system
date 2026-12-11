@@ -15,6 +15,7 @@ import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 import { COMMON_AREA_CHOICE, maintenanceAreaLabel } from "@/lib/maintenanceArea";
 import FilePicker from "@/components/FilePicker";
+import { IconChevronRight } from "@/components/icons";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -69,6 +70,15 @@ interface Worker {
 
 const FLOW = ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "PENDING_REVIEW", "COMPLETED"];
 
+/** Folded-card status colour (docs/RULES.md 第 15 条): needs Admin now = red, waiting on the worker = amber, done = teal. */
+const STATUS_TONE: Record<string, string> = {
+  SUBMITTED: "bg-red-50 text-red-700",
+  ACKNOWLEDGED: "bg-amber-50 text-amber-800",
+  IN_PROGRESS: "bg-amber-50 text-amber-800",
+  PENDING_REVIEW: "bg-red-50 text-red-700",
+  COMPLETED: "bg-teal-50 text-teal-700",
+};
+
 const NEXT_ACTION: Record<string, { status: string; labelZh: string; labelEn: string; color: string } | undefined> = {
   SUBMITTED: { status: "ACKNOWLEDGED", labelZh: "受理", labelEn: "Accept", color: "bg-brand" },
   ACKNOWLEDGED: { status: "IN_PROGRESS", labelZh: "开始处理", labelEn: "Start Processing", color: "bg-amber-500" },
@@ -117,6 +127,15 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   const [contractors, setContractors] = useState<PickContractor[]>([]);
   const [error, setError] = useState("");
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+  // Cards start folded so a phone shows several; tap one to open it, tap again to fold it.
+  const [openCards, setOpenCards] = useState<Set<string>>(() => new Set());
+  const toggleCard = (code: string) =>
+    setOpenCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
   const [draft, setDraft] = useState<Record<string, AssignDraft>>({});
   const [creating, setCreating] = useState(false);
   // 楼盘 → 单位号码 → 房间: every room, vacant ones too, plus 整个单位 / 公共区域
@@ -415,11 +434,22 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           <h3 className="text-base font-semibold text-brand">
             {t(`🔧 报修管理 — 处理中 (${open.length})`, `🔧 Maintenance Management — In Progress (${open.length})`)}
           </h3>
-          {canAct && (
-            <button onClick={openCreate} className="btn-primary text-sm">
-              ➕ {t("开报修", "New Request")}
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {open.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setOpenCards(open.every((r) => openCards.has(r.requestCode)) ? new Set() : new Set(open.map((r) => r.requestCode)))}
+                className="rounded-lg px-2.5 py-2 text-xs font-semibold text-brand hover:bg-brand-light"
+              >
+                {open.every((r) => openCards.has(r.requestCode)) ? t("全部收起", "Fold all") : t("全部展开", "Open all")}
+              </button>
+            )}
+            {canAct && (
+              <button onClick={openCreate} className="btn-primary text-sm">
+                ➕ {t("开报修", "New Request")}
+              </button>
+            )}
+          </div>
         </div>
         {open.length === 0 && (
           <div className="py-8 text-center text-gray-400">{t("🎉 没有待处理的报修", "🎉 No pending maintenance requests")}</div>
@@ -428,8 +458,33 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           {open.map((r) => {
             const next = NEXT_ACTION[r.status];
             const d = draftFor(r);
+            const cardOpen = openCards.has(r.requestCode);
             return (
-              <div key={r.requestCode} className="rounded-lg border border-gray-200 p-3.5">
+              <div key={r.requestCode} className="rounded-lg border border-gray-200">
+                <button
+                  type="button"
+                  onClick={() => toggleCard(r.requestCode)}
+                  aria-expanded={cardOpen}
+                  className="flex w-full items-start gap-2 rounded-lg px-3.5 py-2.5 text-left hover:bg-gray-50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs text-gray-400">
+                      {r.requestCode} · {fmtDate(r.createdAt)}
+                      {r.photos.length > 0 && ` · 📷 ${r.photos.length}`}
+                      {r.assignedTo && ` · 🔧 ${r.assignedTo}`}
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm font-semibold text-gray-900">{r.title}</span>
+                    <span className="block truncate text-xs text-gray-600">
+                      <Where r={r} />
+                    </span>
+                  </span>
+                  <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[r.status] ?? "bg-gray-100 text-gray-600"}`}>
+                    {maintenanceStatusLabel(r.status, locale)}
+                  </span>
+                  <IconChevronRight size={18} className={`mt-0.5 shrink-0 text-gray-400 transition-transform ${cardOpen ? "-rotate-90" : "rotate-90"}`} />
+                </button>
+                {cardOpen && (
+                <div className="border-t border-gray-100 px-3.5 pb-3.5 pt-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-[220px] flex-1">
                     <div className="text-xs text-gray-400">
@@ -448,10 +503,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       <Where r={r} />
                     </div>
-                    <div className="mt-0.5 text-sm">
-                      <b>{r.title}</b>
-                    </div>
-                    {r.description && <div className="text-xs text-gray-500">{r.description}</div>}
+                    {r.description && <div className="text-xs text-gray-500 wrap-anywhere">{r.description}</div>}
                     {r.photos.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-2">
                         {r.photos.map((p, i) =>
@@ -733,6 +785,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       </button>
                     </div>
                   </div>
+                )}
+                </div>
                 )}
               </div>
             );

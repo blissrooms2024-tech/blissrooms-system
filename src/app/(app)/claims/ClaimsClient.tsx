@@ -16,6 +16,7 @@ import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClai
 import EditClaimSheet from "./EditClaimSheet";
 import MaintenanceWages, { type Wage } from "./MaintenanceWages";
 import { sameReceipt } from "@/lib/receiptMatch";
+import { IconChevronRight } from "@/components/icons";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
 type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PAID";
@@ -146,6 +147,15 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
   const [editing, setEditing] = useState<Claim | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openHistory, setOpenHistory] = useState<string | null>(null);
+  // Cards start folded so a phone shows several; tap one to open it, tap again to fold it.
+  const [openClaims, setOpenClaims] = useState<Set<string>>(() => new Set());
+  const toggleClaim = (code: string) =>
+    setOpenClaims((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
   // 维修工钱 (docs/RULES.md 第 21 条) — Boss / Admin / 会计.
   const [wages, setWages] = useState<Wage[]>([]);
   const [canPayWages, setCanPayWages] = useState(false);
@@ -341,42 +351,61 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
   const card = (c: Claim) => {
     const pick = selectable(c);
     const dupesOf = c.status !== "REJECTED" ? sameAs.get(c.claimCode) : undefined;
+    const isOpen = openClaims.has(c.claimCode);
     return (
-      <div key={c.claimCode} className={`rounded-xl bg-white p-4 shadow-sm ${selected.has(c.claimCode) ? "ring-2 ring-brand" : ""}`}>
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-2.5">
-            {pick && (
-              <input
-                type="checkbox"
-                className="mt-1 h-5 w-5 shrink-0 accent-brand"
-                checked={selected.has(c.claimCode)}
-                onChange={() => toggle(c)}
-                aria-label={t(`选 ${c.claimCode}`, `Select ${c.claimCode}`)}
-              />
-            )}
-            <div className="min-w-0">
-              <div className="text-xs text-gray-400">
-                {c.claimCode} · {t("提交", "Sent")} {fmtDate(c.createdAt)}
-              </div>
-              <div className="text-lg font-bold">{fmtMoney(c.amount)}</div>
-              {c.receiptAmount != null &&
-                (Math.abs(c.amount - c.receiptAmount) >= 0.01 ? (
-                  <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                    {t(`⚠ 单据上是 ${fmtMoney(c.receiptAmount)}，报了 ${fmtMoney(c.amount)}`, `⚠ Receipt says ${fmtMoney(c.receiptAmount)}, claimed ${fmtMoney(c.amount)}`)}
-                  </div>
+      <div key={c.claimCode} className={`min-w-0 rounded-xl bg-white shadow-sm ${selected.has(c.claimCode) ? "ring-2 ring-brand" : ""}`}>
+        <div className="flex items-start gap-2.5 px-4 pb-2.5 pt-3">
+          {pick && (
+            <input
+              type="checkbox"
+              className="mt-1 h-5 w-5 shrink-0 accent-brand"
+              checked={selected.has(c.claimCode)}
+              onChange={() => toggle(c)}
+              aria-label={t(`选 ${c.claimCode}`, `Select ${c.claimCode}`)}
+            />
+          )}
+          <button type="button" onClick={() => toggleClaim(c.claimCode)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left">
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-gray-400">
+                {c.claimCode} · {fmtDate(c.expenseDate)} · {categoryLabel(c)}
+              </span>
+              <span className="block text-lg font-bold leading-snug">{fmtMoney(c.amount)}</span>
+              <span className="block truncate text-xs text-gray-600">
+                {!c.isMine && <b className="font-semibold">{c.submittedByName} · </b>}
+                {c.propertyCode ? (
+                  c.roomCode ? <RoomRef roomCode={c.roomCode} fallback /> : <UnitRef propertyCode={c.propertyCode} fallback />
                 ) : (
-                  <div className="text-xs text-teal-700">{t("✓ 跟单据上的金额一样", "✓ Matches the receipt")}</div>
-                ))}
-              {dupesOf && (
-                <div className="mt-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                  {t(`⚠ 可能跟 ${dupesOf.join("、")} 是同一张单据`, `⚠ May be the same receipt as ${dupesOf.join(", ")}`)}
-                </div>
-              )}
-            </div>
-          </div>
-          <StatusBadge status={c.status} />
+                  t("公司开销", "Company overhead")
+                )}
+                {c.merchant && ` · ${c.merchant}`}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <StatusBadge status={c.status} />
+              <IconChevronRight size={18} className={`text-gray-400 transition-transform ${isOpen ? "-rotate-90" : "rotate-90"}`} />
+            </span>
+          </button>
         </div>
-
+        {((c.receiptAmount != null && Math.abs(c.amount - c.receiptAmount) >= 0.01) || dupesOf) && (
+          <div className="space-y-1 px-4 pb-2.5">
+            {c.receiptAmount != null && Math.abs(c.amount - c.receiptAmount) >= 0.01 && (
+              <div className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                {t(`⚠ 单据上是 ${fmtMoney(c.receiptAmount)}，报了 ${fmtMoney(c.amount)}`, `⚠ Receipt says ${fmtMoney(c.receiptAmount)}, claimed ${fmtMoney(c.amount)}`)}
+              </div>
+            )}
+            {dupesOf && (
+              <div className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                {t(`⚠ 可能跟 ${dupesOf.join("、")} 是同一张单据`, `⚠ May be the same receipt as ${dupesOf.join(", ")}`)}
+              </div>
+            )}
+          </div>
+        )}
+        {isOpen && (
+        <div className="border-t border-gray-100 px-4 pb-4 pt-3">
+        <div className="mb-2 text-xs text-gray-400">
+          {t("提交", "Sent")} {fmtDate(c.createdAt)}
+          {c.receiptAmount != null && Math.abs(c.amount - c.receiptAmount) < 0.01 && <span className="text-teal-700"> · {t("✓ 跟单据上的金额一样", "✓ Matches the receipt")}</span>}
+        </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
           {(!c.isMine || c.createdByName) && (
             <>
@@ -540,6 +569,8 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
             </button>
           )}
         </div>
+        </div>
+        )}
       </div>
     );
   };
@@ -551,6 +582,15 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
       <div className="rounded-xl bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
           <h3 className="text-base font-semibold text-brand">{t("报销", "Expense Claims")}</h3>
+          {tab !== "wages" && tabClaims.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setOpenClaims(tabClaims.every((c) => openClaims.has(c.claimCode)) ? new Set() : new Set(tabClaims.map((c) => c.claimCode)))}
+              className="rounded-lg px-2.5 py-2 text-xs font-semibold text-brand hover:bg-brand-light sm:order-last"
+            >
+              {tabClaims.every((c) => openClaims.has(c.claimCode)) ? t("全部收起", "Fold all") : t("全部展开", "Open all")}
+            </button>
+          )}
           {canSubmit && (
             <button onClick={() => setShowForm(true)} className="btn-primary w-full py-2.5 sm:w-auto">
               {draftCount ? t(`继续填（草稿 ${draftCount} 笔）`, `Continue (${draftCount} in draft)`) : `➕ ${t("提交报销", "New claim")}`}
