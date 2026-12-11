@@ -503,7 +503,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       <Where r={r} />
                     </div>
-                    {r.description && <div className="text-xs text-gray-500">{r.description}</div>}
+                    {r.description && <div className="text-xs text-gray-500 wrap-anywhere">{r.description}</div>}
                     {r.photos.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-2">
                         {r.photos.map((p, i) =>
