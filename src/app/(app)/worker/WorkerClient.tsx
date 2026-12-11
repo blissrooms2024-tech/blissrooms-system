@@ -139,7 +139,7 @@ export default function WorkerClient() {
           {open.map((j) => (
             <div key={j.requestCode} className="rounded-lg border border-gray-200 p-3.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="text-sm text-gray-500">
                     🏠 <RoomRef roomCode={j.roomCode} fallback /> · {whoText(j)}
                   </div>
@@ -224,7 +224,7 @@ export default function WorkerClient() {
           <div className="space-y-2">
             {done.map((j) => (
               <div key={j.requestCode} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-50 py-2 text-sm last:border-none">
-                <div>
+                <div className="min-w-0">
                   🏠 <RoomRef roomCode={j.roomCode} fallback /> · {j.title}
                   {j.cost != null && <span className="text-gray-500"> · {fmt(j.cost)}</span>}
                 </div>

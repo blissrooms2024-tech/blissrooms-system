@@ -23,6 +23,9 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: "Segoe UI", Roboto, Arial, Helvetica, sans-serif;
+  /* A long link, receipt number or email pasted into a note breaks onto the next line instead of
+     pushing the page sideways on a phone. Only words too long for their line ever break. */
+  overflow-wrap: break-word;
 }
 
 /* App-style pages (home, 更多, login): Latin letters and figures in Bricolage Grotesque,

@@ -185,7 +185,7 @@ export default function UnitReportClient({ propertyCode, role }: { propertyCode:
         <h3 className="text-base font-semibold text-brand">
           {t("📊 楼盘月报", "📊 Property Monthly Report")} — <UnitRef propertyCode={propertyCode} className="align-middle" fallback />
         </h3>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="month"
             value={month}
