@@ -7,14 +7,16 @@ import { monthsBetween, myDay } from "@/lib/tenure";
  * - 佣金 = 合约月数 ÷ 12 × 月租（房租 + 车位）：一年合约 = 1 个月租金，8 个月 = 8/12，3 个月 = 3/12。
  * - 特别情况可以手动改金额（「Agent 佣金」页的「改金额」，或「编辑合同」）；填 0 = 这张没有佣金。
  * - 只有新租客的新合同才有：公司自己开的、续约的、旧合同导入的都没有。
+ * - 入住日或租约开始日其中一个在 2026-12-01 或以后就自动算（老板 2026-12-10 定：租约 1/12 开始、
+ *   提早几天入住的也算，例如 CT-0091 入住 28/11、租约 1/12）。
  * - 租客做完入住检查（Move-in 表），押金（押金、水电押金、门卡押金）全部付清以后，
  *   才变成「待发」；在那之前是「等入住/押金」，不能发放。
  * - 填了金额就用填的；没填就照上面自动算。
  * - 租客取消、按「取消 + 没收 Booking」（老板 2026-12-02 定）：Agent 拿半个月租金（(房租 + 车位) ÷ 2，没有上限），
  *   马上「待发」，不用等入住和押金；不管哪天订的都算（公司开的、续约的、旧合同导入的还是没有）。
  *
- * Only contracts moving in on or after COMMISSION_AUTO_FROM get the automatic amount, so a
- * commission already paid outside the system never shows up again as owed. An older contract
+ * Only contracts that move in or start on or after COMMISSION_AUTO_FROM get the automatic amount,
+ * so a commission already paid outside the system never shows up again as owed. An older contract
  * still gets one the old way: Admin types the amount in, and it's payable straight away.
  *
  * Pure — imported by the edit-contract form as well as the server.
@@ -68,8 +70,9 @@ export function autoCommissionApplies(c: CommissionTerms): boolean {
   if (c.agentName === COMPANY.NAME || c.renewedFromContractId || isLegacyContract(c)) return false;
   // A cancelled booking earns its half month whenever it was booked.
   if (c.bookingForfeitedAt) return true;
-  const start = myDate(c.moveInDate ?? c.commencementDate);
-  return !!start && start >= COMMISSION_AUTO_FROM;
+  // Moving in or the tenancy starting on/after the cut-off is enough: a tenancy from 1/12 counts
+  // even when the tenant moved in a few days early (Chloe, 10 Dec 2026).
+  return [myDate(c.moveInDate), myDate(c.commencementDate)].some((d) => !!d && d >= COMMISSION_AUTO_FROM);
 }
 
 /** Contract length in months: the 租期 on the contract (what the tenant signed), or — when it
