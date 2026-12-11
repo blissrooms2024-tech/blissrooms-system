@@ -1,5 +1,5 @@
 /**
- * Client-side upload helpers. Every photo picked or taken on a phone is shrunk in the browser
+ * Client-side upload helpers (docs/RULES.md 第 29 条). Every photo picked or taken on a phone is shrunk in the browser
  * before it's sent, so nobody has to remember to compress anything themselves:
  *  - longest side capped at MAX_DIMENSION px (plenty to read an IC, receipt or bank slip)
  *  - re-encoded as JPEG, stepping quality/size down until it's under TARGET_BYTES

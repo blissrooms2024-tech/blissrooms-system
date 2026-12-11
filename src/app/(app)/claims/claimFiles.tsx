@@ -18,7 +18,7 @@ export function isPdfUrl(url: string) {
   }
 }
 
-/** Compresses a photo (PDFs go as they are) and uploads it; returns its private link. */
+/** Compresses (photos shrunk, PDFs turned into one compressed image — docs/RULES.md 第 29 条) and uploads it; returns its private link. */
 export async function uploadClaimFile(file: File): Promise<string> {
   const dataUrl = await readAsDataURL(file);
   const res = await fetch("/api/claims/receipt", {

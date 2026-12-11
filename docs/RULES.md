@@ -509,3 +509,16 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
 | 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
 
+## 29. 上传照片、PDF 一律先压缩 — `src/lib/imageUpload.ts`（`readAsDataURL`、`compressImage`、`isOversized`）、`src/lib/pdfCompress.ts`（`pdfToJpeg`）
+
+系统里每一个上传照片、PDF 的地方（交易单、IC、合约、报修、报销、采购、新单位进度、抄表、佣金付款截图…），**在手机 / 电脑上先压缩才上传**，用的人不用自己压缩（Chloe 11/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 上传文件一律用 `readAsDataURL`（报销、采购那种拿链接的用 `uploadClaimFile`，里面也是它），不要自己读文件直接上传 | `readAsDataURL` | |
+| 照片：转成 JPEG，最长边最多 1600px，一步步压到 500KB 以下（最小缩到 1024px）；本来就 300KB 以下、又不超过 1600px 的照片不动 | `compressImage` | 手机照片 3–5MB → 大约 200–500KB |
+| PDF：最多前 3 页，变成 1 张压缩的图片（一页接一页）；压缩前最大 15MB；有密码、坏掉、读不到的 PDF：3MB 以下照原本上传，再大就请他截图 | `pdfToJpeg`、`MAX_PDF_BYTES` | 银行转账 PDF 2MB → 大约 150–400KB |
+| 不是照片、不是 PDF 的文件：超过 3MB 不让上传 | `isOversized`、`MAX_UPLOAD_BYTES` | |
+| 例外：公司印章要透明背景（PNG），压了会变白底，所以照原本上传，最大 3MB；旧合同导入的 Excel / CSV 不是照片，不用压缩 | — | |
+| 新页面要上传文件：一定用上面的函数，不要另外写；要例外先问 Chloe，写进这一条 | — | |
+| **待做**：维修工钱的报价单、收据 PDF 每一页都要留（每页压缩成一张图，不是只留前 3 页）—— 做「报修外包工钱」时一起改 `pdfToJpeg` 和这一条 | — | |
