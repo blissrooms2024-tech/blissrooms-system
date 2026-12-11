@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Sheet from "@/components/Sheet";
-import { IconChat, IconCopy } from "@/components/icons";
+import { IconChat, IconCopy, IconDownload, IconReceipt } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useCodeText } from "@/components/RoomRef";
 import { fmtMoney } from "@/lib/format";
 import { COMPANY, roomStatusLabel } from "@/lib/config";
-import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, quoteDefaultsFor, waNumber, type QuoteInput } from "@/lib/quote";
+import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, quoteDefaultsFor, quoteShareText, waNumber, type QuoteInput } from "@/lib/quote";
+import { hasUnprintable } from "@/lib/ownerReport";
 import type { QuoteOptions } from "@/lib/quoteOptions";
 import UnitRoomSelect, { EMPTY_PICK, pickOfRoom, roomLabel, useUnitTree, type PickRoom, type UnitRoomValue } from "@/components/UnitRoomSelect";
 
@@ -29,7 +30,7 @@ const optional = (s: string) => (s.trim() === "" ? null : Number(s));
 /** Opened from the home page's 快速报价 shortcut or the "+" button (both fire the
  * "open-quick-quote" event). The form keeps what was typed when the sheet is closed, so
  * reopening it carries on where you left off; 重新开始 clears it. */
-export default function QuickQuote({ options, today }: { options: QuoteOptions; today: string }) {
+export default function QuickQuote({ options, today, forAgent = false }: { options: QuoteOptions; today: string; forAgent?: boolean }) {
   const { t, locale } = useLanguage();
   const codeText = useCodeText();
   const toast = useToast();
@@ -68,11 +69,20 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
   const [lang, setLang] = useState<"en" | "zh">("en");
   const [agentIdx, setAgentIdx] = useState("");
   const [phone, setPhone] = useState("");
+  const [tenantName, setTenantName] = useState("");
+  const [pdfDoc, setPdfDoc] = useState<{ key: string; file: File } | null>(null);
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    // "open-quick-quote" may name a room (an Agent's 报价 button on a room): start on that room.
+    const show = (e: Event) => {
+      const code = (e as CustomEvent<{ roomCode?: string } | undefined>).detail?.roomCode;
+      if (code && options.rooms.some((r) => r.roomCode === code)) pickRoom(code);
+      setOpen(true);
+    };
     window.addEventListener("open-quick-quote", show);
     return () => window.removeEventListener("open-quick-quote", show);
+    // options come from the server once per page; pickRoom only reads them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const room = options.rooms.find((r) => r.roomCode === f.roomCode) ?? null;
@@ -165,13 +175,83 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
     }
   }
 
+  // The PDF is made as soon as the quote is complete, so 「PDF 发给租客」 can open the phone's
+  // share sheet straight away (phones only allow that right after the tap). Same figures as the
+  // text — both come from computeQuote.
+  const pdfKey = input && result?.ok ? JSON.stringify([input, tenantName.trim(), today]) : "";
+  const pdf = pdfDoc && pdfDoc.key === pdfKey ? pdfDoc.file : null;
+  useEffect(() => {
+    if (!pdfKey || !input || !result?.ok) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { buildQuotePdf, quotePdfName } = await import("@/lib/quotePdf");
+        const bytes = await buildQuotePdf(input, result, { today, tenantName });
+        if (!stale) setPdfDoc({ key: pdfKey, file: new File([bytes], quotePdfName(input, today), { type: "application/pdf" }) });
+      } catch {
+        // stays on 「PDF 准备中」; the text buttons still work
+      }
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+    // pdfKey covers everything the PDF prints
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfKey]);
+
+  const shareText = input && result?.ok ? quoteShareText(input, result, { lang, tenantName }) : "";
+
+  function downloadPdf() {
+    if (!pdf) return;
+    const url = URL.createObjectURL(pdf);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = pdf.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async function sendPdf() {
+    if (!pdf) return;
+    if (typeof navigator !== "undefined" && navigator.canShare?.({ files: [pdf] })) {
+      try {
+        await navigator.share({ files: [pdf], title: pdf.name, text: shareText });
+      } catch {
+        // cancelled — nothing sent
+      }
+      return;
+    }
+    // Computer: download the PDF and open WhatsApp; the PDF is attached in the chat.
+    downloadPdf();
+    window.open(`https://wa.me/${wa ?? ""}?text=${encodeURIComponent(shareText)}`, "_blank", "noopener");
+    toast.info(t("PDF 已下载，在 WhatsApp 里把它附上再发", "PDF downloaded — attach it in the WhatsApp chat"));
+  }
+
+  const feeSummary = room
+    ? [
+        f.securityCustom.trim() ? t(`押金 RM${f.securityCustom}`, `Deposit RM${f.securityCustom}`) : t(`押金 ${f.securityMonths} 个月`, `Deposit ${f.securityMonths} mth`),
+        f.utilitiesCustom.trim()
+          ? t(`水电押金 RM${f.utilitiesCustom}`, `Utilities RM${f.utilitiesCustom}`)
+          : Number(f.utilitiesMonths) > 0
+            ? t(`水电押金 ${f.utilitiesMonths} 个月`, `Utilities ${f.utilitiesMonths} mth`)
+            : t("不收水电押金", "No utilities deposit"),
+        Number(f.accessCardSets) > 0
+          ? t(`门卡 ${f.accessCardSets} 套 × RM${f.accessCardPerSet}`, `Access card ${f.accessCardSets} × RM${f.accessCardPerSet}`)
+          : t("没有门卡", "No access card"),
+        `Admin Fee RM${f.adminFee || 0}`,
+      ].join(" · ")
+    : "";
+
   const set = (k: keyof ReturnType<typeof fresh>) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   return (
     <Sheet open={open} onClose={() => setOpen(false)} title={t("快速报价", "Quick quote")}>
       <div className="mb-3 flex items-start justify-between gap-3">
         <p className="text-xs text-gray-500">
-          {t("选房间和入住日期，自动算押金、pro-rata，直接 WhatsApp 给 Agent", "Pick a room and move-in date — deposits and pro-rata are worked out, ready to WhatsApp")}
+          {forAgent
+            ? t("选房间和入住日期，自动算押金、pro-rata；出 PDF 发给租客", "Pick a room and move-in date — deposits and pro-rata are worked out; send the tenant a PDF")
+            : t("选房间和入住日期，自动算押金、pro-rata；出 PDF 发给租客，或 WhatsApp 文字给 Agent", "Pick a room and move-in date — deposits and pro-rata are worked out; send the tenant a PDF or WhatsApp the text to an agent")}
         </p>
         <button
           type="button"
@@ -258,9 +338,10 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
 
       {room && (
         <div className="mt-3">
-          <button onClick={() => setShowFees((v) => !v)} className="text-sm font-semibold text-brand">
-            {showFees ? "▾" : "▸"} {t("调整押金和费用", "Adjust deposits & fees")}
+          <button onClick={() => setShowFees((v) => !v)} className="text-left text-sm font-semibold text-brand">
+            {showFees ? "▾" : "▸"} {t("押金和费用：默认按楼盘，要改按这里", "Deposits & fees: building defaults — tap to change")}
           </button>
+          {!showFees && <p className="mt-0.5 text-xs text-gray-500">{feeSummary}</p>}
           {showFees && (
             <div className="mt-2 grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-3 sm:grid-cols-3">
               <Field label={t("押金（月）", "Security deposit (months)")}>
@@ -326,55 +407,96 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
             <div className="text-right text-xs text-gray-500">
               {t("其中可退还押金", "Refundable deposits")} {fmtMoney(result.refundable)}
             </div>
+            {input && (
+              <div className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                {t("转账备注一定要写房号", "Transfer reference must be the room code")} <b className="text-sm">{input.roomCode}</b>
+                {t("（PDF 和文字都会大字提醒租客）", " (the PDF and the text both remind the tenant in bold)")}
+              </div>
+            )}
           </div>
 
           <div className="mt-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-gray-700">{t("发给 Agent 的报价", "Quote message")}</span>
-              <div className="flex items-center gap-3 text-xs">
-                <div className="flex rounded-lg bg-brand-light p-0.5">
-                  {(["en", "zh"] as const).map((l) => (
-                    <button key={l} onClick={() => setLang(l)} className={`rounded-md px-2.5 py-1 font-semibold ${lang === l ? "bg-brand text-white" : "text-brand"}`}>
-                      {l === "en" ? "English" : "中文"}
-                    </button>
-                  ))}
-                </div>
+              <span className="text-sm font-semibold text-gray-700">{forAgent ? t("发给租客", "Send to the tenant") : t("发给租客 / Agent", "Send to tenant / agent")}</span>
+              <div className="flex rounded-lg bg-brand-light p-0.5 text-xs">
+                {(["en", "zh"] as const).map((l) => (
+                  <button key={l} onClick={() => setLang(l)} className={`rounded-md px-2.5 py-1 font-semibold ${lang === l ? "bg-brand text-white" : "text-brand"}`}>
+                    {l === "en" ? "English" : "中文"}
+                  </button>
+                ))}
               </div>
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-3 font-sans text-[13px] leading-relaxed text-gray-800">{text}</pre>
-            <p className="mt-1 text-xs text-gray-400">{t("WhatsApp 会把 *星号* 中间的字显示成粗体。", "WhatsApp shows text between *asterisks* in bold.")}</p>
 
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <select
-                className="input"
-                value={agentIdx}
-                onChange={(e) => {
-                  setAgentIdx(e.target.value);
-                  const a = e.target.value === "" ? null : options.agents[Number(e.target.value)];
-                  setPhone(a?.phone ?? "");
-                }}
-              >
-                <option value="">{t("— 选 Agent（或自己填号码）—", "— Choose an agent (or type a number) —")}</option>
-                {options.agents.map((a, i) => (
-                  <option key={`${a.name}-${i}`} value={i}>
-                    {a.name}
-                    {a.phone ? ` · ${a.phone}` : ` · ${t("没有电话", "no phone")}`}
-                  </option>
-                ))}
-              </select>
-              <input className="input" type="tel" inputMode="tel" placeholder={t("WhatsApp 号码，例如 012-345 6789", "WhatsApp no., e.g. 012-345 6789")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {!forAgent && (
+                <select
+                  className="input"
+                  value={agentIdx}
+                  onChange={(e) => {
+                    setAgentIdx(e.target.value);
+                    const a = e.target.value === "" ? null : options.agents[Number(e.target.value)];
+                    setPhone(a?.phone ?? "");
+                  }}
+                >
+                  <option value="">{t("— 选 Agent（或自己填租客号码）—", "— Choose an agent (or type the tenant's number) —")}</option>
+                  {options.agents.map((a, i) => (
+                    <option key={`${a.name}-${i}`} value={i}>
+                      {a.name}
+                      {a.phone ? ` · ${a.phone}` : ` · ${t("没有电话", "no phone")}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input className="input" type="tel" inputMode="tel" placeholder={forAgent ? t("租客 WhatsApp 号码", "Tenant's WhatsApp no.") : t("WhatsApp 号码，例如 012-345 6789", "WhatsApp no., e.g. 012-345 6789")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <input
+                className="input sm:col-span-2"
+                placeholder={t("租客名字（印在 PDF 上，可不填）", "Tenant's name (printed on the PDF, optional)")}
+                value={tenantName}
+                onChange={(e) => setTenantName(e.target.value)}
+              />
             </div>
             {phone && !wa && <div className="mt-1 text-xs text-red-600">{t("号码好像不对，WhatsApp 会让你自己选联系人", "That number doesn't look right — WhatsApp will ask you to pick a chat")}</div>}
+            {hasUnprintable(tenantName) && (
+              <div className="mt-1 text-xs text-amber-700">{t("PDF 只印英文，名字里的中文会被拿掉", "The PDF prints English only — Chinese letters in the name are left out")}</div>
+            )}
+
+            <div className="mt-3 flex gap-2">
+              <button onClick={sendPdf} disabled={!pdf} className="btn-primary flex flex-1 items-center justify-center gap-1.5 py-3 sm:py-2.5">
+                <IconReceipt size={18} />
+                {pdf ? t("PDF 发给租客", "Send PDF to tenant") : t("PDF 准备中…", "Preparing PDF…")}
+              </button>
+              <button
+                onClick={downloadPdf}
+                disabled={!pdf}
+                aria-label={t("下载 PDF", "Download PDF")}
+                title={t("下载 PDF", "Download PDF")}
+                className="btn-soft flex w-12 shrink-0 items-center justify-center px-0 disabled:opacity-50"
+              >
+                <IconDownload size={19} />
+              </button>
+            </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <a href={waHref} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90">
+              <a href={waHref} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#25D366] px-2 py-2.5 text-sm font-semibold text-white hover:opacity-90">
                 <IconChat size={18} />
-                {wa ? t("WhatsApp 发送", "Send on WhatsApp") : t("WhatsApp（选联系人）", "WhatsApp (pick chat)")}
+                {t("WhatsApp 文字", "WhatsApp text")}
               </a>
               <button onClick={copy} className="btn-soft flex items-center justify-center gap-1.5 py-2.5">
                 <IconCopy size={17} />
                 {t("复制文字", "Copy text")}
               </button>
             </div>
+            <p className="mt-1.5 text-xs text-gray-400">
+              {t(
+                "PDF 只有英文。手机：按「PDF 发给租客」→ 选 WhatsApp。电脑：会下载 PDF、打开 WhatsApp，把 PDF 附上再发。",
+                "The PDF is in English. Phone: tap Send PDF → pick WhatsApp. Computer: the PDF downloads and WhatsApp opens — attach it there."
+              )}
+            </p>
+
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-semibold text-brand">{t("看文字内容", "Show the text")}</summary>
+              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-3 font-sans text-[13px] leading-relaxed text-gray-800">{text}</pre>
+              <p className="mt-1 text-xs text-gray-400">{t("WhatsApp 会把 *星号* 中间的字显示成粗体。", "WhatsApp shows text between *asterisks* in bold.")}</p>
+            </details>
           </div>
         </>
       )}

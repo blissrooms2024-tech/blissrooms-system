@@ -8,7 +8,7 @@ import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Sheet from "@/components/Sheet";
 import { useLanguage } from "@/components/LanguageProvider";
-import { IconBed, IconBuilding, IconCamera, IconCheck, IconChevronRight, IconDots, IconPen, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@/components/icons";
+import { IconBed, IconBuilding, IconCalculator, IconCamera, IconCheck, IconChevronRight, IconDots, IconPen, IconPlus, IconRefresh, IconSearch, IconTrash, IconX } from "@/components/icons";
 import RoomEditModal from "./RoomEditModal";
 import RoomRef, { useCodeText } from "@/components/RoomRef";
 
@@ -33,7 +33,21 @@ interface Room {
 
 /** The room list. On a unit's page (`propertyCode`, `embedded`) it shows only that unit's rooms,
  * without the page title and buttons. */
-export default function RoomsClient({ role, propertyCode, embedded = false }: { role: string; propertyCode?: string; embedded?: boolean }) {
+/** Opens the page's 快速报价, on this room when one is given (docs/RULES.md 第 2 条). */
+const openQuote = (roomCode?: string) => window.dispatchEvent(new CustomEvent("open-quick-quote", { detail: roomCode ? { roomCode } : undefined }));
+
+export default function RoomsClient({
+  role,
+  propertyCode,
+  embedded = false,
+  canQuote = false,
+}: {
+  role: string;
+  propertyCode?: string;
+  embedded?: boolean;
+  /** An Agent's 空房 page: 快速报价 at the top and a 报价 button on each room. */
+  canQuote?: boolean;
+}) {
   const codeText = useCodeText();
   const toast = useToast();
   const { locale, t } = useLanguage();
@@ -186,6 +200,16 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
           </h1>
           {role === "AGENT" && <p className="text-xs text-gray-500">{t("空房 + 快到期 · 做 Sales 用", "Vacant + ending soon · for sales")}</p>}
         </div>
+        {canQuote && (
+          <button
+            type="button"
+            onClick={() => openQuote()}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-[13px] font-semibold text-white hover:bg-brand-dark"
+          >
+            <IconCalculator size={17} />
+            {t("快速报价", "Quick quote")}
+          </button>
+        )}
         {canEdit && (
           <div className="flex shrink-0 items-center gap-2">
             <button
@@ -345,9 +369,21 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                         </button>
                       </>
                     ) : (
-                      <span className={`mr-1.5 shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${ROOM_STATUS_BADGE[r.status]}`}>
-                        {roomStatusLabel(r.status, locale)}
-                      </span>
+                      <>
+                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${canQuote && !r.isCarpark ? "" : "mr-1.5 "}${ROOM_STATUS_BADGE[r.status]}`}>
+                          {roomStatusLabel(r.status, locale)}
+                        </span>
+                        {canQuote && !r.isCarpark && (
+                          <button
+                            type="button"
+                            onClick={() => openQuote(r.roomCode)}
+                            aria-label={t(`${codeText.roomLabel(r.roomCode)} 报价`, `Quote ${codeText.roomLabel(r.roomCode)}`)}
+                            className="flex h-9 shrink-0 items-center rounded-lg bg-brand-light px-2.5 text-[12px] font-semibold text-brand hover:bg-violet-100"
+                          >
+                            {t("报价", "Quote")}
+                          </button>
+                        )}
+                      </>
                     )}
                   </li>
                 ))}
@@ -372,12 +408,13 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                     <Th className="sticky top-0 z-10 bg-gray-50">{t("状态", "Status")}</Th>
                     {canEdit && <Th className="sticky top-0 z-10 bg-gray-50">{t("改状态", "Change Status")}</Th>}
                     {canEdit && <Th className="sticky top-0 z-10 bg-gray-50">{t("操作", "Actions")}</Th>}
+                    {canQuote && <Th className="sticky top-0 z-10 bg-gray-50">{t("报价", "Quote")}</Th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredRooms.length === 0 && (
                     <tr>
-                      <td colSpan={canEdit ? 9 : 7} className="py-6 text-center text-gray-400">
+                      <td colSpan={(canEdit ? 9 : 7) + (canQuote ? 1 : 0)} className="py-6 text-center text-gray-400">
                         {filtered ? t("没有符合条件的房间", "No rooms match") : t("暂时没有房间", "No rooms yet")}
                       </td>
                     </tr>
@@ -479,6 +516,19 @@ export default function RoomsClient({ role, propertyCode, embedded = false }: { 
                               🗑️ {t("删除", "Delete")}
                             </button>
                           </div>
+                        </Td>
+                      )}
+                      {canQuote && (
+                        <Td>
+                          {!r.isCarpark && (
+                            <button
+                              type="button"
+                              onClick={() => openQuote(r.roomCode)}
+                              className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand hover:bg-violet-100"
+                            >
+                              {t("报价", "Quote")}
+                            </button>
+                          )}
                         </Td>
                       )}
                     </tr>
