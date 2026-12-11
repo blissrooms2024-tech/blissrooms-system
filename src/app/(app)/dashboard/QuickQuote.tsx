@@ -5,6 +5,7 @@ import Sheet from "@/components/Sheet";
 import { IconChat, IconCopy } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
+import { useCodeText } from "@/components/RoomRef";
 import { fmtMoney } from "@/lib/format";
 import { COMPANY, roomStatusLabel } from "@/lib/config";
 import { buildQuoteText, computeQuote, lineLabel, QUOTE_DEFAULTS, quoteDefaultsFor, waNumber, type QuoteInput } from "@/lib/quote";
@@ -30,6 +31,7 @@ const optional = (s: string) => (s.trim() === "" ? null : Number(s));
  * reopening it carries on where you left off; 重新开始 clears it. */
 export default function QuickQuote({ options, today }: { options: QuoteOptions; today: string }) {
   const { t, locale } = useLanguage();
+  const codeText = useCodeText();
   const toast = useToast();
 
   const fresh = () => ({
@@ -111,11 +113,12 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
 
   const input: QuoteInput | null = room
     ? {
-        roomCode: room.roomCode,
+        // The quote (and the transfer reference it asks for) names the room by its Room code.
+        roomCode: codeText.roomLabel(room.roomCode),
         propertyName: room.propertyName,
         roomRent: n(f.roomRent),
         carparkRent: f.carpark ? n(f.carparkRent || "0") : 0,
-        carparkLabel: selectedCarpark ? (selectedCarpark.lot ? `Lot ${selectedCarpark.lot}` : selectedCarpark.roomCode) : null,
+        carparkLabel: selectedCarpark ? (selectedCarpark.lot ? `Lot ${selectedCarpark.lot}` : codeText.roomLabel(selectedCarpark.roomCode)) : null,
         depositIncludesCarpark: f.depositIncludesCarpark,
         securityMonths: n(f.securityMonths),
         utilitiesMonths: n(f.utilitiesMonths),
@@ -211,7 +214,7 @@ export default function QuickQuote({ options, today }: { options: QuoteOptions; 
                 <option value="">{t("没有车位", "No carpark")}</option>
                 {carparks.map((c) => (
                   <option key={c.roomCode} value={c.roomCode}>
-                    {c.roomCode}
+                    {codeText.roomLabel(c.roomCode)}
                     {c.lot ? ` · Lot ${c.lot}` : ""}
                     {c.rent ? ` · ${fmtMoney(c.rent)}` : ""}
                   </option>

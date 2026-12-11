@@ -32,6 +32,8 @@ export const contractFormSchema = z.object({
   occupation: z.string().trim().optional().default(""),
   company: z.string().trim().optional().default(""),
   carPlate: z.string().trim().optional().default(""),
+  // 几个人住 (RULES 第 22 条) — required on a room contract, checked in the route with occupantsError.
+  occupants: z.union([z.string(), z.number()]).optional().default(""),
   emergencyName: z.string().trim().optional().default(""),
   emergencyContact: z.string().trim().optional().default(""),
   emergencyRelationship: z.string().trim().optional().default(""),

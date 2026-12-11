@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roomRefsFor } from "@/lib/roomRefServer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, type SessionPayload } from "@/lib/auth/session";
 import { serialize } from "@/lib/serialize";
@@ -40,6 +41,8 @@ export async function GET(
   const { room, carparkRoom } = payment.contract;
   // Either the main room itself IS the carpark, or there's a separate linked carpark add-on.
   const carparkLotNumber = room.isCarpark ? room.carparkLotNumber : (carparkRoom?.carparkLotNumber ?? null);
+  // Printed with the Room codes (PXC-2503-05), as everywhere else — docs/RULES.md 第 10 条.
+  const printed = await roomRefsFor([room.roomCode, carparkRoom?.roomCode]);
 
   return NextResponse.json({
     success: true,
@@ -53,9 +56,9 @@ export async function GET(
       status: payment.status,
       dueDate: payment.dueDate,
       contractCode: payment.contract.contractCode,
-      roomCode: room.roomCode,
+      roomCode: printed.get(room.roomCode) ?? room.roomCode,
       isCarpark: room.isCarpark,
-      carparkRoomCode: room.isCarpark ? null : (carparkRoom?.roomCode ?? null),
+      carparkRoomCode: room.isCarpark || !carparkRoom ? null : (printed.get(carparkRoom.roomCode) ?? carparkRoom.roomCode),
       carparkLotNumber,
       tenantName: payment.contract.tenantName,
       tenantIc: payment.contract.tenantIc,

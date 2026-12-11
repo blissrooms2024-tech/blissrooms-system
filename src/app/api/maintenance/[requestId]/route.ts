@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { syncMaintenanceExpense } from "@/lib/maintenanceExpense";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
 import { uploadDataUrl } from "@/lib/storage";
-import { newId } from "@/lib/id";
 import { notifyTenantMaintenanceUpdated, notifyTenantMaintenanceNoteAdded } from "@/lib/mail";
 import { withActivity } from "@/lib/activity";
 import { locateMaintenance } from "@/lib/maintenanceServer";
@@ -120,36 +120,9 @@ async function handlePATCH(
     },
   });
 
-  // Paying a maintenance job out (in-house wage or outsourced invoice) is real money leaving
-  // the company — book it as an actual MAINTENANCE Expense the moment it's first marked paid,
-  // same principle as the voucher-redemption Expense: a cost only ever recorded on the request
-  // itself (never here) would make the property's finance report silently understate what the
-  // company actually spent. Only fires once (reqRow.costPaidAt is still null the first time).
-  let expenseWarning = "";
-  if (d.markCostPaid && !reqRow.costPaidAt) {
-    const finalCost = d.cost ?? (reqRow.cost ? Number(reqRow.cost) : null);
-    const propertyId = reqRow.propertyId ?? reqRow.contract?.room.propertyId ?? null;
-    if (finalCost && finalCost > 0 && propertyId) {
-      const workerType = d.workerType ?? reqRow.workerType;
-      const assignedTo = outsourced?.assignedTo ?? (d.assignedTo !== undefined ? d.assignedTo : reqRow.assignedTo);
-      const now = new Date();
-      await prisma.expense.create({
-        data: {
-          expenseCode: await newId("EX"),
-          propertyId,
-          category: "MAINTENANCE",
-          customLabel: reqRow.title,
-          amount: finalCost,
-          periodMonth: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
-          expenseDate: now,
-          notes: `报修单 ${reqRow.requestCode} (${reqRow.roomCode}) — ${workerType === "OUTSOURCED" ? "外包" : "员工"}: ${assignedTo ?? "-"}`,
-          recordedBy: user.name,
-        },
-      });
-    } else if (finalCost && finalCost > 0 && !propertyId) {
-      expenseWarning = " | ⚠️ 这间房没有关联楼盘，没有登记支出";
-    }
-  }
+  // The job's cost is booked as a MAINTENANCE expense once it's done (like an approved 报销), and
+  // follows any change until it's paid out (lib/maintenanceExpense, docs/RULES.md 第 21 条).
+  const expenseWarning = await syncMaintenanceExpense(reqRow.requestCode, user.name);
 
   if (reqRow.tenantId && (d.status || (d.adminNote !== undefined && d.adminNote && d.adminNote !== reqRow.adminNote))) {
     const tenant = await prisma.user.findUnique({ where: { id: reqRow.tenantId } });
@@ -183,6 +156,8 @@ async function handleDELETE(
   if (!reqRow) return NextResponse.json({ success: false, message: "找不到这个报修单" }, { status: 404 });
 
   await prisma.maintenanceRequest.delete({ where: { requestCode: requestId } });
+  // Its expense goes too, unless the worker was already paid.
+  if (!reqRow.costPaidAt) await syncMaintenanceExpense(requestId, user.name);
 
   return NextResponse.json({ success: true, message: `✅ 报修单 ${requestId} 已删除` });
 }

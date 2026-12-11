@@ -16,6 +16,7 @@ import { isAgentUser } from "@/lib/agents";
 import { prorataAllowed } from "@/lib/contractDefaults";
 import { myDay } from "@/lib/tenure";
 import { ensureTenantRole } from "@/lib/tenantRole";
+import { occupantsError } from "@/lib/occupants";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -74,6 +75,9 @@ async function handlePOST(req: NextRequest) {
   }
 
   const room = await prisma.room.findUnique({ where: { roomCode: d.roomCode }, include: { property: true } });
+  // 几个人住 — every room contract says how many live there (RULES 第 22 条); 只租车位 has none.
+  const occErr = room && !room.isCarpark ? occupantsError(d.occupants) : null;
+  if (occErr) return NextResponse.json({ success: false, message: occErr }, { status: 400 });
   if (!room || (user.role === "AGENT" && isAgentHiddenUnit(room.property))) return NextResponse.json({ success: false, message: "找不到这间房" }, { status: 404 });
   if (room.status !== "VACANT") {
     return NextResponse.json(
@@ -232,6 +236,7 @@ async function handlePOST(req: NextRequest) {
       // calendar month's rent — the monthly-rent cron consumes this flag on that first bill.
       waiveFirstMonthRent: true,
       bookingReceiptLink,
+      ...(room.isCarpark ? {} : { occupants: Number(d.occupants), occupantsConfirmedAt: now, occupantsConfirmedBy: user.name }),
     },
   });
 

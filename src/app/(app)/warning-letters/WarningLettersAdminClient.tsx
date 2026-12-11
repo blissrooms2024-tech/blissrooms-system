@@ -72,7 +72,7 @@ export default function WarningLettersAdminClient({ role }: { role: string }) {
           l.tenantName.toLowerCase().includes(keyword) ||
           l.contractCode.toLowerCase().includes(keyword) ||
           l.roomCode.toLowerCase().includes(keyword) ||
-          codeText.room(l.roomCode).toLowerCase().includes(keyword)
+          codeText.roomSearch(l.roomCode).toLowerCase().includes(keyword)
       )
     : letters!;
 
@@ -105,7 +105,7 @@ export default function WarningLettersAdminClient({ role }: { role: string }) {
                   <Link href={`/contracts/${l.contractCode}`} className="text-brand hover:underline">
                     {l.contractCode}
                   </Link>{" "}
-                  · {l.roomCode} <RoomRef roomCode={l.roomCode} />
+                  · <RoomRef roomCode={l.roomCode} fallback />
                 </div>
                 <div className="text-xs text-gray-400">
                   {fmtDate(l.createdAt)} ·{" "}

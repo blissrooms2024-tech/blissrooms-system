@@ -18,6 +18,7 @@ export const JSON_FIELDS: Record<string, readonly string[]> = {
   ExpenseClaim: ["history"],
   UnitSetup: ["steps"],
   PurchaseRequest: ["history"],
+  OwnerReport: ["data"],
 };
 
 /** Rows the database itself deletes along with a row (onDelete: Cascade): parent → children. */
@@ -82,6 +83,8 @@ export const SET_NULLS: Record<string, readonly { model: string; fk: string }[]>
     { model: "MeetingIssue", fk: "ownerId" },
     { model: "MeetingIssue", fk: "followUpId" },
     { model: "Todo", fk: "createdById" },
+    { model: "TodoRepeat", fk: "ownerId" },
+    { model: "TodoRepeat", fk: "createdById" },
     { model: "Contract", fk: "tenantId" },
     { model: "MoveInOutForm", fk: "tenantId" },
     { model: "Room", fk: "currentTenantId" },
@@ -96,6 +99,7 @@ export const MODEL_ORDER: readonly string[] = [
   "Building",
   "Meeting",
   "AppSetting",
+  "VacancyListing",
   "Property",
   "Room",
   "Contract",
@@ -104,6 +108,8 @@ export const MODEL_ORDER: readonly string[] = [
   "Commission",
   "Expense",
   "ExpenseClaim",
+  "OwnerReport",
+  "CommissionPayout",
   "RepairContractor",
   "RepairContractorMember",
   "MaintenanceRequest",
@@ -123,6 +129,7 @@ export const MODEL_ORDER: readonly string[] = [
   "MeetingNote",
   "MeetingIssue",
   "Todo",
+  "TodoRepeat",
   "PropertyNote",
   "UnitSetup",
   "PurchaseRequest",

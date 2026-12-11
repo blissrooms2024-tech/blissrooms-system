@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { getCurrentUser } from "@/lib/auth/session";
 import { computePnl, monthsBetween, type PnlCell } from "@/lib/pnl";
 import { EXPENSE_CATEGORY_LABELS } from "@/lib/config";
+import { unitRefsFor } from "@/lib/roomRefServer";
 
 function resolveRange(sp: URLSearchParams): { from: string; to: string; label: string } | { error: string } {
   const now = new Date();
@@ -59,6 +60,9 @@ function costLabel(key: string) {
 }
 
 async function toExcel(label: string, pnl: Awaited<ReturnType<typeof computePnl>>): Promise<ArrayBuffer> {
+  // Units by their unit code (PXC-2503), same as the page. docs/RULES.md 第 10 条.
+  const shownUnit = await unitRefsFor(pnl.units.map((u) => u.propertyCode));
+  const unitCode = (c: string | null | undefined) => (c ? (shownUnit.get(c) ?? c) : "-");
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("P&L");
   const expenseCats = Array.from(
@@ -101,7 +105,7 @@ async function toExcel(label: string, pnl: Awaited<ReturnType<typeof computePnl>
     c.costTotal,
     c.net,
   ];
-  for (const u of pnl.units) ws.addRow(rowOf(u.propertyCode ?? "-", u.name ?? "未分配单位", u));
+  for (const u of pnl.units) ws.addRow(rowOf(unitCode(u.propertyCode), u.name ?? "未分配单位", u));
   ws.addRow(rowOf("小计", "所有单位 All units", pnl.unitsTotal)).font = { bold: true };
   ws.addRow(rowOf("公司", "公司开销 Company overhead", pnl.overhead));
   const last = ws.addRow(["总计", "公司净利润 Company net", "", "", "", pnl.unitsTotal.revenueTotal]);
@@ -128,7 +132,7 @@ async function toExcel(label: string, pnl: Awaited<ReturnType<typeof computePnl>
   d.addRow(["单位 Unit", "日期 Date", "类别 Category", "名称 Label", "编号 Ref", "金额 Amount", "备注 Notes"]).font = { bold: true };
   for (const u of [...pnl.units, { propertyCode: "公司", lines: pnl.overhead.lines }]) {
     for (const l of u.lines) {
-      d.addRow([u.propertyCode ?? "-", l.date, costLabel(l.key), l.label, l.ref, l.amount, l.notes ?? ""]);
+      d.addRow([unitCode(u.propertyCode), l.date, costLabel(l.key), l.label, l.ref, l.amount, l.notes ?? ""]);
     }
   }
   d.columns.forEach((c, i) => {

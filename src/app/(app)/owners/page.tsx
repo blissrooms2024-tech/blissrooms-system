@@ -4,7 +4,7 @@ import { ROLE_HOME } from "@/lib/roleHome";
 import { canSeeOwners } from "@/lib/ownerLedgerServer";
 import OwnersClient from "./OwnersClient";
 
-/** 屋主清单 (docs/RULES.md 第 26 条). */
+/** 屋主清单 (docs/RULES.md 第 30 条). */
 export default async function OwnersPage() {
   const session = await getCurrentUser();
   if (!session) redirect("/login");

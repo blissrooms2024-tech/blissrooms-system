@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { expenseCategoryLabel } from "@/lib/config";
 import { serialize } from "@/lib/serialize";
 import { bookedLegacyRefs } from "@/lib/pnl";
+import { inIncomeRange, incomeWhere } from "@/lib/incomeMonth";
 
 /**
  * Monthly income report for a Unit (Property): total collected, broken down by room and by
@@ -41,11 +42,8 @@ export async function GET(
   const [payments, expenses, maintenanceCosts, bookedNotes] = await Promise.all([
     roomCodes.length
       ? prisma.payment.findMany({
-          where: {
-            roomCode: { in: roomCodes },
-            paidDate: { gte: rangeStart, lt: rangeEnd },
-            status: "Paid",
-          },
+          // 房租、车位 by the bill's month, the rest by the day paid (lib/incomeMonth).
+          where: { roomCode: { in: roomCodes }, ...incomeWhere(monthParam, monthParam) },
           orderBy: [{ roomCode: "asc" }, { paidDate: "asc" }],
         })
       : Promise.resolve([]),
@@ -76,6 +74,7 @@ export async function GET(
   let total = 0;
 
   for (const p of payments) {
+    if (!inIncomeRange(p, monthParam, monthParam)) continue;
     const row = byRoom.get(p.roomCode);
     if (!row) continue;
     const amt = Number(p.amountPaid);

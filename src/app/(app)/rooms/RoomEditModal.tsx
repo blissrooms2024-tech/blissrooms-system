@@ -84,11 +84,11 @@ export default function RoomEditModal({
   return (
     <Modal onClose={onClose}>
       <h3 className="mb-3.5 text-lg font-bold text-brand">
-        ✏️ {t("编辑房间", "Edit Room")} — {room.roomCode} <RoomRef roomCode={room.roomCode} className="align-middle" />
+        ✏️ {t("编辑房间", "Edit Room")} — <RoomRef roomCode={room.roomCode} className="align-middle" fallback />
       </h3>
       <div className="space-y-3">
         <div>
-          <label className="mb-1.5 block text-sm text-gray-600">Room Code</label>
+          <label className="mb-1.5 block text-sm text-gray-600">{t("系统编号", "System code")}</label>
           <input
             value={roomCode}
             onChange={(e) => setRoomCode(e.target.value.toUpperCase())}

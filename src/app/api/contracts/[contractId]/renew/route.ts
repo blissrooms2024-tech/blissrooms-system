@@ -134,6 +134,10 @@ async function handlePOST(
       utilAircond: c.utilAircond,
       utilElectric: c.utilElectric,
       renewedFromContractId: c.contractCode,
+      // Same tenant, same room: 几个人住 carries over (confirmed or not — RULES 第 22 条).
+      occupants: c.occupants,
+      occupantsConfirmedAt: c.occupantsConfirmedAt,
+      occupantsConfirmedBy: c.occupantsConfirmedBy,
     },
   });
 

@@ -37,10 +37,8 @@ export default function UnitQuickFind({ units, value, onChange }: { units: PickU
         >
           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
             {t(`打开 ${unitLabel(unit)}`, `Open ${unitLabel(unit)}`)}
-            <span className="ml-1.5 text-[12px] font-normal text-brand/70">
-              {unit.name} · {unit.propertyCode}
-            </span>
-            <UnitRef propertyCode={unit.propertyCode} className="ml-1.5 align-middle" />
+            <span className="ml-1.5 text-[12px] font-normal text-brand/70">{unit.name}</span>
+            <UnitRef propertyCode={unit.propertyCode} className="ml-1.5 align-middle" fallback="text-[12px] font-normal text-brand/70" />
           </span>
           <IconChevronRight size={16} className="shrink-0" />
         </Link>
@@ -49,8 +47,7 @@ export default function UnitQuickFind({ units, value, onChange }: { units: PickU
       {unit && room && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <b className="text-[15px] font-semibold text-gray-900">{room.roomCode}</b>
-            <RoomRef roomCode={room.roomCode} className="shrink-0" />
+            <RoomRef roomCode={room.roomCode} className="shrink-0" size="md" fallback="text-[15px] font-semibold text-gray-900" />
             {room.roomType && <span className="truncate text-[12px] text-gray-500">{room.roomType}</span>}
             <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${ROOM_STATUS_BADGE[room.status ?? ""] ?? "bg-gray-100 text-gray-600"}`}>
               {roomStatusLabel(room.status ?? "", locale)}

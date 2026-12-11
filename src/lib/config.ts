@@ -140,6 +140,19 @@ export const ROOM_STATUS_BADGE: Record<string, string> = {
   STORE: "bg-indigo-50 text-indigo-700",
 };
 
+/**
+ * 楼盘页的房间格子 (docs/RULES.md 第 15 条): the same colours as ROOM_STATUS_BADGE, each with a mark
+ * of its own so it reads without colour too — 空房 solid red, 已订 dashed, 维修中 striped, 储藏室
+ * dotted. 快到期 is a let room (OCCUPIED) with an amber dot in its corner.
+ */
+export const ROOM_CELL: Record<string, string> = {
+  OCCUPIED: "border border-cyan-300 bg-cyan-50 text-cyan-700",
+  VACANT: "border border-red-600 bg-red-600 text-white",
+  RESERVED: "border-[1.5px] border-dashed border-yellow-700 bg-yellow-50 text-yellow-800",
+  MAINTENANCE: "border border-gray-400 bg-[repeating-linear-gradient(135deg,#e5e7eb_0_3px,#f9fafb_3px_6px)] text-gray-700",
+  STORE: "border-[1.5px] border-dotted border-indigo-700 bg-indigo-50 text-indigo-700",
+};
+
 export const ROOM_TYPE_OPTIONS = [
   "Studio Room",
   "Master Room",

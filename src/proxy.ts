@@ -69,12 +69,17 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   // 维修工名单 — IC and bank inside (docs/RULES.md 第 25 条).
   { prefix: "/technicians", roles: ["BOSS", "ADMIN"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/owner-reports", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/owners", roles: ["BOSS", "ADMIN"] },
   { prefix: "/deposits-out", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/activity", roles: ["BOSS", "ADMIN"] },
   { prefix: "/rooms", roles: ["BOSS", "ADMIN", "AGENT"] },
+  // 空房 Update (docs/RULES.md 第 28 条).
+  { prefix: "/vacancy-update", roles: ["BOSS", "ADMIN"] },
+  // 佣金 Receipt (docs/RULES.md 第 6 条): an Agent only opens their own (the API checks).
+  { prefix: "/commission-receipts", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT"] },
   { prefix: "/contracts", roles: ["BOSS", "ADMIN", "AGENT"] },
 ];
 

@@ -6,6 +6,7 @@ import Sheet from "@/components/Sheet";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useToast } from "@/components/Toast";
+import { UnitRef } from "@/components/RoomRef";
 import { IconAlert, IconBuilding, IconCheck, IconHome, IconPen, IconPlus, IconTrash } from "@/components/icons";
 import { fmtDate } from "@/lib/format";
 import { compareBuilding } from "@/lib/buildingNames";
@@ -131,7 +132,7 @@ export default function UnitNotes({ propertyCode, variant }: { propertyCode: str
           <div>
             <p className="flex items-center gap-1 text-[12px] text-gray-500">
               <IconHome size={13} className="shrink-0" />
-              {t("只是这个单位", "This unit only")} · <b className="font-semibold text-gray-800">{data.unit.code}</b>
+              {t("只是这个单位", "This unit only")} · <UnitRef propertyCode={data.unit.code} fallback="font-semibold text-gray-800" />
             </p>
             <NoteList notes={data.unitNotes} canEdit={data.canEdit} onEdit={(note) => setEditing({ note })} empty={t("还没有", "None yet")} />
           </div>

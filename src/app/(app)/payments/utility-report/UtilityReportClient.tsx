@@ -190,7 +190,7 @@ export default function UtilityReportClient() {
                     <td className="px-2.5 py-1.5">
                       <span className="text-brand">{r.contractCode}</span>
                       <div className="text-xs text-gray-500">
-                        {r.roomCode} <RoomRef roomCode={r.roomCode} /> · {r.tenantName}
+                        <RoomRef roomCode={r.roomCode} fallback /> · {r.tenantName}
                       </div>
                     </td>
                     <td className="px-2.5 py-1.5">{paymentTypeLabelLocale(r.type, r.customLabel, locale)}</td>

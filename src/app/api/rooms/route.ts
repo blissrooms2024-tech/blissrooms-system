@@ -2,14 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { RULES } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
 import { isCheckedUnit, roomRefOf } from "@/lib/codeCheck";
 import { clashesAfter, loadCodeUnit } from "@/lib/codeCheckServer";
 import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
-import { myDay, todayMY } from "@/lib/tenure";
-import { agentSeesExpiring, renewalState } from "@/lib/renewalFollowUp";
-import { latestFollowUps, renewalOpenedFor } from "@/lib/renewalFollowUpServer";
+import { expiringRoomDates } from "@/lib/renewalFollowUpServer";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -19,26 +16,7 @@ export async function GET() {
   // it ahead of time — not just once it's already VACANT. 快到期 = 60 天内 (RULES.EXPIRING_SOON_DAYS),
   // but not when the tenant is renewing, and earlier once the tenant (or the company) has said
   // they won't renew (docs/RULES.md 第 18 条, agentSeesExpiring).
-  const expiringDateByRoomId = new Map<string, Date>();
-  if (user.role === "AGENT") {
-    const today = todayMY();
-    const soon = new Date(Date.parse(`${today}T00:00:00+08:00`) + (RULES.EXPIRING_SOON_DAYS + 1) * 24 * 3600 * 1000);
-    const live = await prisma.contract.findMany({
-      where: {
-        status: "ACTIVE",
-        expiredDate: { gte: new Date(Date.parse(`${today}T00:00:00+08:00`) - 24 * 3600 * 1000) },
-        OR: [{ expiredDate: { lt: soon } }, { renewalFollowUps: { some: {} } }, { moveOutNoticeDate: { not: null } }],
-      },
-      select: { id: true, contractCode: true, roomId: true, expiredDate: true, renewalRequestedAt: true, moveOutNoticeDate: true },
-    });
-    const [latest, opened] = await Promise.all([latestFollowUps(live.map((c) => c.id)), renewalOpenedFor(live)]);
-    for (const c of live) {
-      const day = myDay(c.expiredDate);
-      if (!c.expiredDate || !day) continue;
-      const state = renewalState({ ...c, renewalOpened: opened.has(c.id) }, latest.get(c.id) ?? null);
-      if (agentSeesExpiring(day, state, today)) expiringDateByRoomId.set(c.roomId, c.expiredDate);
-    }
-  }
+  const expiringDateByRoomId = user.role === "AGENT" ? await expiringRoomDates() : new Map<string, Date>();
 
   const rooms = await prisma.room.findMany({
     where:
@@ -91,7 +69,7 @@ async function handlePOST(req: NextRequest) {
   }
   const parsed = addSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ success: false, message: "Room Code 和楼盘一定要填" }, { status: 400 });
+    return NextResponse.json({ success: false, message: "系统编号和楼盘一定要填" }, { status: 400 });
   }
   const d = parsed.data;
 
@@ -102,7 +80,7 @@ async function handlePOST(req: NextRequest) {
 
   const existing = await prisma.room.findUnique({ where: { roomCode: d.roomCode } });
   if (existing) {
-    return NextResponse.json({ success: false, message: "这个 Room Code 已经存在了" }, { status: 409 });
+    return NextResponse.json({ success: false, message: "这个系统编号已经有房间用了" }, { status: 409 });
   }
 
   // Every room has a Room code (docs/RULES.md §10): the unit needs its 楼盘代号 and 单位号码
@@ -137,7 +115,8 @@ async function handlePOST(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ success: true, message: `✅ 房间已加: ${d.roomCode}` });
+  const shown = unit ? roomRefOf(unit, { roomCode: d.roomCode, isCarpark: d.isCarpark }) : null;
+  return NextResponse.json({ success: true, message: `✅ 房间已加: ${shown ?? d.roomCode}` });
 }
 
 export const POST = withActivity(handlePOST);

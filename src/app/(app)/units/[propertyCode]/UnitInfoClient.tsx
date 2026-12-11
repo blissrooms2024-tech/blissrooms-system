@@ -16,6 +16,7 @@ import {
   CARD_TYPE_LABELS,
   CARD_TYPES,
   INFO_GROUPS,
+  ownerPayTo,
   label,
   PAY_TO,
   PAY_TO_LABELS,
@@ -339,6 +340,16 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
               </div>
             )}
             {g.key === "owner" && (
+              <p className="mt-2.5 text-sm text-gray-700">
+                {(() => {
+                  const to = ownerPayTo({ ownerPayeeName: data.values.ownerPayeeName as string | null, ownerPayeePhone: data.values.ownerPayeePhone as string | null });
+                  return to.isPayee
+                    ? t(`付给：${to.name}（收租人${to.phone ? `，${to.phone}` : ""}）`, `Pay to: ${to.name} (payee${to.phone ? `, ${to.phone}` : ""})`)
+                    : t("付给：屋主本人", "Pay to: the owner");
+                })()}
+              </p>
+            )}
+            {g.key === "owner" && (
               <p className="mt-2 text-xs text-gray-400">
                 {t(
                   "管理费、sinking fund、门牌税、地税、火险和屋子保险由屋主负责，这里不记录。",
@@ -441,7 +452,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   </div>
                   <div className="text-xs text-gray-500">
                     {c.holder === "ROOM"
-                      ? `🛏️ ${c.roomCode}${codeText.room(c.roomCode) ? ` ${codeText.room(c.roomCode)}` : ""}${c.tenantName ? ` · ${c.tenantName}` : ""}`
+                      ? `🛏️ ${codeText.roomLabel(c.roomCode)}${c.tenantName ? ` · ${c.tenantName}` : ""}`
                       : label(CARD_HOLDER_LABELS, c.holder, locale)}
                     {c.deposit ? ` · ${t("押金", "Deposit")} ${fmtMoney(c.deposit)}` : ""}
                     {c.notes ? ` · ${c.notes}` : ""}
@@ -613,7 +624,7 @@ export default function UnitInfoClient({ propertyCode }: { propertyCode: string 
                   <option value="">{t("— 请选择 —", "— Choose —")}</option>
                   {data.rooms.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {codeText.roomLabel(r)}
                     </option>
                   ))}
                 </select>

@@ -14,6 +14,7 @@ import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
 import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
 import EditClaimSheet from "./EditClaimSheet";
+import MaintenanceWages, { type Wage } from "./MaintenanceWages";
 import { sameReceipt } from "@/lib/receiptMatch";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 
@@ -63,7 +64,7 @@ interface Claim {
   can: { approve: boolean; pay: boolean; unapprove: boolean; edit: boolean; editNeedsReason: boolean; withdraw: boolean };
 }
 
-type Tab = "review" | "topay" | "all" | "mine";
+type Tab = "review" | "topay" | "all" | "mine" | "wages";
 
 function StatusBadge({ status }: { status: ClaimStatus }) {
   const { t } = useLanguage();
@@ -145,15 +146,23 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
   const [editing, setEditing] = useState<Claim | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openHistory, setOpenHistory] = useState<string | null>(null);
+  // 维修工钱 (docs/RULES.md 第 21 条) — Boss / Admin / 会计.
+  const [wages, setWages] = useState<Wage[]>([]);
+  const [canPayWages, setCanPayWages] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
     try {
-      const seeAll = role === "BOSS" || role === "ADMIN";
-      const [allRes, mineRes] = await Promise.all([
+      const seeAll = role === "BOSS" || role === "ADMIN" || role === "ACCOUNTANT";
+      const [allRes, mineRes, wageRes] = await Promise.all([
         seeAll ? fetch("/api/claims?scope=all").then((r) => r.json()) : Promise.resolve(null),
         fetch("/api/claims?scope=mine").then((r) => r.json()),
+        seeAll ? fetch("/api/claims/maintenance-wages").then((r) => r.json()).catch(() => null) : Promise.resolve(null),
       ]);
+      if (wageRes?.success) {
+        setWages(wageRes.wages);
+        setCanPayWages(!!wageRes.canPay);
+      }
       if (!mineRes.success) throw new Error(mineRes.message);
       if (allRes && !allRes.success) throw new Error(allRes.message);
       setMe(mineRes.me);
@@ -202,10 +211,10 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         c.claimCode,
         c.submittedByName,
         c.propertyCode,
-        codeText.unit(c.propertyCode),
+        codeText.unitSearch(c.propertyCode),
         c.propertyName,
         c.roomCode,
-        codeText.room(c.roomCode),
+        codeText.roomSearch(c.roomCode),
         c.notes,
         c.customLabel,
         c.merchant,
@@ -321,6 +330,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         { key: "review", label: t("待审批", "To review"), count: claims.filter((c) => c.status === "PENDING").length },
         { key: "topay", label: t("待付款", "To pay"), count: claims.filter((c) => c.status === "APPROVED").length },
         { key: "all", label: t("全部", "All") },
+        { key: "wages", label: t("维修工钱", "Repair wages"), count: wages.filter((w) => !w.paidAt).length || undefined },
       ]
     : [];
   const returnedMine = mine.filter((c) => c.status === "RETURNED").length;
@@ -381,7 +391,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
           <dd>
             {c.propertyCode ? (
               <>
-                {c.roomCode ? <RoomRef roomCode={c.roomCode} /> : <UnitRef propertyCode={c.propertyCode} />}
+                {c.roomCode ? <RoomRef roomCode={c.roomCode} fallback /> : <UnitRef propertyCode={c.propertyCode} fallback />}
                 {c.propertyName && <span className="text-gray-500"> · {c.propertyName}</span>}
               </>
             ) : (
@@ -549,7 +559,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         </div>
 
         {canSeeAll && (
-          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {(
               [
                 ["PENDING", t("待审批", "Pending"), "text-amber-700"],
@@ -566,6 +576,13 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
                 <div className={`text-sm font-bold ${cls}`}>{fmtMoney(summary[k]?.amount ?? 0)}</div>
               </div>
             ))}
+            {/* 维修工钱还没出钱的 — press to open the tab. */}
+            <button type="button" onClick={() => setTab("wages")} className="rounded-lg bg-gray-50 p-2.5 text-left hover:bg-gray-100">
+              <div className="text-xs text-gray-500">
+                {t("维修待出钱", "Repairs to pay")} · {wages.filter((w) => !w.paidAt).length}
+              </div>
+              <div className="text-sm font-bold text-amber-700">{fmtMoney(wages.filter((w) => !w.paidAt).reduce((s, w) => s + w.cost, 0))}</div>
+            </button>
           </div>
         )}
 
@@ -595,7 +612,9 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
       </div>
 
-      {tabClaims.length === 0 ? (
+      {tab === "wages" ? (
+        <MaintenanceWages wages={wages} canPay={canPayWages} search={search} onChanged={load} />
+      ) : tabClaims.length === 0 ? (
         <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-400 shadow-sm">{t("没有报销记录", "No claims here")}</div>
       ) : (
         groups.map((g) => {

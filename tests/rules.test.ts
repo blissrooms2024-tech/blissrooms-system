@@ -13,16 +13,18 @@ import { forfeitPlan } from "@/lib/forfeit";
 import { billsStillOwed, computeBillBreakdown, depositsOwed, DEPOSIT_ITEMS } from "@/lib/billBreakdown";
 import { RULES, FEES } from "@/lib/config";
 import { fmtDate } from "@/lib/format";
-import { roomRef, unitRef } from "@/lib/roomRef";
+import { agreementRoomCode, codeHit, codeKey, roomNo, roomRef, unitRef } from "@/lib/roomRef";
 import { FINE_PER_DAY, billsToFine, fineBillPlan, daysOverdue, overdueActionFor, overdueJobApplies, remindToday, dueReminderFor, DUE_SOON_DAYS } from "@/lib/lateFees";
 import { staleDraftAction } from "@/lib/draftRules";
 import { amendmentError, describeChanges, feesForPeriod, parseChanges, rentForPeriod } from "@/lib/amendments";
 import { contractUtilDefaults, CONTRACT_UTIL_FLAG } from "@/lib/utilityDefaults";
 import { checkCodes, newClashes, suggestBuildingCode, buildingCodeError, unitCodeFixed, type CodeUnit } from "@/lib/codeCheck";
-import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
+import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewalState, showOnRenewalList, staffSeesExpiring, NEXT_FOLLOW_UP_DAYS, defaultNextOn } from "@/lib/renewalFollowUp";
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
+import { incomeMonth, inIncomeRange } from "@/lib/incomeMonth";
+import { ADVANCE_METHOD } from "@/lib/rentSchedule";
 import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
@@ -276,13 +278,36 @@ test("快到期 = 60 天内（每个页面都一样）", () => {
   assert.equal("NOTICE_MONTHS" in RULES, false);
 });
 
-test("Room code = 楼盘代号 + 单位号码 + 房间号；单位代号 = 楼盘代号 + 单位号码", () => {
+test("Room code = 楼盘代号-单位号码-房间号；单位代号 = 楼盘代号-单位号码（Chloe 9/12/2026）", () => {
   const unit = { buildingCode: "PXC", unitNo: "25-03", unitName: "Pixel City", propertyCode: "PXC" };
-  assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC250305");
-  assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC2503CP1");
-  assert.equal(unitRef(unit), "PXC2503");
-  assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PCA0907");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-05" }), "PXC-2503-05");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-3" }), "PXC-2503-03");
+  assert.equal(roomRef({ ...unit, roomCode: "PXC-CP1", isCarpark: true }), "PXC-2503-CP1");
+  // 楼盘页的房间格子 show the Room code's last part (roomNo): 05, CP1; an old code keeps only its own number.
+  assert.equal(roomNo("PXC-5", "PXC"), "05");
+  assert.equal(roomNo("PXC-CP1", "PXC", true), "CP1");
+  assert.equal(roomNo("PXC-1", "PXC", true), "CP01");
+  assert.equal(roomNo("AMS-R1", "PCA0907"), "R1");
+  assert.equal(unitRef(unit), "PXC-2503");
+  assert.equal(unitRef({ buildingCode: "PC", unitNo: "A-09-07" }), "PC-A0907");
+  assert.equal(roomRef({ buildingCode: "PC", unitNo: "A-09-07", propertyCode: "PCA0907", roomCode: "PCA0907-02" }), "PC-A0907-02");
   assert.equal(unitRef({ buildingCode: null, unitNo: "25-03" }), null);
+  // 新开的单位：系统编号就是单位代号，房间的系统编号就是 Room code
+  assert.equal(roomRef({ buildingCode: "PXC", unitNo: "25-03", propertyCode: "PXC-2503", roomCode: "PXC-2503-01" }), "PXC-2503-01");
+  // 搜索：有没有横线都找得到
+  assert.equal(codeKey("PXC-2503-05"), "PXC250305");
+  assert.equal(codeHit("PXC-2503-05", "pxc250305"), true);
+  assert.equal(codeHit("PXC-2503-05", "PXC-2503"), true);
+  assert.equal(codeHit("PXC-2503-05", "2503 05"), true);
+  assert.equal(codeHit("PXC-2503-05", "PXC-2504"), false);
+});
+
+test("合约上的房号：9/12/2026 以前签好的照旧（系统编号），之后签的、还没签的印 Room code", () => {
+  assert.equal(agreementRoomCode("2026-12-08", "PXC-05", "PXC-2503-05"), "PXC-05");
+  assert.equal(agreementRoomCode("2026-12-09", "PXC-05", "PXC-2503-05"), "PXC-2503-05");
+  assert.equal(agreementRoomCode(null, "PXC-05", "PXC-2503-05"), "PXC-2503-05");
+  // 还没有 Room code 的房间：照样印系统编号
+  assert.equal(agreementRoomCode("2026-12-20", "PX2-03", null), "PX2-03");
 });
 
 test("罚款只罚房租、车位：每份合同每天 RM30，不管几张单逾期", () => {
@@ -498,7 +523,7 @@ test("代号不能重复：同一个楼盘的单位号码、全部房间的 Room
   const c = checkCodes([
     { propertyCode: "U1", name: "09-06", building: pixel, unitNo: "09-06", rooms: [{ roomCode: "U1-01" }] },
     { propertyCode: "U2", name: "9-6", building: pixel, unitNo: "9-6", rooms: [{ roomCode: "U2-02" }] },
-    // PC + A-09-07 跟 PCA + 09-07 都会变成 PCA0907
+    // PC + A-09-07 跟 PCA + 09-07：PC-A0907 / PCA-0907 只差横线的位置，搜索时一样 → 算重复
     { propertyCode: "U3", name: "A-09-07", building: cemara, unitNo: "A-09-07", rooms: [{ roomCode: "U3-01" }] },
     { propertyCode: "U4", name: "09-07", building: other, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
     // 同一个单位，房号 6 和 06 是同一个 Room code
@@ -507,7 +532,7 @@ test("代号不能重复：同一个楼盘的单位号码、全部房间的 Room
   // 9-6 跟 09-06 是同一个单位号码（写法不同）：算重复，也要改成统一写法
   assert.deepEqual(c.sameUnitNo, [{ building: "Pixel City Sentral", unitNo: "09-06", units: ["U1", "U2"] }]);
   assert.deepEqual(c.untidyUnitNo, [{ propertyCode: "U2", name: "9-6", unitNo: "9-6", tidy: "09-06" }]);
-  assert.deepEqual(c.sameRoomCode.map((g) => g.ref).sort(), ["PCA090701", "PXC100106"]);
+  assert.deepEqual(c.sameRoomCode.map((g) => g.ref).sort(), ["PC-A0907-01 / PCA-0907-01", "PXC-1001-06"]);
   assert.equal(c.ok, false);
 });
 
@@ -518,7 +543,7 @@ test("代号固定：改代号前先检查会不会重复；设好楼盘代号 +
     { propertyCode: "U4", name: "09-07", building: { id: "b3", name: "Other Condo", code: null }, unitNo: "09-07", rooms: [{ roomCode: "U4-01" }] },
   ];
   const after = before.map((u) => (u.propertyCode === "U4" ? { ...u, building: { ...u.building!, code: "PCA" } } : u));
-  assert.deepEqual(newClashes(before, after), ["Room code PCA090701 会重复（U3-01、U4-01）"]);
+  assert.deepEqual(newClashes(before, after), ["Room code PC-A0907-01 / PCA-0907-01 会重复（U3-01、U4-01）"]);
   assert.deepEqual(newClashes(before, before), []);
   assert.equal(unitCodeFixed(before[0]), true);
   assert.equal(unitCodeFixed(before[1]), false); // 楼盘还没代号 → 还没固定，可以直接改
@@ -638,6 +663,16 @@ test("Agent 空房的「快到期」：租客要续约的不显示；不续约�
   assert.equal(agentSeesExpiring("2027-03-31", "MOVING_OUT", today), true); // 不到 60 天也显示
   assert.equal(agentSeesExpiring("2027-03-31", "UNDECIDED", today), false);
   assert.equal(agentSeesExpiring("2026-12-01", "MOVING_OUT", today), false); // 过了到期日：房间已经放回空房
+});
+
+test("楼盘页的「快到期」小点（管理层）：60 天内到期、还没开续约合同（第 7 条）", () => {
+  const today = "2026-12-09";
+  assert.equal(staffSeesExpiring("2026-12-31", false, today), true);
+  assert.equal(staffSeesExpiring("2027-02-07", false, today), true); // 第 60 天
+  assert.equal(staffSeesExpiring("2027-02-08", false, today), false); // 第 61 天
+  assert.equal(staffSeesExpiring("2026-12-09", false, today), true); // 今天到期
+  assert.equal(staffSeesExpiring("2026-12-08", false, today), false); // 过了到期日：房间已经放回空房
+  assert.equal(staffSeesExpiring("2026-12-31", true, today), false); // 续约合同已经开了
 });
 
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {
@@ -962,6 +997,96 @@ test("罚款加在同一张单上：一笔转账、一张交易单付全部天�
   assert.deepEqual(splitSlipMoney([6000], own.creditC), { gotC: [6000], creditC: 0 });
 });
 
+test("空房 Update（第 28 条）：楼盘 → LVL → 房间，快到期写哪天可以入住", async () => {
+  const { vacancyText, levelOf, roomText } = await import("@/lib/vacancyUpdate");
+  assert.deepEqual(levelOf("25-03"), { block: null, level: "25" });
+  assert.deepEqual(levelOf("c-9-7"), { block: "C", level: "09" });
+  assert.equal(levelOf(null), null);
+  assert.equal(roomText({ roomType: "Single", hasAircon: true }), "Single Room with AC");
+  assert.equal(roomText({ roomType: "Medium Balcony Room AC", hasAircon: true }), "Medium Balcony Room AC");
+  const text = vacancyText(
+    [
+      {
+        key: "GT1",
+        name: "Golden Triangle 1",
+        listingName: null,
+        mapsLink: null,
+        units: [{ unitNo: "12-03", unitName: "GT1 12-03", label: null, rooms: [{ roomNo: "02", roomType: "Master", hasAircon: true, rent: 900, isCarpark: false, carparkLotNumber: null, availableFrom: null }] }],
+      },
+      {
+        key: "PXC",
+        name: "Pixel City Sentral",
+        listingName: "PIXEL CITY",
+        mapsLink: "https://maps.app.goo.gl/x",
+        units: [
+          {
+            unitNo: "25-03",
+            unitName: "PXC 25-03",
+            label: null,
+            rooms: [
+              { roomNo: "CP1", roomType: null, hasAircon: false, rent: 150, isCarpark: true, carparkLotNumber: "lvl 2", availableFrom: null },
+              { roomNo: "05", roomType: "Single", hasAircon: false, rent: 550, isCarpark: false, carparkLotNumber: null, availableFrom: "2027-01-01" },
+            ],
+          },
+          { unitNo: "09-06", unitName: "PXC 09-06", label: "Mix Race Male Unit", rooms: [{ roomNo: "05", roomType: "Single", hasAircon: false, rent: 500, isCarpark: false, carparkLotNumber: null, availableFrom: null }] },
+        ],
+      },
+    ],
+    "2026-12-09"
+  );
+  assert.equal(
+    text,
+    [
+      "*Latest update 9/12/2026*",
+      "",
+      "📍 *PIXEL CITY*",
+      "https://maps.app.goo.gl/x",
+      "",
+      "*LVL 09* Mix Race Male Unit",
+      "05 Single Room RM500",
+      "",
+      "*LVL 25*",
+      "05 Single Room RM550 (1/1/2027)",
+      "Carpark lvl 2 RM150",
+      "",
+      "📍 *Golden Triangle 1*",
+      "",
+      "*LVL 12*",
+      "02 Master Room with AC RM900",
+    ].join("\n")
+  );
+});
+
+test("空房 Update（第 28 条）：同一个 Block 只写一次", async () => {
+  const { vacancyText } = await import("@/lib/vacancyUpdate");
+  const room = (roomNo: string) => ({ roomNo, roomType: "Single", hasAircon: false, rent: 480, isCarpark: false, carparkLotNumber: null, availableFrom: null });
+  const unit = (unitNo: string) => ({ unitNo, unitName: unitNo, label: null, rooms: [room("01")] });
+  const text = vacancyText(
+    [{ key: "PC", name: "Pangsapuri Cemara", listingName: null, mapsLink: null, units: [unit("C-14-01"), unit("B-02-20"), unit("C-12-11")] }],
+    "2026-12-09"
+  );
+  assert.equal(
+    text,
+    ["*Latest update 9/12/2026*", "", "📍 *Pangsapuri Cemara*", "", "*Block B*", "*LVL 02*", "01 Single Room RM480", "", "*Block C*", "*LVL 12*", "01 Single Room RM480", "", "*LVL 14*", "01 Single Room RM480"].join("\n")
+  );
+});
+
+test("空房 Update（第 28 条）：楼盘顺序照 Chloe 的，名字不同的同一个楼盘合在一起", async () => {
+  const { vacancyBuildingOf, compareVacancyBuilding } = await import("@/lib/vacancyUpdate");
+  // 1-World、One World、1 World 都是同一个楼盘
+  assert.equal(vacancyBuildingOf({ unitName: "1-World 12-05" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingName: "One World" }).key, "1W");
+  assert.equal(vacancyBuildingOf({ buildingCode: "1W", buildingName: "随便" }).key, "1W");
+  // The Golden Triangle = Golden Triangle 1；Midah Ria Apartment = Midah Ria Condominium
+  assert.deepEqual(vacancyBuildingOf({ buildingName: "The Golden Triangle" }), { key: "GT1", name: "Golden Triangle 1", order: 9 });
+  assert.equal(vacancyBuildingOf({ unitName: "Midah Ria Apartment" }).name, "Midah Ria Condominium");
+  const order = ["Golden Triangle", "1-world", "Platinum Splendor", "Majestic Maxim", "Lumayan", "Lestari", "Cemara", "Nikka", "Pixel", "Zeta Condo", "Midah Ria"]
+    .map((n) => vacancyBuildingOf({ buildingName: n }))
+    .sort(compareVacancyBuilding)
+    .map((b) => b.key);
+  assert.deepEqual(order, ["PXC", "NCS", "MR", "PC", "PL", "TLA", "MM", "PS", "1W", "GT1", "name:zeta condo"]);
+});
+
 // 第 25 条 — 维修工名单
 
 test("维修工名单：只有 Boss / Admin", () => {
@@ -1000,26 +1125,223 @@ test("维修工名单：WhatsApp 号码", () => {
   assert.equal(waNumber("123"), null);
 });
 
-// 第 26 条 屋主清单、公司付出去的押金
+// 第 26 条 屋主报表
+import { managementFeeFor, paymentBucket, expenseSection, unitTotals, reportTotals, ownerKey, previousMonth, waNumber as ownerWaNumber, pdfSafe, type OwnerReportUnit } from "@/lib/ownerReport";
+
+const nikka: OwnerReportUnit = {
+  propertyCode: "NCS2203", title: "Nikka City · Unit 22-03", unitRef: "NCS2203", feeRate: 0.15,
+  rooms: [1600, 650, 1050, 850, 1100, 750].map((rent, i) => ({ roomCode: `R${i}`, roomRef: `R${i}`, label: "", tenantName: "x", status: "RECEIVED" as const, rent })),
+  lines: [
+    { id: "a", section: "OTHER_INCOME", label: "Aircond", amount: 470 },
+    { id: "b", section: "OTHER_INCOME", label: "Washer & dryer", amount: 60.3 },
+    { id: "c", section: "SERVICES", label: "Cleaning", amount: 80 },
+    { id: "d", section: "SERVICES", label: "Aircond service", amount: 150 },
+    { id: "e", section: "SERVICES", label: "RFID", amount: 50 },
+    { id: "f", section: "BILLS", label: "Internet", amount: 99.65 },
+    { id: "g", section: "BILLS", label: "Electricity", amount: 590.55 },
+    { id: "h", section: "BILLS", label: "Water", amount: 22.7 },
+  ],
+};
+const platinum: OwnerReportUnit = {
+  propertyCode: "PSC2621", title: "Platinum Splendor · Unit C-26-21", unitRef: "PSC2621", feeRate: 0.1,
+  rooms: [650, 700, 600, 750, 0, 400].map((rent, i) => ({ roomCode: `P${i}`, roomRef: `P${i}`, label: "", tenantName: rent ? "x" : null, status: rent ? ("RECEIVED" as const) : ("VACANT" as const), rent })),
+  lines: [
+    { id: "a", section: "OTHER_INCOME", label: "Electricity", amount: 166.5 },
+    { id: "b", section: "SERVICES", label: "Cleaning", amount: 80 },
+    { id: "c", section: "SERVICES", label: "Tap", amount: 85 },
+    { id: "d", section: "SERVICES", label: "Placement Room 1", amount: 650 },
+    { id: "e", section: "SERVICES", label: "Placement Room 6", amount: 400 },
+    { id: "f", section: "BILLS", label: "Internet", amount: 147.35 },
+    { id: "g", section: "BILLS", label: "Electricity", amount: 79.25 },
+    { id: "h", section: "BILLS", label: "Water", amount: 44.3 },
+    { id: "i", section: "DEPOSIT", label: "Received Room 1", amount: 850 },
+    { id: "j", section: "DEPOSIT", label: "Received Room 6", amount: 700 },
+    { id: "k", section: "DEPOSIT", label: "Refunded Room 5", amount: -925 },
+  ],
+};
+
+test("屋主报表：管理费只按 房租 + 车位 算 %", () => {
+  assert.equal(managementFeeFor(6000, 0.15), 900);
+  assert.equal(managementFeeFor(3100, 0.1), 310);
+  assert.equal(managementFeeFor(6530.3, 0.15), 979.55); // 以前连水电一起抽，现在不这样算
+  assert.equal(unitTotals(nikka).managementFee, 900);
+});
+
+test("屋主报表：收到的钱分到哪里", () => {
+  assert.equal(paymentBucket("RENTAL"), "RENT");
+  assert.equal(paymentBucket("CARPARK"), "RENT");
+  assert.equal(paymentBucket("AC"), "OTHER_INCOME");
+  assert.equal(paymentBucket("DRYER"), "OTHER_INCOME");
+  assert.equal(paymentBucket("DEPOSIT"), "DEPOSIT");
+  assert.equal(paymentBucket("UTILITIES"), "DEPOSIT");
+  assert.equal(paymentBucket("ACCESS_CARD"), "DEPOSIT");
+  assert.equal(paymentBucket("ADMIN_FEE"), null);
+  assert.equal(paymentBucket("RENEWAL_FEE"), null);
+  assert.equal(paymentBucket("LATE_FEE"), null);
+  assert.equal(paymentBucket("CREDIT"), null);
+  assert.equal(expenseSection("WIFI"), "BILLS");
+  assert.equal(expenseSection("WATER"), "BILLS");
+  assert.equal(expenseSection("CLEANING"), "SERVICES");
+  assert.equal(expenseSection("VOUCHER"), null);
+});
+
+test("屋主报表：Payout = 收入 − 管理费和服务 − 账单 + 押金净额，到仙", () => {
+  const n = unitTotals(nikka);
+  assert.equal(n.totalIncome, 6530.3);
+  assert.equal(n.services, 1180);
+  assert.equal(n.bills, 712.9);
+  assert.equal(n.payout, 4637.4);
+  const p = unitTotals(platinum);
+  assert.equal(p.roomsLet, 5);
+  assert.equal(p.rentalNet, 1470.6);
+  assert.equal(p.depositIn, 1550);
+  assert.equal(p.depositOut, 925);
+  assert.equal(p.depositNet, 625);
+  assert.equal(p.payout, 2095.6);
+  const t = reportTotals({ units: [nikka, platinum], highlights: [] });
+  assert.equal(t.payout, 6733);
+  assert.equal(t.payout, Math.round((t.totalIncome - t.deductions + t.depositNet) * 100) / 100);
+});
+
+test("屋主报表：同一位屋主、上个月、WhatsApp 号码、PDF 只印英文", () => {
+  assert.equal(ownerKey("  Lim  Ah Kow "), ownerKey("lim ah kow"));
+  assert.equal(previousMonth("2026-10-01"), "2026-09");
+  assert.equal(previousMonth("2027-01-01"), "2026-12");
+  assert.equal(ownerWaNumber("012-345 6789"), "60123456789");
+  assert.equal(ownerWaNumber("+6012 345 6789"), "60123456789");
+  assert.equal(ownerWaNumber(""), null);
+  assert.equal(pdfSafe("Room 5 退押金 refund"), "Room 5 refund");
+});
+
+// 第 13 条 — 收租人
+import { ownerPayTo } from "@/lib/unitInfo";
+
+test("收租人：有填付给收租人，没填 = 屋主本人", () => {
+  assert.deepEqual(ownerPayTo({ landlord: "KONG KAM HOE", ownerPayeeName: "INODA MARKETING SDN BHD" }), { name: "INODA MARKETING SDN BHD", phone: null, isPayee: true });
+  assert.deepEqual(ownerPayTo({ landlord: "SEENI JAILANI", ownerPayeeName: " MARYAM AYSHA ", ownerPayeePhone: "019-7478450" }), { name: "MARYAM AYSHA", phone: "019-7478450", isPayee: true });
+  assert.deepEqual(ownerPayTo({ landlord: "TENG WEI SHUEN", ownerPayeeName: "  ", ownerPayeePhone: "012" }), { name: "TENG WEI SHUEN", phone: null, isPayee: false });
+  assert.deepEqual(ownerPayTo({}), { name: null, phone: null, isPayee: false });
+});
+
+test("收入算哪个月：房租、车位按账单月份，其他按收款日期（第 20 条）", () => {
+  // 12 月房租 28/11 提早付 → 12 月
+  assert.equal(incomeMonth({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }), "2026-12");
+  // 12 月车位 3/1 才付 → 还是 12 月
+  assert.equal(incomeMonth({ type: "CARPARK", periodMonth: "2026-12", paidDate: "2027-01-03T03:00:00Z" }), "2026-12");
+  // 押金、冷气按收款日期
+  assert.equal(incomeMonth({ type: "DEPOSIT", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }), "2026-11");
+  assert.equal(incomeMonth({ type: "AC", periodMonth: "2026-11", paidDate: "2026-12-04T03:00:00Z" }), "2026-12");
+  // 开合同时收的预付租金（没有账单月份）→ 收款日期
+  assert.equal(incomeMonth({ type: "RENTAL", periodMonth: null, paidDate: "2026-11-20T03:00:00Z" }), "2026-11");
+  // 「预付租金抵扣」不是收到的钱 → 不算
+  assert.equal(incomeMonth({ type: "RENTAL", periodMonth: "2027-01", paidDate: "2026-12-23T03:00:00Z", method: ADVANCE_METHOD }), null);
+  assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, "2026-11", "2026-11"), false);
+  assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, "2026-12", "2026-12"), true);
+  assert.equal(inIncomeRange({ type: "RENTAL", periodMonth: "2026-12", paidDate: "2026-11-28T03:00:00Z" }, null, null), true);
+});
+
+import { maintenanceExpensePlan } from "@/lib/maintenanceExpense";
+test("报修工钱：审核通过 + 填了工钱就算支出（像报销），按完成那个月（第 21 条）", () => {
+  const base = { requestCode: "MR-0021", cost: 15, propertyId: "p1", costPaidAt: null, updatedAt: new Date("2026-12-10T02:00:00Z") };
+  // 已完成、还没出钱 → 算 12 月支出
+  const done = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-12-06T03:00:00Z") });
+  assert.equal(done.book && done.month, "2026-12");
+  assert.equal(done.book && done.amount, 15);
+  // 30/11 晚上 11 点（马来西亚）完成 → 11 月
+  const late = maintenanceExpensePlan({ ...base, status: "COMPLETED", resolvedAt: new Date("2026-11-30T15:00:00Z") });
+  assert.equal(late.book && late.month, "2026-11");
+  // 还在处理 / 待审核 / 没填工钱 / RM0 / 没有单位 → 不算
+  assert.equal(maintenanceExpensePlan({ ...base, status: "PENDING_REVIEW", resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: 0, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", cost: null, resolvedAt: null }).book, false);
+  assert.equal(maintenanceExpensePlan({ ...base, status: "COMPLETED", propertyId: null, resolvedAt: null }).book, false);
+  // 还没完成就先出钱 → 照旧算出钱那个月
+  const paidEarly = maintenanceExpensePlan({ ...base, status: "IN_PROGRESS", resolvedAt: null, costPaidAt: new Date("2026-12-08T02:00:00Z") });
+  assert.equal(paidEarly.book && paidEarly.month, "2026-12");
+});
+
+import { canSetOccupants, occupantsError, occupantsNeeded } from "@/lib/occupants";
+test("几个人住：开合同一定要选；租客填一次，之后只有 Admin 改（第 22 条）", () => {
+  assert.notEqual(occupantsError(""), null); // 没有默认，一定要选
+  assert.notEqual(occupantsError("0"), null);
+  assert.notEqual(occupantsError(11), null);
+  assert.notEqual(occupantsError("1.5"), null);
+  assert.equal(occupantsError("2"), null);
+  // 以前的合同没确认 → 问租客；车位、已经结束的不问
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE" }), true);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: new Date(), status: "ACTIVE" }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "ACTIVE", isCarpark: true }), false);
+  assert.equal(occupantsNeeded({ occupantsConfirmedAt: null, status: "MOVED_OUT" }), false);
+  // 租客自己的合同填一次；填了只有 Admin 改
+  assert.equal(canSetOccupants("TENANT", true, false), true);
+  assert.equal(canSetOccupants("TENANT", true, true), false);
+  assert.equal(canSetOccupants("TENANT", false, false), false);
+  assert.equal(canSetOccupants("ADMIN", false, true), true);
+  assert.equal(canSetOccupants("AGENT", false, false), false);
+});
+
+// 第 6 条 — Agent 佣金 按人发放 + Receipt
+
+test("佣金 Receipt 编号：ACC + 年 + 月 + 那个月第几张，月份按付款日期", async () => {
+  const { payoutCode, payoutPrefix } = await import("@/lib/commissionPayout");
+  assert.equal(payoutCode("2026-12-10", 1), "ACC261201");
+  assert.equal(payoutCode("2027-01-05", 3), "ACC270103");
+  assert.equal(payoutPrefix("2026-12-31"), "ACC2612");
+  assert.equal(payoutCode("2026-12-10", 100), "ACC2612100");
+});
+
+test("按人发放：默认勾租约开始日在上个月底或以前的", async () => {
+  const { tickedByDefault, lastMonthEnd } = await import("@/lib/commissionPayout");
+  assert.equal(lastMonthEnd("2026-12-10"), "2026-11-30");
+  assert.equal(lastMonthEnd("2027-03-01"), "2027-02-28");
+  assert.equal(lastMonthEnd("2027-01-15"), "2026-12-31");
+  assert.equal(tickedByDefault("2026-11-30", "2026-12-10"), true);
+  assert.equal(tickedByDefault("2026-10-15", "2026-12-10"), true);
+  assert.equal(tickedByDefault("2026-12-01", "2026-12-10"), false);
+  assert.equal(tickedByDefault(null, "2026-12-10"), false);
+});
+
+test("佣金 Receipt：一次发放一张，合计到仙；户口只印最后 4 位；Boss / Admin 发，会计只看", async () => {
+  const { payoutTotal, accountLast4, canPayCommissions, canSeeAllReceipts } = await import("@/lib/commissionPayout");
+  assert.equal(payoutTotal([700, 800]), 1500);
+  assert.equal(payoutTotal([0.1, 0.2]), 0.3);
+  assert.equal(accountLast4("5123 4567 8901"), "8901");
+  assert.equal(accountLast4("1148-4207-0559"), "0559");
+  assert.equal(accountLast4(""), null);
+  assert.equal(accountLast4(null), null);
+  assert.equal(canPayCommissions({ role: "ADMIN" }), true);
+  assert.equal(canPayCommissions({ role: "BOSS" }), true);
+  assert.equal(canPayCommissions({ role: "ACCOUNTANT" }), false);
+  assert.equal(canPayCommissions({ role: "AGENT" }), false);
+  assert.equal(canSeeAllReceipts({ role: "ACCOUNTANT" }), true);
+  assert.equal(canSeeAllReceipts({ role: "AGENT" }), false);
+});
+
+// 第 30 条 屋主清单、公司付出去的押金
 import { groupOwners, leaseState, depositBackOn, depositTotals, OWNER_LEASE_NOTICE_DAYS } from "@/lib/ownerLedger";
 
-test("屋主清单：同名合一行、快到期、合计", () => {
+test("屋主清单：同名合一行、快到期、合计、收租人", () => {
   assert.equal(OWNER_LEASE_NOTICE_DAYS, 90);
   assert.equal(leaseState("2027-02-28", "2026-12-09"), "EXPIRING");
   assert.equal(leaseState("2027-07-31", "2026-12-09"), "OK");
   assert.equal(leaseState("2027-07-31", "2026-12-09", 240), "EXPIRING");
   assert.equal(leaseState("2026-12-08", "2026-12-09"), "ENDED");
   assert.equal(leaseState(null, "2026-12-09"), "NO_DATE");
-  const u = (code: string, landlord: string, rent: number, end: string) => ({
+  const u = (code: string, landlord: string, rent: number, end: string, payeeName: string | null = null) => ({
     landlord, propertyCode: code, unitRef: code, name: code, kind: "LEASED" as const, rent, deposit: rent * 2.5,
-    feeRate: null, leaseStart: null, leaseEnd: end, noticeDays: null, phone: null, payeeName: null,
+    feeRate: null, leaseStart: null, leaseEnd: end, noticeDays: null, phone: null, payeeName,
   });
-  const rows = groupOwners([u("PXC1902", "ZULKEFLI B HJ MANSOR", 2500, "2028-04-30"), u("PXC2303", " zulkefli  b hj mansor ", 2500, "2028-04-30"), u("GT1", "FOO OW KEAN SHEN", 1900, "2027-02-28")], "2026-12-09");
+  const rows = groupOwners(
+    [u("PXC1902", "OWNER ALPHA", 2500, "2028-04-30"), u("PXC2303", " owner  alpha ", 2500, "2028-04-30", "AGENT GAMMA"), u("GT1", "OWNER BETA", 1800, "2027-02-28")],
+    "2026-12-09",
+  );
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].name, "FOO OW KEAN SHEN"); // 快到期排前面
+  assert.equal(rows[0].name, "OWNER BETA"); // 快到期排前面
+  assert.equal(rows[1].name, "OWNER ALPHA");
   assert.equal(rows[1].units.length, 2);
   assert.equal(rows[1].monthlyRent, 5000);
   assert.equal(rows[1].deposit, 12500);
+  assert.equal(rows[1].units[1].payeeName, "AGENT GAMMA"); // 这个单位的租金付给收租人
 });
 
 test("公司付出去的押金：几时拿回来、合计", () => {

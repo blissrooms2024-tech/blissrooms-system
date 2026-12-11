@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Pill from "@/components/Pill";
 import { CARD, PageNote, PageTitle, PillSwitch } from "@/components/PageUI";
+import { UnitRef, useCodeText } from "@/components/RoomRef";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { LEASE_STATE, type LeaseState, type OwnerRow } from "@/lib/ownerLedger";
@@ -13,6 +14,7 @@ type Tab = "all" | "soon";
 
 export default function OwnersClient() {
   const { t } = useLanguage();
+  const codeText = useCodeText();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("all");
@@ -31,9 +33,14 @@ export default function OwnersClient() {
     return data.owners.filter(
       (o) =>
         (tab === "all" || o.state === "ENDED" || o.state === "EXPIRING") &&
-        (!s || o.name.toLowerCase().includes(s) || o.phones.some((p) => p.includes(s)) || o.units.some((u) => `${u.unitRef ?? ""} ${u.name}`.toLowerCase().includes(s))),
+        (!s ||
+          o.name.toLowerCase().includes(s) ||
+          o.phones.some((p) => p.includes(s)) ||
+          o.units.some((u) =>
+            [u.propertyCode, codeText.unitSearch(u.propertyCode), u.name, u.payeeName].filter(Boolean).some((v) => String(v).toLowerCase().includes(s)),
+          )),
     );
-  }, [data, tab, q]);
+  }, [data, tab, q, codeText]);
 
   if (error) return <PageNote tone="error">{error}</PageNote>;
   if (!data) return <PageNote>{t("加载中…", "Loading…")}</PageNote>;
@@ -86,9 +93,17 @@ export default function OwnersClient() {
           <ul className="mt-2 divide-y divide-gray-100 text-sm">
             {o.units.map((u) => (
               <li key={u.propertyCode} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
-                <Link href={`/units/${u.propertyCode}`} className="min-w-0 font-medium text-brand hover:underline">
-                  {u.unitRef ?? u.propertyCode} <span className="font-normal text-gray-500">{u.name}</span>
-                </Link>
+                <div className="min-w-0">
+                  <Link href={`/units/${u.propertyCode}`} className="font-medium text-brand hover:underline">
+                    <UnitRef propertyCode={u.propertyCode} fallback="font-medium" /> <span className="font-normal text-gray-500">{u.name}</span>
+                  </Link>
+                  {u.payeeName && (
+                    <div className="text-xs text-gray-600">
+                      {t("付给：", "Pay to: ")}
+                      {u.payeeName}
+                    </div>
+                  )}
+                </div>
                 <span className="flex flex-wrap items-center gap-x-2 text-xs text-gray-600">
                   <Pill tone={u.kind === "MANAGED" ? "blue" : "gray"}>{u.kind === "MANAGED" ? t("代管", "Managed") : t("包租", "Leased")}</Pill>
                   {u.kind === "LEASED" && u.rent !== null && <span>{fmtMoney(u.rent)}</span>}
@@ -111,7 +126,7 @@ export default function OwnersClient() {
             {data.noOwner.map((u) => (
               <li key={u.propertyCode}>
                 <Link href={`/units/${u.propertyCode}`} className="text-brand hover:underline">
-                  {u.unitRef ?? u.propertyCode} · {u.name}
+                  <UnitRef propertyCode={u.propertyCode} fallback /> · {u.name}
                 </Link>
               </li>
             ))}

@@ -20,6 +20,7 @@ import ViewAsSheet, { OPEN_VIEW_AS } from "./ViewAsSheet";
 import SupportButton from "./SupportContact";
 import TenantTabBar from "./TenantTabBar";
 import TenantTour from "./TenantTour";
+import { OccupantsGate } from "./OccupantsAsk";
 import { tenantSetupPending, type SetupCard } from "./TenantSetup";
 import { OPEN_ROLE_SWITCH, RoleSwitchSheet } from "@/components/RoleSwitch";
 
@@ -427,6 +428,9 @@ export default function AppShell({
       {canSwitchRole && <RoleSwitchSheet open={roleSwitchOpen} onClose={() => setRoleSwitchOpen(false)} roles={roles} current={user.role} />}
       {/* Once per login: "your lease ends in N days — renew or move out?" */}
       {user.role === "TENANT" && <LeaseExpiryReminder />}
+      {/* 几个人住 not answered yet → must answer before anything else (RULES 第 22 条). Not while
+          staff look at a tenant's screen (只能看), nor on the agreement page. */}
+      {tenantNav && !user.viewAsBy && !pathname.startsWith("/agreement/") && <OccupantsGate />}
     </div>
   );
 }

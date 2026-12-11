@@ -1,17 +1,18 @@
 import { prisma } from "@/lib/prisma";
 import { unitRef } from "@/lib/roomRef";
 import { myDay, todayMY } from "@/lib/tenure";
+import { round2 } from "@/lib/ownerReport";
+import { ownerPayTo } from "@/lib/unitInfo";
 import {
   depositBackOn,
   groupOwners,
   leaseState,
-  round2,
   unitKind,
   type DepositOut,
   type OwnerUnit,
 } from "@/lib/ownerLedger";
 
-/** 屋主清单: Boss / Admin only (屋主资料, RULES 第 13 条). 押金清单: Boss / Admin / 会计 (look only). */
+/** 屋主清单: Boss / Admin only (屋主资料, RULES 第 13 条). 押金清单: Boss / Admin / 会计 (look only) — 第 30 条. */
 export const canSeeOwners = (u: { role: string }) => ["BOSS", "ADMIN"].includes(u.role);
 export const canSeeDepositsOut = (u: { role: string }) => ["BOSS", "ADMIN", "ACCOUNTANT"].includes(u.role);
 
@@ -29,7 +30,9 @@ async function loadUnits() {
       ownerDeposit: true,
       managementFeeRate: true,
       building: { select: { code: true } },
-      info: { select: { unitNo: true, ownerPhone: true, ownerLeaseStart: true, ownerLeaseEnd: true, renewalNoticeDays: true } },
+      info: {
+        select: { unitNo: true, ownerPhone: true, ownerPayeeName: true, ownerPayeePhone: true, ownerLeaseStart: true, ownerLeaseEnd: true, renewalNoticeDays: true },
+      },
       accessCards: { select: { cardType: true, serialNo: true, holder: true, status: true, deposit: true } },
       utilities: { select: { utilityType: true, provider: true, accountNo: true, deposit: true, contractEnd: true } },
     },
@@ -46,6 +49,7 @@ export async function ownerList() {
   const units = (await loadUnits()).filter((u) => u.status !== "Inactive");
   const rows: (OwnerUnit & { landlord: string | null })[] = units.map((u) => {
     const money = { ownerRentalAmount: n(u.ownerRentalAmount), managementFeeRate: n(u.managementFeeRate) };
+    const payTo = ownerPayTo({ landlord: u.landlord, ownerPayeeName: u.info?.ownerPayeeName, ownerPayeePhone: u.info?.ownerPayeePhone });
     return {
       landlord: u.landlord,
       propertyCode: u.propertyCode,
@@ -59,7 +63,7 @@ export async function ownerList() {
       leaseEnd: myDay(u.info?.ownerLeaseEnd),
       noticeDays: u.info?.renewalNoticeDays ?? null,
       phone: u.info?.ownerPhone?.trim() || null,
-      payeeName: null,
+      payeeName: payTo.isPayee ? payTo.name : null,
     };
   });
   const owners = groupOwners(rows, today);

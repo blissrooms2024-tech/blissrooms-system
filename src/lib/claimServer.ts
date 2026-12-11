@@ -8,6 +8,7 @@ import { newId } from "@/lib/id";
 import { BOSS_USERS_WHERE } from "@/lib/roles";
 import { expenseCategoryLabel } from "@/lib/config";
 import { isOwnUploadUrl, type ClaimHistoryEntry } from "@/lib/claims";
+import { roomRef, unitRef } from "@/lib/roomRef";
 import { notifyApproversClaimsSubmitted, notifyClaimOwner, type ClaimMailLine, type ClaimOutcome } from "@/lib/mail";
 import type { ExpenseClaim, Prisma } from "@/generated/prisma/client";
 
@@ -16,8 +17,8 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Actor = { sub: string; name: string };
 
 export const claimInclude = {
-  property: { select: { propertyCode: true, name: true } },
-  room: { select: { roomCode: true } },
+  property: { select: { propertyCode: true, name: true, building: { select: { code: true } }, info: { select: { unitNo: true } } } },
+  room: { select: { roomCode: true, isCarpark: true } },
   expense: { select: { expenseCode: true } },
 } as const;
 
@@ -92,11 +93,26 @@ export async function payClaim(tx: Tx, claim: ExpenseClaim, by: Actor, p: PayDet
   if (updated.count !== 1) throw new Error("ALREADY_HANDLED");
 }
 
-export function mailLine(c: ExpenseClaim & { property?: { propertyCode: string } | null }): ClaimMailLine {
+type ClaimPlace = {
+  property?: { propertyCode: string; name: string; building?: { code: string | null } | null; info?: { unitNo: string | null } | null } | null;
+  room?: { roomCode: string; isCarpark?: boolean } | null;
+};
+
+/** Where a claim's money went, as the team names it: the Room code (PXC-2503-05) or unit code
+ *  (PXC-2503) — the system code while it has none — or 公司开销. docs/RULES.md 第 10 条. */
+export function claimPlace(c: ClaimPlace): string {
+  const p = c.property;
+  if (!p) return "公司开销";
+  const unit = { buildingCode: p.building?.code, unitNo: p.info?.unitNo, unitName: p.name };
+  if (c.room) return roomRef({ ...unit, roomCode: c.room.roomCode, propertyCode: p.propertyCode, isCarpark: !!c.room.isCarpark }) ?? c.room.roomCode;
+  return unitRef(unit) ?? p.propertyCode;
+}
+
+export function mailLine(c: ExpenseClaim & ClaimPlace): ClaimMailLine {
   return {
     claimCode: c.claimCode,
     amount: Number(c.amount),
-    what: [expenseCategoryLabel(c.category, c.customLabel), c.merchant, c.property?.propertyCode ?? "公司开销"].filter(Boolean).join(" · "),
+    what: [expenseCategoryLabel(c.category, c.customLabel), c.merchant, claimPlace(c)].filter(Boolean).join(" · "),
   };
 }
 

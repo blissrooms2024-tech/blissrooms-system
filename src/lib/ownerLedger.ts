@@ -1,11 +1,10 @@
 /**
- * 屋主清单、公司付出去的押金 (docs/RULES.md 第 26 条). Pure rules — the pages, API and tests share them.
+ * 屋主清单、公司付出去的押金 (docs/RULES.md 第 30 条). Pure rules — the pages, API and tests share them.
  * Nothing is stored twice: owners come from each unit's 屋主资料 (Property.landlord + PropertyInfo),
  * deposits from Property.ownerDeposit, AccessCard.deposit and UtilityAccount.deposit.
  */
 import { addDays } from "@/lib/tenure";
-
-export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+import { ownerKey, round2 } from "@/lib/ownerReport";
 
 /** Days before a lease ends that it counts as 快到期 when the unit has no 续约通知期 of its own. */
 export const OWNER_LEASE_NOTICE_DAYS = 90;
@@ -43,6 +42,7 @@ export interface OwnerUnit {
   leaseEnd: string | null;
   noticeDays: number | null;
   phone: string | null;
+  /** 收租人: the rent for this unit goes to this person, not the owner (第 13 条, `ownerPayTo`). */
   payeeName: string | null;
 }
 
@@ -60,15 +60,12 @@ export interface OwnerRow {
   state: LeaseState;
 }
 
-/** The 屋主名字 ignoring case and extra spaces — same rule as 屋主报表 (第 25 条). */
-export const ownerKeyOf = (name: string | null | undefined) =>
-  (name ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-
 /** One row per owner (units with the same 屋主名字 together), soonest lease end first. */
 export function groupOwners(units: (OwnerUnit & { landlord: string | null })[], today: string): OwnerRow[] {
   const map = new Map<string, OwnerRow>();
   for (const u of units) {
-    const key = ownerKeyOf(u.landlord);
+    // Same owner = same 屋主名字 ignoring case and extra spaces, as in 屋主报表 (第 26 条).
+    const key = ownerKey(u.landlord);
     if (!key) continue;
     const name = (u.landlord ?? "").trim().replace(/\s+/g, " ");
     const row = map.get(key) ?? { key, name, phones: [], units: [], monthlyRent: 0, deposit: 0, nextEnd: null, state: "NO_DATE" as LeaseState };

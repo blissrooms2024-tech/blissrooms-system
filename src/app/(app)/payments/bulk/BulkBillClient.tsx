@@ -229,7 +229,7 @@ export default function BulkBillClient() {
                       onChange={() => toggle(tn.contractCode)}
                     />
                     <span>
-                      {tn.contractCode} · {tn.roomCode} <RoomRef roomCode={tn.roomCode} /> · {tn.tenantName}
+                      {tn.contractCode} · <RoomRef roomCode={tn.roomCode} fallback /> · {tn.tenantName}
                     </span>
                     {form.type === "AC" && (
                       <span className={tn.hasAircon ? "text-xs text-sky-600" : "text-xs text-red-500"}>

@@ -66,11 +66,11 @@ function dots(parts: ReactNode[]) {
     ));
 }
 
-/** "PXC-2503 [PXC2503] Pixel City 25-03" — a unit as it reads everywhere else. */
+/** "PXC-2503 Pixel City 25-03" — a unit as it reads everywhere else. */
 function UnitTitle({ code, name }: { code: string; name: string }) {
   return (
     <>
-      {code} <UnitRef propertyCode={code} /> {name}
+      <UnitRef propertyCode={code} fallback /> {name}
     </>
   );
 }
@@ -176,7 +176,7 @@ export default function FinancePhone({
                       fmtDate(x.paidDate),
                       x.roomCode || x.carparkCode ? (
                         <>
-                          {x.roomCode || x.carparkCode} <RoomRef roomCode={x.roomCode || x.carparkCode} />
+                          <RoomRef roomCode={x.roomCode || x.carparkCode} fallback />
                         </>
                       ) : (
                         x.contractCode

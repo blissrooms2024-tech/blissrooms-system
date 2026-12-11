@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { inIncomeRange, incomeWhere } from "@/lib/incomeMonth";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isDepositLiabilityType } from "@/lib/config";
 
@@ -14,8 +15,6 @@ export async function GET(req: NextRequest) {
   const period = req.nextUrl.searchParams.get("period") || "month";
   const now = new Date();
 
-  let rangeStart: Date | null = null;
-  let rangeEnd: Date | null = null;
   let month = "";
   let year = now.getFullYear();
 
@@ -23,23 +22,20 @@ export async function GET(req: NextRequest) {
     month = req.nextUrl.searchParams.get("month") || now.toISOString().slice(0, 7);
     const m = /^(\d{4})-(\d{2})$/.exec(month);
     if (!m) return NextResponse.json({ success: false, message: "月份格式不对, 要 YYYY-MM" }, { status: 400 });
-    rangeStart = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1));
-    rangeEnd = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1));
   } else if (period === "year") {
     year = Number(req.nextUrl.searchParams.get("year")) || now.getFullYear();
-    rangeStart = new Date(Date.UTC(year, 0, 1));
-    rangeEnd = new Date(Date.UTC(year + 1, 0, 1));
   } else if (period !== "all") {
     return NextResponse.json({ success: false, message: "period 要是 month / year / all" }, { status: 400 });
   }
 
-  const payments = await prisma.payment.findMany({
-    where: {
-      status: "Paid",
-      ...(rangeStart && rangeEnd ? { paidDate: { gte: rangeStart, lt: rangeEnd } } : {}),
-    },
-    select: { roomCode: true, type: true, amountPaid: true },
+  const fromM = period === "month" ? month : period === "year" ? `${year}-01` : null;
+  const toM = period === "month" ? month : period === "year" ? `${year}-12` : null;
+  const fetched = await prisma.payment.findMany({
+    // 房租、车位 by the bill's month, the rest by the day paid (lib/incomeMonth).
+    where: incomeWhere(fromM, toM),
+    select: { roomCode: true, type: true, amountPaid: true, paidDate: true, periodMonth: true, method: true },
   });
+  const payments = fetched.filter((p) => inIncomeRange(p, fromM, toM));
 
   const roomCodes = [...new Set(payments.map((p) => p.roomCode))];
   const rooms = roomCodes.length

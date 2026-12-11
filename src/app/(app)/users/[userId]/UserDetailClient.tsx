@@ -159,7 +159,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                         </Link>
                       </Td>
                       <Td>
-                        {c.roomCode} <RoomRef roomCode={c.roomCode} />
+                        <RoomRef roomCode={c.roomCode} fallback />
                       </Td>
                       <Td>{c.tenantName}</Td>
                       <Td>{contractStatusLabel(c.status, locale)}</Td>
@@ -213,7 +213,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                         </Link>
                       </Td>
                       <Td>
-                        {c.roomCode} <RoomRef roomCode={c.roomCode} />
+                        <RoomRef roomCode={c.roomCode} fallback />
                       </Td>
                       <Td>{contractStatusLabel(c.status, locale)}</Td>
                       <Td>{fmtDate(c.expiredDate)}</Td>
@@ -262,7 +262,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                           {p.contractCode}
                         </Link>
                         <div className="text-xs text-gray-500">
-                          {p.roomCode} <RoomRef roomCode={p.roomCode} />
+                          <RoomRef roomCode={p.roomCode} fallback />
                         </div>
                       </Td>
                       <Td>
@@ -310,7 +310,7 @@ export default function UserDetailClient({ userId }: { userId: string }) {
                     <tr key={m.requestCode} className="border-b border-gray-100">
                       <Td>{m.requestCode}</Td>
                       <Td>
-                        {m.roomCode} <RoomRef roomCode={m.roomCode} />
+                        <RoomRef roomCode={m.roomCode} fallback />
                       </Td>
                       <Td>{m.title}</Td>
                       <Td>{maintenanceStatusLabel(m.status, locale)}</Td>

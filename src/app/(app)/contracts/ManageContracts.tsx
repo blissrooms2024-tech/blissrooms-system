@@ -137,7 +137,7 @@ export default function ManageContracts({ role, propertyCode, embedded = false }
         !q ||
         c.contractCode.toLowerCase().includes(q) ||
         (c.room?.roomCode ?? "").toLowerCase().includes(q) ||
-        codeText.room(c.room?.roomCode).toLowerCase().includes(q) ||
+        codeText.roomSearch(c.room?.roomCode).toLowerCase().includes(q) ||
         c.tenantName.toLowerCase().includes(q) ||
         c.agentName.toLowerCase().includes(q) ||
         (c.contactNumber ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")
@@ -392,8 +392,11 @@ function ContractCard({ c, role, onChanged }: { c: Row; role: string; onChanged:
       <Link href={`/contracts/${c.contractCode}`} className="block">
         <div className="flex items-center justify-between gap-2">
           <p className="flex min-w-0 items-baseline gap-1.5">
-            <b className="shrink-0 text-[15px] font-semibold text-gray-900">{c.room?.roomCode ?? "—"}</b>
-            <RoomRef roomCode={c.room?.roomCode} className="shrink-0" />
+            {c.room?.roomCode ? (
+              <RoomRef roomCode={c.room.roomCode} className="shrink-0" size="md" fallback="text-[15px] font-semibold text-gray-900" />
+            ) : (
+              <b className="shrink-0 text-[15px] font-semibold text-gray-900">—</b>
+            )}
             <span className="truncate text-[13px] text-gray-700">{c.tenantName}</span>
           </p>
           <Pill tone={status.tone}>{status.l}</Pill>

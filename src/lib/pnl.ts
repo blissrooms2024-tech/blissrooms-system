@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { isDepositLiabilityType } from "@/lib/config";
+import { incomeMonth, incomeWhere } from "@/lib/incomeMonth";
+import { roomRefsFor } from "@/lib/roomRefServer";
 
 /**
  * Company P&L, per unit and per month.
  *
- * Revenue  = Paid payments by paidDate, excluding deposit-type money (DEPOSIT / UTILITIES /
+ * Revenue  = Paid payments by lib/incomeMonth (房租、车位 by the bill's month, the rest by paidDate), excluding deposit-type money (DEPOSIT / UTILITIES /
  *            ACCESS_CARD / CREDIT — held in trust, same rule as the Revenue Report).
  * Costs    = - fixed owner rent for master-leased units, per month the lease runs
  *            - landlord's share for units managed for a landlord (revenue × (1 − fee rate))
@@ -130,8 +132,8 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     }),
     prisma.room.findMany({ select: { roomCode: true, propertyId: true, isCarpark: true } }),
     prisma.payment.findMany({
-      where: { status: "Paid", paidDate: { gte: rangeStart, lt: rangeEnd } },
-      select: { roomCode: true, type: true, amountPaid: true, paidDate: true, contract: { select: { carparkRoomId: true } } },
+      where: incomeWhere(fromMonth, toMonth),
+      select: { roomCode: true, type: true, amountPaid: true, paidDate: true, periodMonth: true, method: true, contract: { select: { carparkRoomId: true } } },
     }),
     prisma.expense.findMany({
       where: { periodMonth: { in: months } },
@@ -163,6 +165,9 @@ export async function computePnl(fromMonth: string, toMonth: string) {
   ]);
 
   const booked = bookedLegacyRefs(bookedNotes);
+  // Detail lines name the room by its Room code (PXC-2503-05). docs/RULES.md 第 10 条.
+  const shownRoom = await roomRefsFor([...expenses.map((e) => e.room?.roomCode), ...maintenance.map((m) => m.roomCode)]);
+  const roomName = (c: string) => shownRoom.get(c) ?? c;
   const roomInfo = new Map(rooms.map((r) => [r.roomCode, r]));
   const propById = new Map(properties.map((p) => [p.id, p]));
 
@@ -192,11 +197,12 @@ export async function computePnl(fromMonth: string, toMonth: string) {
 
   // Revenue
   for (const p of payments) {
-    if (!p.paidDate || isDepositLiabilityType(p.type)) continue;
+    const month = incomeMonth(p);
+    if (!month || !months.includes(month) || isDepositLiabilityType(p.type)) continue;
     const room = roomInfo.get(p.roomCode);
     const unit = room?.propertyId ?? UNASSIGNED;
     const key: RevenueKey = p.type === "RENTAL" ? (room?.isCarpark ? "CARPARK" : "RENTAL") : p.type === "CARPARK" ? "CARPARK" : "OTHER";
-    cell(unit, monthOf(p.paidDate)).revenue[key] += Number(p.amountPaid);
+    cell(unit, month).revenue[key] += Number(p.amountPaid);
   }
 
   // Owner rent (master lease), only for months the lease is running
@@ -222,7 +228,7 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     addLine(unit, {
       key: e.category,
       label: e.customLabel ?? "",
-      ref: e.expenseCode + (e.room ? ` · ${e.room.roomCode}` : ""),
+      ref: e.expenseCode + (e.room ? ` · ${roomName(e.room.roomCode)}` : ""),
       date: e.expenseDate.toISOString().slice(0, 10),
       amount: Number(e.amount),
       notes: e.notes,
@@ -238,7 +244,7 @@ export async function computePnl(fromMonth: string, toMonth: string) {
     addLine(unit, {
       key: "LEGACY_MAINTENANCE",
       label: m.title,
-      ref: `${m.requestCode} · ${m.roomCode}`,
+      ref: `${m.requestCode} · ${roomName(m.roomCode)}`,
       date: m.costPaidAt.toISOString().slice(0, 10),
       amount: Number(m.cost),
       notes: null,

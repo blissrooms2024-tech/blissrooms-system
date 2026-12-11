@@ -117,7 +117,7 @@ export default function ContractsClient({ role }: { role: string }) {
         return (
           c.contractCode.toLowerCase().includes(q) ||
           (c.room?.roomCode ?? "").toLowerCase().includes(q) ||
-          codeText.room(c.room?.roomCode).toLowerCase().includes(q) ||
+          codeText.roomSearch(c.room?.roomCode).toLowerCase().includes(q) ||
           c.tenantName.toLowerCase().includes(q) ||
           c.agentName.toLowerCase().includes(q)
         );
@@ -314,7 +314,7 @@ export function ContractsTable({
                 </Link>
               </Td>
               <Td>
-                {c.room?.roomCode} <RoomRef roomCode={c.room?.roomCode} />
+                <RoomRef roomCode={c.room?.roomCode} fallback />
               </Td>
               <Td>{c.tenantName}</Td>
               <Td>{c.agentName}</Td>

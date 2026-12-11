@@ -258,7 +258,7 @@ export default function OutstandingBillsClient({
     !q ||
     p.contractCode.toLowerCase().includes(q) ||
     p.roomCode.toLowerCase().includes(q) ||
-    codeText.room(p.roomCode).toLowerCase().includes(q) ||
+    codeText.roomSearch(p.roomCode).toLowerCase().includes(q) ||
     (p.tenantName ?? "").toLowerCase().includes(q) ||
     (p.adminRemark ?? "").toLowerCase().includes(q) ||
     (p.extendReason ?? "").toLowerCase().includes(q);
@@ -462,14 +462,13 @@ export default function OutstandingBillsClient({
                         type="checkbox"
                         checked={picked}
                         onChange={() => toggleSelected(p.id)}
-                        aria-label={t(`选择 ${p.roomCode} ${label(p)}`, `Select ${p.roomCode} ${label(p)}`)}
+                        aria-label={t(`选择 ${codeText.roomLabel(p.roomCode)} ${label(p)}`, `Select ${codeText.roomLabel(p.roomCode)} ${label(p)}`)}
                         className="h-4 w-4 shrink-0 accent-brand"
                       />}
                       <RowLink href={readOnly ? null : `/contracts/${p.contractCode}`} className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <p className="flex min-w-0 items-baseline gap-1.5">
-                            <b className="shrink-0 text-[15px] font-semibold text-gray-900">{p.roomCode}</b>
-                            <RoomRef roomCode={p.roomCode} className="shrink-0" />
+                            <RoomRef roomCode={p.roomCode} className="shrink-0" fallback="text-[15px] font-semibold text-gray-900" />
                             <span className="truncate text-[13px] text-gray-700">{p.tenantName}</span>
                           </p>
                           <b className={`shrink-0 whitespace-nowrap text-right text-[14px] font-semibold tabular-nums ${od > 0 ? "text-rose-600" : "text-gray-900"}`}>
@@ -493,7 +492,7 @@ export default function OutstandingBillsClient({
                       {!readOnly && p.dueDate && <button
                         type="button"
                         onClick={() => openExtend(p)}
-                        aria-label={t(`延期 ${p.roomCode} ${label(p)}`, `Extend ${p.roomCode} ${label(p)}`)}
+                        aria-label={t(`延期 ${codeText.roomLabel(p.roomCode)} ${label(p)}`, `Extend ${codeText.roomLabel(p.roomCode)} ${label(p)}`)}
                         className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-sky-50 hover:text-sky-700 ${p.extendedFrom ? "text-sky-600" : "text-gray-400"}`}
                       >
                         <IconCalendar size={16} />
@@ -501,7 +500,7 @@ export default function OutstandingBillsClient({
                       {!readOnly && <button
                         type="button"
                         onClick={() => openRemark(p)}
-                        aria-label={t(`备注 ${p.roomCode} ${label(p)}`, `Remark ${p.roomCode} ${label(p)}`)}
+                        aria-label={t(`备注 ${codeText.roomLabel(p.roomCode)} ${label(p)}`, `Remark ${codeText.roomLabel(p.roomCode)} ${label(p)}`)}
                         className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-amber-50 hover:text-amber-700 ${p.adminRemark ? "text-amber-600" : "text-gray-400"}`}
                       >
                         <IconNotes size={16} />
@@ -509,7 +508,7 @@ export default function OutstandingBillsClient({
                       {!readOnly && <button
                         type="button"
                         onClick={() => setDeletingBill(p)}
-                        aria-label={t(`删除 ${p.roomCode} ${label(p)}`, `Delete ${p.roomCode} ${label(p)}`)}
+                        aria-label={t(`删除 ${codeText.roomLabel(p.roomCode)} ${label(p)}`, `Delete ${codeText.roomLabel(p.roomCode)} ${label(p)}`)}
                         className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <IconTrash size={16} />
@@ -565,7 +564,7 @@ export default function OutstandingBillsClient({
                               </Link>
                             )}
                             <div className="text-xs text-gray-500">
-                              {p.roomCode} <RoomRef roomCode={p.roomCode} /> · {p.tenantName}
+                              <RoomRef roomCode={p.roomCode} fallback /> · {p.tenantName}
                             </div>
                           </td>
                           <td className="px-2.5 py-1.5">
@@ -629,7 +628,7 @@ export default function OutstandingBillsClient({
           return (
             <div className="space-y-3">
               <p className="text-sm text-gray-600">
-                {extendBill.contractCode} · {extendBill.roomCode} · {extendBill.tenantName}
+                {extendBill.contractCode} · <RoomRef roomCode={extendBill.roomCode} fallback /> · {extendBill.tenantName}
                 <br />
                 <span className="font-medium text-gray-800">
                   {label(extendBill)}
@@ -719,7 +718,7 @@ export default function OutstandingBillsClient({
         {remarkBill && (
           <div className="space-y-3">
             <p className="text-sm text-gray-600">
-              {remarkBill.contractCode} · {remarkBill.roomCode} · {remarkBill.tenantName}
+              {remarkBill.contractCode} · <RoomRef roomCode={remarkBill.roomCode} fallback /> · {remarkBill.tenantName}
               <br />
               <span className="font-medium text-gray-800">
                 {label(remarkBill)}

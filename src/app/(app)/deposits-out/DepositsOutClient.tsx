@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Pill from "@/components/Pill";
 import { CARD, PageNote, PageTitle, PillSwitch } from "@/components/PageUI";
+import { UnitRef } from "@/components/RoomRef";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { DEPOSIT_KIND, LEASE_STATE, depositTotals, type DepositKind, type DepositOut } from "@/lib/ownerLedger";
@@ -62,7 +63,7 @@ export default function DepositsOutClient({ canEdit }: { canEdit: boolean }) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Link href={`/units/${r.propertyCode}`} className="font-medium text-brand hover:underline">
-                      {r.unitRef ?? r.propertyCode}
+                      <UnitRef propertyCode={r.propertyCode} fallback="font-medium" />
                     </Link>
                     <Pill tone="gray">{t(DEPOSIT_KIND[r.kind].zh, DEPOSIT_KIND[r.kind].en)}</Pill>
                     <Pill tone={st.tone}>{t(st.zh, st.en)}</Pill>

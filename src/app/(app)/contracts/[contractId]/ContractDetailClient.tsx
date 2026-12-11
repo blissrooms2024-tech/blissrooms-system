@@ -12,15 +12,17 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import ContractActions, { type ActionableContract } from "../ContractActions";
 import StepTimeline from "@/components/StepTimeline";
 import { buildContractSteps } from "@/lib/contractSteps";
-import RoomRef from "@/components/RoomRef";
+import RoomRef, { useCodeText } from "@/components/RoomRef";
 import { monthsBetween, myDay } from "@/lib/tenure";
 import AmendmentsPanel from "./AmendmentsPanel";
 import RemoveProrataNotice from "./RemoveProrataNotice";
 import { prorataAllowed } from "@/lib/contractDefaults";
 import { FollowUpPanel } from "@/components/RenewalFollowUps";
+import { useToast } from "@/components/Toast";
+import { OCCUPANTS_MAX } from "@/lib/occupants";
 
 interface ContractDetail extends ActionableContract {
-  room: { roomCode: string; propertyCode: string | null; propertyName: string };
+  room: { roomCode: string; propertyCode: string | null; propertyName: string; isCarpark?: boolean };
   carparkRoom: { roomCode: string; propertyName: string; carparkLotNumber: string | null } | null;
   propertyAddress: string | null;
   tenantIc: string | null;
@@ -45,6 +47,9 @@ interface ContractDetail extends ActionableContract {
   occupation: string | null;
   company: string | null;
   carPlate: string | null;
+  occupants: number;
+  occupantsConfirmedAt: string | null;
+  occupantsConfirmedBy: string | null;
   emergencyName: string | null;
   emergencyContact: string | null;
   emergencyRelationship: string | null;
@@ -74,6 +79,7 @@ interface ContractDetail extends ActionableContract {
 
 export default function ContractDetailClient({ contractId, role, userId }: { contractId: string; role: string; userId?: string }) {
   const { locale, t } = useLanguage();
+  const codeText = useCodeText();
   const [contract, setContract] = useState<ContractDetail | null>(null);
   const [error, setError] = useState("");
 
@@ -135,9 +141,9 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
           ...(contract.room.propertyCode
             ? [
                 { label: contract.room.propertyName, href: `/units/${contract.room.propertyCode}?tab=contracts` },
-                { label: contract.room.roomCode, href: `/rooms/${contract.room.roomCode}` },
+                { label: codeText.roomLabel(contract.room.roomCode), href: `/rooms/${contract.room.roomCode}` },
               ]
-            : [{ label: contract.room.roomCode, href: `/rooms/${contract.room.roomCode}` }]),
+            : [{ label: codeText.roomLabel(contract.room.roomCode), href: `/rooms/${contract.room.roomCode}` }]),
           { label: c.contractCode },
         ]}
       />
@@ -176,15 +182,15 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <Info label={t("房间", "Room")}>
             <Link href={`/rooms/${c.room.roomCode}`} className="text-brand hover:underline">
-              {c.room.roomCode} <RoomRef roomCode={c.room.roomCode} />
+              <RoomRef roomCode={c.room.roomCode} fallback />
             </Link>
           </Info>
           <Info label={t("楼盘地址", "Property Address")}>{c.propertyAddress || c.room.propertyName}</Info>
           <Info label={t("车位", "Carpark")}>
             {c.carparkRoom ? (
               <Link href={`/rooms/${c.carparkRoom.roomCode}`} className="text-brand hover:underline">
-                {c.carparkRoom.roomCode}
-                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""} <RoomRef roomCode={c.carparkRoom.roomCode} />
+                <RoomRef roomCode={c.carparkRoom.roomCode} fallback />
+                {c.carparkRoom.carparkLotNumber ? ` (${c.carparkRoom.carparkLotNumber})` : ""}
               </Link>
             ) : (
               "-"
@@ -340,6 +346,11 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
           <Info label={t("职业", "Occupation")}>{c.occupation || "-"}</Info>
           <Info label={t("公司/大学", "Company/University")}>{c.company || "-"}</Info>
           <Info label={t("车牌", "Car Plate")}>{c.carPlate || "-"}</Info>
+          {!c.room.isCarpark && (
+            <Info label={t("几个人住", "Occupants")}>
+              <OccupantsField c={c} canEdit={role === "ADMIN"} onSaved={load} />
+            </Info>
+          )}
           <Info label={t("水电设施", "Utilities")}>{utils.length ? utils.join(", ") : t("无勾选", "None checked")}</Info>
         </div>
 
@@ -357,6 +368,49 @@ export default function ContractDetailClient({ contractId, role, userId }: { con
         <ContractActions contract={c} role={role} userId={userId} onChanged={load} variant="full" />
       </div>
     </div>
+  );
+}
+
+/** 几个人住 (docs/RULES.md 第 22 条): Admin can change it here; amber 未确认 until someone confirms. */
+function OccupantsField({ c, canEdit, onSaved }: { c: ContractDetail; canEdit: boolean; onSaved: () => void }) {
+  const { t } = useLanguage();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  async function save(n: number) {
+    setSaving(true);
+    try {
+      const d = await fetch(`/api/contracts/${c.contractCode}/occupants`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ occupants: n }) })
+        .then((r) => r.json())
+        .catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
+      if (d.success) {
+        toast.success(d.message);
+        onSaved();
+      } else toast.warning(d.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  const unconfirmed = !c.occupantsConfirmedAt;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {canEdit ? (
+        <select className="input !w-auto !py-1 text-sm" value={unconfirmed ? "" : c.occupants} disabled={saving} onChange={(e) => e.target.value && save(Number(e.target.value))}>
+          {unconfirmed && <option value="">{t(`${c.occupants} 人（默认）`, `${c.occupants} (default)`)}</option>}
+          {Array.from({ length: OCCUPANTS_MAX }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {t(`${n} 人`, `${n} ${n === 1 ? "person" : "people"}`)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span>{t(`${c.occupants} 人`, `${c.occupants} ${c.occupants === 1 ? "person" : "people"}`)}</span>
+      )}
+      {unconfirmed ? (
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800">{t("未确认 · 等租客填", "Unconfirmed · waiting for tenant")}</span>
+      ) : (
+        c.occupantsConfirmedBy && <span className="text-[11px] text-gray-400">{t(`${c.occupantsConfirmedBy} 填`, `by ${c.occupantsConfirmedBy}`)}</span>
+      )}
+    </span>
   );
 }
 

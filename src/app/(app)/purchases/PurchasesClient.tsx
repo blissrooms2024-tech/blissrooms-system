@@ -7,7 +7,7 @@ import Lightbox from "@/components/Lightbox";
 import FilePicker from "@/components/FilePicker";
 import Pill, { type PillTone } from "@/components/Pill";
 import { CARD, PageNote, PageTitle, PillSwitch } from "@/components/PageUI";
-import { UnitRef } from "@/components/RoomRef";
+import { UnitRef, useCodeText } from "@/components/RoomRef";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
@@ -188,8 +188,7 @@ export default function PurchasesClient({
   const place = (p: Purchase) =>
     p.propertyCode ? (
       <span className="inline-flex items-center gap-1">
-        {p.propertyCode}
-        <UnitRef propertyCode={p.propertyCode} />
+        <UnitRef propertyCode={p.propertyCode} fallback />
       </span>
     ) : (
       t("公司", "Company")
@@ -543,6 +542,7 @@ function PurchaseForm({
   onSaved: () => void;
 }) {
   const { t, locale } = useLanguage();
+  const codeText = useCodeText();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   // One picker: a 新单位进度 ("setup:NS-0001"), a unit ("unit:PXC2503") or the company ("").
@@ -624,8 +624,8 @@ function PurchaseForm({
             value={f.title}
             onChange={(e) => set("title", e.target.value)}
             placeholder={t(
-              "例：PXC2503 全部房间床褥 6 张",
-              "e.g. 6 mattresses for PXC2503",
+              "例：PXC-2503 全部房间床褥 6 张",
+              "e.g. 6 mattresses for PXC-2503",
             )}
           />
         </label>
@@ -684,7 +684,7 @@ function PurchaseForm({
               <optgroup label={t("新单位进度", "New unit setup")}>
                 {setups.map((s) => (
                   <option key={s.setupCode} value={`setup:${s.setupCode}`}>
-                    {s.propertyCode} · {s.propertyName}（{s.setupCode}）
+                    {codeText.unitLabel(s.propertyCode)} · {s.propertyName}（{s.setupCode}）
                   </option>
                 ))}
               </optgroup>
@@ -692,7 +692,7 @@ function PurchaseForm({
             <optgroup label={t("单位", "Units")}>
               {units.map((u) => (
                 <option key={u.propertyCode} value={`unit:${u.propertyCode}`}>
-                  {u.propertyCode} · {u.name}
+                  {codeText.unitLabel(u.propertyCode)} · {u.name}
                 </option>
               ))}
             </optgroup>

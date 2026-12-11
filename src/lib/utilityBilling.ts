@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { addMonths } from "@/lib/bills";
 import { newId } from "@/lib/id";
 import { billNote, whatsappText } from "@/lib/utilityText";
+import { roomRefsFor, unitRefsFor } from "@/lib/roomRefServer";
 import { AIRCON_MONTHLY_BILLING } from "@/lib/features";
 import {
   DEFAULT_RATES,
@@ -161,6 +162,7 @@ export async function getTenancies(roomIds: string[], period: string): Promise<T
       commencementDate: true,
       expiredDate: true,
       occupants: true,
+      occupantsConfirmedAt: true,
       utilElectric: true,
       utilAircond: true,
       utilDryer: true,
@@ -235,6 +237,7 @@ export async function getTenancies(roomIds: string[], period: string): Promise<T
         status: c.status,
         days: daysLived(c),
         occupants: c.occupants,
+        occupantsConfirmed: !!c.occupantsConfirmedAt,
         pays: { ELECTRIC: c.utilElectric, LAUNDRY: c.utilDryer, AC: c.utilAircond },
         exempt,
         exemptions,
@@ -361,26 +364,29 @@ export class BillingError extends Error {}
 export function usageFromInputs(
   meters: UnitBilling["meters"],
   inputs: MeterInput[],
-  rates: Record<UtilityKind, number>
+  rates: Record<UtilityKind, number>,
+  /** How an error names a room meter — its Room code (第 10 条). */
+  roomName: (roomCode: string) => string = (c) => c
 ): { usages: MeterUsage[]; readings: Map<string, { previous: number | null; reading: number | null; usage: number; photoUrl: string | null }> } {
   const byId = new Map(inputs.map((i) => [i.meterId, i]));
   const usages: MeterUsage[] = [];
   const readings = new Map<string, { previous: number | null; reading: number | null; usage: number; photoUrl: string | null }>();
   for (const m of meters) {
     const i = byId.get(m.id);
-    if (!i) throw new BillingError(`${m.roomCode ?? KIND_LABELS[m.kind].zh} 的电表还没填`);
+    const who = m.roomCode ? roomName(m.roomCode) : KIND_LABELS[m.kind].zh;
+    if (!i) throw new BillingError(`${who} 的电表还没填`);
     let usage: number;
     let previous: number | null = null;
     let reading: number | null = null;
     if (m.inputMode === "READING" && i.reading !== undefined && i.reading !== null && (i.usage === undefined || i.usage === null)) {
       previous = i.previous ?? m.previous;
       reading = i.reading;
-      if (previous === null || previous === undefined) throw new BillingError(`${m.roomCode ?? KIND_LABELS[m.kind].zh}：请填上个月的读数`);
-      if (!Number.isFinite(reading) || reading < previous) throw new BillingError(`${m.roomCode ?? KIND_LABELS[m.kind].zh}：这个月的读数比上个月小，请检查（换了电表就直接填度数）`);
+      if (previous === null || previous === undefined) throw new BillingError(`${who}：请填上个月的读数`);
+      if (!Number.isFinite(reading) || reading < previous) throw new BillingError(`${who}：这个月的读数比上个月小，请检查（换了电表就直接填度数）`);
       usage = round2(reading - previous);
     } else {
       usage = Number(i.usage);
-      if (!Number.isFinite(usage) || usage < 0) throw new BillingError(`${m.roomCode ?? KIND_LABELS[m.kind].zh}：度数不对`);
+      if (!Number.isFinite(usage) || usage < 0) throw new BillingError(`${who}：度数不对`);
       usage = round2(usage);
       if (i.reading !== undefined && i.reading !== null) reading = i.reading;
     }
@@ -402,12 +408,16 @@ export async function issueRun(opts: {
   by: string;
 }) {
   const data = await getUnitBilling(opts.unit, opts.period);
-  if (data.run) throw new BillingError(`${opts.unit.propertyCode} ${opts.period} 已经开过账单了（${data.run.runCode}）`);
+  // Errors and the group message name the unit and rooms by their codes (PXC-2503, PXC-2503-05) —
+  // the group message is the transfer reference tenants copy. docs/RULES.md 第 10 条.
+  const [unitShown, meterRooms] = await Promise.all([unitRefsFor([opts.unit.propertyCode]), roomRefsFor(data.meters.map((m) => m.roomCode))]);
+  const unitName = unitShown.get(opts.unit.propertyCode) ?? opts.unit.propertyCode;
+  if (data.run) throw new BillingError(`${unitName} ${opts.period} 已经开过账单了（${data.run.runCode}）`);
   if (!data.meters.length) {
     throw new BillingError(data.upcoming.length ? `这个单位的电表 ${data.upcoming[0].startPeriod} 才开始收` : "这个单位还没有登记电表");
   }
 
-  const { usages, readings } = usageFromInputs(data.meters, opts.inputs, data.rates);
+  const { usages, readings } = usageFromInputs(data.meters, opts.inputs, data.rates, (c) => meterRooms.get(c) ?? c);
   const tenancies = data.tenancies.filter((t) => !opts.skip.includes(t.contractId));
   const result = splitUsage(usages, tenancies, opts.splitBy);
   const credits: Credits = Object.fromEntries(tenancies.map((t) => [t.contractId, t.credit]));
@@ -515,16 +525,18 @@ export async function issueRun(opts: {
     perTenant.get(b.contractId)!.lines.push({ kind: b.kind, amount: b.amount, note: notes[i], paymentCode: codes[i] });
   });
 
+  const billedRooms = toBill.map((b) => tenancyById.get(b.contractId)!.roomCode);
+  const roomShown = await roomRefsFor(billedRooms);
   return {
     run,
     result,
     final,
     perTenant: [...perTenant.values()],
     whatsapp: whatsappText(
-      opts.unit.propertyCode,
+      unitName,
       opts.period,
       usages,
-      toBill.map((b) => ({ roomCode: tenancyById.get(b.contractId)!.roomCode, amount: b.amount })),
+      toBill.map((b, i) => ({ roomCode: roomShown.get(billedRooms[i]) ?? billedRooms[i], amount: b.amount })),
       opts.dueDate
     ),
   };
