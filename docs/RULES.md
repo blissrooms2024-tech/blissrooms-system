@@ -54,7 +54,7 @@
 
 - 押金、水电押金只按房租算（**车位不算**）；预付租金 = 房租 + 车位
 - Agent 开新合同：按那间房的楼盘自动算好，金额不对 Agent 还是可以自己改（目的是少填错）
-- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样
+- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样。押金、费用默认照楼盘，报价时可以自己改（门卡几套、Admin Fee…）；报价可以出 PDF 发给租客（英文，`buildQuotePdf`，`src/lib/quotePdf.ts`），金额跟 WhatsApp 文字同一套（`computeQuote`）
 - 只影响新开的合同；已经开好的合同不变；续约照旧（押金带过去）
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - **租什么**：开新合同先选「只租房间」「房间 + 车位」「只租车位」。**只租车位** = 车位当作合同的房间（`Room.isCarpark`），收 **车位租金 + 押金 + Admin Fee + 门卡押**（`CARPARK_ONLY_ITEMS`，`src/lib/billBreakdown.ts`）：押金、Admin Fee 默认 0，要收就自己填；没有水电押、Pro-rata、水电项目；车位合同上的房租单不算欠（不罚、不提醒、不发警告信，`billsStillOwed`）；预付租金 = 1 个月车位租金；每月只开车位单，不开房租单（`monthlyRentJob`）；佣金照第 6 条（月租 = 车位租金）

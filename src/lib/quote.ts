@@ -168,6 +168,10 @@ function rangeText(from: string, to: string, lang: "en" | "zh") {
   return from === to ? dateText(from, lang) : `${dateText(from, lang)} – ${dateText(to, lang)}`;
 }
 
+/** The dates the quote text and the quote PDF print: "15 Dec 2026" (en) / "15/12/2026" (zh). */
+export const quoteDateText = dateText;
+export const quoteRangeText = rangeText;
+
 export function lineLabel(l: QuoteLine, lang: "en" | "zh"): string {
   const m = l.meta;
   const en = lang === "en";
@@ -251,6 +255,15 @@ export function buildQuoteText(
   L.push("");
   L.push(en ? `_Quoted on ${dateText(opts.today, "en")}. Subject to room availability._` : `_报价日期 ${dateText(opts.today, "zh")}，以房间实际空置为准。_`);
   return L.join("\n");
+}
+
+/** The short WhatsApp message sent with the quote PDF (the PDF itself is English only). */
+export function quoteShareText(q: QuoteInput, r: QuoteResult, opts: { lang: "en" | "zh"; tenantName?: string | null }): string {
+  const name = (opts.tenantName ?? "").trim();
+  const room = `${q.roomCode}${q.propertyName ? (opts.lang === "en" ? ` (${q.propertyName})` : `（${q.propertyName}）`) : ""}`;
+  return opts.lang === "en"
+    ? `Hi${name ? ` ${name}` : ""}, here is the rental quotation for ${room}. Total to pay before key handover: ${money(r.total)}. Thank you! – Bliss Rooms`
+    : `你好${name ? ` ${name}` : ""}，这是 ${room} 的租房报价单（PDF）。交钥匙前总额：${money(r.total)}。谢谢！– Bliss Rooms`;
 }
 
 /** Malaysian phone → wa.me number: "012-345 6789" → "60123456789". Returns null if unusable. */
