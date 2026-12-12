@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { needsAccept } from "@/lib/todoAccept";
 import type { SessionPayload } from "@/lib/auth/session";
 import { MEETING_ROLES, isManager, meetingPeople } from "@/lib/meetings";
 import { addDays, todayMY } from "@/lib/todoText";
@@ -39,6 +40,7 @@ const todoSelect = {
   createdByName: true,
   meetingCode: true,
   repeatCode: true,
+  acceptedAt: true,
   createdAt: true,
 } as const;
 
@@ -56,6 +58,7 @@ type TodoRow = {
   createdByName: string;
   meetingCode: string | null;
   repeatCode: string | null;
+  acceptedAt: Date | null;
   createdAt: Date;
 };
 
@@ -78,6 +81,10 @@ export function todoView(s: SessionPayload, t: TodoRow) {
     meetingCode: t.meetingCode,
     /** Given out by a 每月重复 to-do */
     monthly: !!t.repeatCode,
+    /** 待受理: someone else gave it and the owner hasn't pressed 受理 yet (第 27 条). */
+    toAccept: needsAccept(t),
+    /** Only the owner presses 受理. */
+    canAccept: needsAccept(t) && t.ownerId === s.sub,
     createdAt: t.createdAt.toISOString(),
     canToggle: isManager(s) || t.ownerId === s.sub || t.createdById === s.sub,
     canEdit: isManager(s) || t.createdById === s.sub,
@@ -145,7 +152,7 @@ export async function todoCounts(viewer: { id: string; role: string }, peek = 10
     prisma.todo.findMany({
       where: { ownerId: viewer.id, status: "OPEN" },
       orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-      select: { todoCode: true, title: true, dueDate: true, ownerId: true, createdById: true, createdByName: true },
+      select: { todoCode: true, title: true, dueDate: true, ownerId: true, createdById: true, createdByName: true, status: true, acceptedAt: true },
     }),
     manager ? prisma.todo.count({ where: teamLateWhere }) : Promise.resolve(0),
     manager
@@ -166,6 +173,7 @@ export async function todoCounts(viewer: { id: string; role: string }, peek = 10
       title: t.title,
       dueDate: dayOf(t.dueDate),
       givenBy: t.createdById === t.ownerId ? null : t.createdByName,
+      toAccept: needsAccept(t),
     })),
     teamLate: teamLateRows.map((t) => ({ code: t.todoCode, title: t.title, dueDate: dayOf(t.dueDate), owner: t.owner?.name ?? "待确认" })),
   };

@@ -17,6 +17,7 @@ import { COMMON_AREA_CHOICE, maintenanceAreaLabel } from "@/lib/maintenanceArea"
 import FilePicker from "@/components/FilePicker";
 import { IconChevronRight } from "@/components/icons";
 import { payBlock } from "@/lib/repairWages";
+import RepairPhotos from "./RepairPhotos";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -564,56 +565,15 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                   </div>
                 </div>
 
-                {(r.workerBeforePhotos.length > 0 || r.workerAfterPhotos.length > 0) && (
-                  <div className="mt-2 flex flex-wrap gap-4 border-t border-gray-100 pt-2">
-                    {r.workerBeforePhotos.length > 0 && (
-                      <div>
-                        <div className="mb-1 text-xs text-gray-400">{t("工人拍的 Before", "Worker's Before Photos")}</div>
-                        <div className="flex gap-1.5">
-                          {r.workerBeforePhotos.map((p, i) =>
-                            isPdfUrl(p) ? (
-                              <a
-                                key={i}
-                                href={p}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex h-12 w-12 flex-col items-center justify-center rounded border border-gray-200 bg-gray-50 text-[10px] font-semibold text-brand hover:bg-gray-100"
-                              >
-                                📄 PDF
-                              </a>
-                            ) : (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img key={i} src={p} alt="" onClick={() => setZoomUrl(p)} className="h-12 w-12 cursor-pointer rounded object-cover" />
-                            )
-                          )}
-                        </div>
-                      </div>
-                    )}
-                    {r.workerAfterPhotos.length > 0 && (
-                      <div>
-                        <div className="mb-1 text-xs text-gray-400">{t("工人拍的 After", "Worker's After Photos")}</div>
-                        <div className="flex gap-1.5">
-                          {r.workerAfterPhotos.map((p, i) =>
-                            isPdfUrl(p) ? (
-                              <a
-                                key={i}
-                                href={p}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex h-12 w-12 flex-col items-center justify-center rounded border border-gray-200 bg-gray-50 text-[10px] font-semibold text-brand hover:bg-gray-100"
-                              >
-                                📄 PDF
-                              </a>
-                            ) : (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img key={i} src={p} alt="" onClick={() => setZoomUrl(p)} className="h-12 w-12 cursor-pointer rounded object-cover" />
-                            )
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <RepairPhotos
+                  requestCode={r.requestCode}
+                  before={r.workerBeforePhotos}
+                  after={r.workerAfterPhotos}
+                  tenantHasPhotos={r.photos.length > 0}
+                  canEdit={canAct && r.status !== "COMPLETED" && r.status !== "CANCELLED" && !r.costPaidAt}
+                  onZoom={setZoomUrl}
+                  onSaved={load}
+                />
 
                 {canAct && (
                   <div className="mt-2.5 space-y-2 border-t border-gray-100 pt-2.5">

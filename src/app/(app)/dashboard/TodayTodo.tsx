@@ -510,7 +510,13 @@ export default function TodayTodo({
       sub: mine.overdue ? late(t(`${mine.overdue} 项过期`, `${mine.overdue} late`)) : undefined,
       urgent: mine.overdue > 0,
       items: mine.mine.map((x) => (
-        <Item key={x.code} href="/todos" main={x.title} sub={x.givenBy ? t(`${x.givenBy} 交代的`, `from ${x.givenBy}`) : undefined} right={due(x.dueDate)} />
+        <Item
+          key={x.code}
+          href="/todos"
+          main={x.title}
+          sub={join(x.givenBy ? t(`${x.givenBy} 交代的`, `from ${x.givenBy}`) : undefined, x.toAccept ? t("待受理", "not accepted yet") : undefined)}
+          right={due(x.dueDate)}
+        />
       )),
       more: { href: "/todos", label: t("去待办页", "Go to to-dos") },
     },

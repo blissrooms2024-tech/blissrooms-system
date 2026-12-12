@@ -95,6 +95,21 @@ export default function TodosClient({
     void load();
   }
 
+  /** 受理 (docs/RULES.md 第 27 条): the owner says they've got a to-do someone else gave them. */
+  async function accept(todo: TodoView) {
+    setBusy(todo.code);
+    try {
+      const res = await fetch(`/api/todos/${todo.code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accept: true }) });
+      const data = await res.json();
+      if (data.success) toast.success(data.message);
+      else toast.danger(data.message);
+    } catch {
+      toast.danger(t("系统出错，请稍后再试", "System error — please try again later"));
+    }
+    setBusy(null);
+    void load();
+  }
+
   async function finishIssue(i: MeetingItem) {
     setBusy(i.code);
     try {
@@ -132,7 +147,7 @@ export default function TodosClient({
   const unassigned = teamOpen.filter((x) => !x.ownerId);
   const shownPeople = lateOnly ? byPerson.filter((p) => p.late > 0) : byPerson;
 
-  const rowProps = { today, busy, onToggle: toggle, onOpen: (todo: TodoView) => setSheet({ todo }) };
+  const rowProps = { today, busy, onToggle: toggle, onAccept: accept, onOpen: (todo: TodoView) => setSheet({ todo }) };
 
   return (
     <div className="app-type mx-auto max-w-3xl space-y-3">
@@ -350,6 +365,10 @@ export default function TodosClient({
             setSheet(null);
             void toggle(x);
           }}
+          onAccept={(x) => {
+            setSheet(null);
+            void accept(x);
+          }}
         />
       )}
     </div>
@@ -362,6 +381,7 @@ function TodoRow({
   today,
   busy,
   onToggle,
+  onAccept,
   onOpen,
   flat = false,
 }: {
@@ -369,6 +389,7 @@ function TodoRow({
   today: string;
   busy: string | null;
   onToggle: (t: TodoView) => void;
+  onAccept: (t: TodoView) => void;
   onOpen: (t: TodoView) => void;
   flat?: boolean;
 }) {
@@ -395,8 +416,9 @@ function TodoRow({
       </button>
       <button type="button" onClick={() => onOpen(todo)} className="min-w-0 flex-1 py-2 text-left">
         <p className={`text-[14px] leading-snug ${doneNow ? "text-gray-400 line-through" : "text-gray-900"}`}>{todo.title}</p>
-        {(due || todo.givenBy || todo.note || doneNow || todo.monthly) && (
+        {(due || todo.givenBy || todo.note || doneNow || todo.monthly || todo.toAccept) && (
           <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11.5px] text-gray-400">
+            {todo.toAccept && <span className="rounded bg-amber-50 px-1 font-semibold text-amber-700">{t("待受理", "Not accepted yet")}</span>}
             {due && <span className={TONE[due.tone]}>{due.text}</span>}
             {todo.monthly && <span className="rounded bg-violet-50 px-1 text-violet-700">{t("每月", "Monthly")}</span>}
             {todo.givenBy && <span>{t(`${todo.givenBy} 给的`, `from ${todo.givenBy}`)}</span>}
@@ -410,6 +432,16 @@ function TodoRow({
           </p>
         )}
       </button>
+      {todo.canAccept && (
+        <button
+          type="button"
+          disabled={busy === todo.code}
+          onClick={() => onAccept(todo)}
+          className="mt-2 shrink-0 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+        >
+          {t("受理", "Accept")}
+        </button>
+      )}
     </li>
   );
 }
@@ -455,6 +487,7 @@ function TodoSheet({
   onClose,
   onSaved,
   onToggle,
+  onAccept,
 }: {
   todo?: TodoView;
   presetOwner?: string;
@@ -465,6 +498,7 @@ function TodoSheet({
   onClose: () => void;
   onSaved: () => void;
   onToggle: (t: TodoView) => void;
+  onAccept: (t: TodoView) => void;
 }) {
   const { t, locale } = useLanguage();
   const toast = useToast();
@@ -568,6 +602,14 @@ function TodoSheet({
             </div>
           ) : null}
           <p className="text-xs text-gray-400">{t("这项是别人给你的：内容只有给的人或 Boss / Admin 可以改，期限你可以自己改。", "Someone gave you this one; only they or Boss / Admin can change what it says — you can change the date.")}</p>
+          {todo.canAccept && (
+            <button type="button" onClick={() => onAccept(todo)} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
+              {t("受理（我收到了）", "Accept (got it)")}
+            </button>
+          )}
+          {todo.toAccept && !todo.canAccept && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{t(`${todo.owner ?? ""} 还没受理`, `${todo.owner ?? ""} hasn't accepted yet`)}</p>
+          )}
           {todo.canToggle && (
             <button type="button" onClick={() => onToggle(todo)} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
               <IconCheck size={18} />
@@ -634,6 +676,15 @@ function TodoSheet({
             {owner !== me && ownerName && (!todo || owner !== todo.ownerId) && t(`${ownerName} 会马上收到 email。`, `${ownerName} gets an email now. `)}
             {due ? t("到期那天早上 8 点还没打勾，会寄 email 提醒。", "If it isn't ticked by 8am on the day, an email reminder goes out.") : t("没有期限就不会寄提醒。", "No date, no reminder.")}
           </p>
+
+          {todo?.toAccept &&
+            (todo.canAccept ? (
+              <button type="button" onClick={() => onAccept(todo)} disabled={saving} className="btn-soft flex w-full items-center justify-center gap-1.5 py-2.5">
+                {t("受理（我收到了）", "Accept (got it)")}
+              </button>
+            ) : (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{t(`${todo.owner ?? ""} 还没受理`, `${todo.owner ?? ""} hasn't accepted yet`)}</p>
+            ))}
 
           <button type="button" onClick={save} disabled={saving || !title.trim()} className="btn-primary flex w-full items-center justify-center gap-1.5 py-2.5">
             {todo ? <IconCheck size={18} /> : <IconPlus size={18} />}

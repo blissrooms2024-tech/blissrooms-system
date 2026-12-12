@@ -924,7 +924,7 @@ export async function notifyTodoAssigned(
      <p>${esc(givenBy)} 给你一项待办：</p>
      <p style="border-left:3px solid #7c3aed;padding:6px 12px;background:#f6f3ff;"><b>${esc(todo.title)}</b>${todo.note ? `<br><span style="color:#555;">${esc(todo.note)}</span>` : ""}</p>
      <p>${todo.dueDate ? `期限：<b>${longDateZh(todo.dueDate)}</b>` : "没有期限"}</p>
-     <p>做好之后请在系统里打勾。${todo.dueDate ? "到期那天早上还没打勾的话，系统会再寄 email 提醒你。" : ""}</p>
+     <p>请先在系统里按「<b>受理</b>」，让 ${esc(givenBy)} 知道你收到了；做好之后再打勾。${todo.dueDate ? "到期那天早上还没打勾的话，系统会再寄 email 提醒你。" : ""}</p>
      ${TODO_BTN("/todos", "打开我的待办")}`,
     "#7c3aed"
   );
@@ -946,7 +946,7 @@ export async function notifyMeetingTodos(
     `<p>${esc(person.name)} 你好，</p>
      <p>${esc(givenBy)} 在会议「${esc(meeting.title)}」给你 ${todos.length} 项待办：</p>
      <ul style="margin:0;padding-left:20px;">${items}</ul>
-     <p>做好之后请在系统里打勾。有期限的，到期那天早上还没打勾，系统会再寄 email 提醒你。</p>
+     <p>请先在系统里按「<b>受理</b>」，让 ${esc(givenBy)} 知道你收到了；做好之后再打勾。</p>
      ${TODO_BTN("/todos", "打开我的待办")}`,
     "#7c3aed"
   );

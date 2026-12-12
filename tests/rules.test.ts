@@ -1454,3 +1454,15 @@ test("报销付款单：编号、收款人户口、出钱之前先给编号", as
   assert.equal(seqOfPayCode("ECF2612AB", "ECF2612"), null);
   assert.equal(seqOfPayCode("", "ECF2612"), null);
 });
+
+// ── 第 27 条：别人派给你的待办要按「受理」（Chloe 12/12/2026） ─────────────────────
+test("待办受理：别人给的要受理，自己的不用", async () => {
+  const { needsAccept } = await import("@/lib/todoAccept");
+  const given = { status: "OPEN", ownerId: "yx", createdById: "boss", acceptedAt: null };
+  assert.equal(needsAccept(given), true); // Boss 派给 Yi Xuan，还没按受理
+  assert.equal(needsAccept({ ...given, acceptedAt: new Date() }), false); // 按了受理
+  assert.equal(needsAccept({ ...given, ownerId: "boss" }), false); // 自己加给自己
+  assert.equal(needsAccept({ ...given, ownerId: null }), false); // 待确认：还没有人
+  assert.equal(needsAccept({ ...given, status: "DONE" }), false); // 做完了
+  assert.equal(needsAccept({ ...given, createdById: null }), true); // 派的人账号删了，还是要受理
+});

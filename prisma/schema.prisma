@@ -1325,6 +1325,8 @@ model Todo {
   meetingCode   String?
   /// Made by a 每月重复 to-do (TodoRepeat), by its code; empty for one-off to-dos.
   repeatCode    String?
+  /// When the owner pressed 受理 (docs/RULES.md 第 27 条); empty = 待受理 when someone else gave it.
+  acceptedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
