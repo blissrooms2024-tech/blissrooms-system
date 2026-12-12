@@ -45,6 +45,9 @@ export interface ContractFieldsForBreakdown {
   accessCardDeposit: unknown;
   carparkRental: unknown;
   roomRental: unknown;
+  /** Pro-rata on the agreement (docs/RULES.md 第 3 条): owed on top of the advance month, never
+   * inside it (第 5 条). Required, so no page can forget it. */
+  prorataAmount: unknown;
   /** Set when the tenant cancelled and the booking was kept (「取消 + 没收 Booking」): nothing
    * more is owed — 总款 = 已收 (docs/RULES.md 第 5 条). Required, so no page can forget it. */
   bookingForfeitedAt: Date | string | null;
@@ -122,7 +125,10 @@ export function contractAmount(contract: ContractFieldsForBreakdown, item: Break
     case "CARPARK":
       return contract.carparkRental;
     case "RENTAL":
-      return contract.roomRental;
+      // The agreement asks for the advance month and, on top, the Pro-rata (docs/RULES.md 第 3、5
+      // 条) — both are room rent. So the Pro-rata bill opened with the contract is a request for
+      // part of this, and the advance is still owed beside it.
+      return rm(cents(contract.roomRental) + cents(contract.prorataAmount));
   }
 }
 
@@ -142,10 +148,11 @@ function itemLedger<P extends PaymentFieldsForBreakdown>(item: BreakdownItemType
     // Admin Fee on top of the move-in one): 总款 covers it, so 总款 − 已收 = 还欠.
     dueC = Math.max(refC, billedC, paidC);
   } else {
-    // The contract's amount is the advance (the first full month). Every bill adds on top of it
-    // (Pro-rata included, as before: it fits inside the advance month's amount until billed past
-    // it). A payment recorded without a bill counts towards the advance while the advance isn't
-    // covered yet; beyond that it pays the bills — it never becomes a second charge itself.
+    // The contract's amount is the advance (the first full month), plus for room rent the
+    // Pro-rata on the agreement (contractAmount). A bill asking for that — the Pro-rata bill
+    // opened with the contract — fits inside it; every bill beyond adds on top. A payment
+    // recorded without a bill counts towards the contract's amount while it isn't covered yet;
+    // beyond that it pays the bills — it never becomes a second charge itself.
     let chargedC = 0;
     for (const p of [...rows].sort(byRecorded)) {
       if (isBill(p)) chargedC += cents(p.amountDue);
@@ -192,7 +199,9 @@ function nettedLedgers(contract: ContractFieldsForBreakdown, payments: PaymentFi
  *
  *  - 押金 / 水电押金 / 门卡押金 / Admin Fee: owed = the amount on the contract (or the bills, if
  *    they add up to more). Bills are requests for that amount, not extra charges.
- *  - 房租 / 车位: owed = the contract's monthly amount (the advance month) + every bill on top.
+ *  - 房租 / 车位: owed = the contract's monthly amount (the advance month) + every bill on top;
+ *    for 房租 the Pro-rata on the agreement too (it was hidden inside the advance month until the
+ *    first full month's row came, so 总款 / 还欠 came out lower than the agreement — CT-0101).
  *  - 续约行政费, 电费 / 冷气 / 洗衣烘干, 其他, 迟交罚款: owed = their bills (nothing on the contract).
  *  - Paid = every row marked Paid. A slip still waiting for review (or rejected) is neither owed
  *    nor paid — it used to be counted as a new charge, so a balance the tenant uploaded and the

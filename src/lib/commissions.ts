@@ -57,6 +57,7 @@ const SELECT = {
   adminFee: true,
   accessCardDeposit: true,
   carparkRental: true,
+  prorataAmount: true,
   commAmount: true,
   commStatus: true,
   commPaidAt: true,

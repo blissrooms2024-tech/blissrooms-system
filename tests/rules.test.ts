@@ -181,7 +181,7 @@ test("Agent 佣金：合约月数 ÷ 12 × 月租（房租 + 车位）", () => {
 test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都一样）", () => {
   assert.deepEqual([...DEPOSIT_ITEMS], ["DEPOSIT", "UTILITIES", "ACCESS_CARD"]);
   assert.deepEqual([...COMMISSION_DEPOSIT_TYPES], [...DEPOSIT_ITEMS]);
-  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, prorataAmount: 0, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [{ type: "DEPOSIT", amountDue: 1500, amountPaid: 1500, status: "Paid", dueDate: null, paymentCode: "PY-0001" }], false);
   assert.equal(depositsOwed(b), 475);
 });
@@ -189,7 +189,7 @@ test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都
 test("预收余额拿去抵还欠，不另外放一格；记在某一项的钱就是那一项的收费（CT-0022）", () => {
   // 房租 RM1,500：押金 3000、水电押 750、Admin Fee 250、门卡 100 都付了；后来又收了续约行政费 RM200
   // （记成 Admin Fee），预收余额 RM100；12 月房租单 RM1,500 还没付（租客上传了交易单，等审核）
-  const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, bookingForfeitedAt: null };
+  const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, prorataAmount: 0, bookingForfeitedAt: null };
   const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
   const payments = [
     paid("PY-0001", "DEPOSIT", 3000),
@@ -221,7 +221,7 @@ test("预收余额拿去抵还欠，不另外放一格；记在某一项的钱�
 });
 
 test("续约行政费跟 Admin Fee 分开：合同上没有金额，开了账单多少就是应收多少", () => {
-  const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, bookingForfeitedAt: null };
+  const contract = { securityDeposit: 3000, utilitiesDeposit: 750, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 1500, prorataAmount: 0, bookingForfeitedAt: null };
   const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
   const base = [paid("PY-0001", "DEPOSIT", 3000), paid("PY-0002", "UTILITIES", 750), paid("PY-0003", "ADMIN_FEE", 250), paid("PY-0004", "ACCESS_CARD", 100), paid("PY-0005", "RENTAL", 1500)];
   // 没开续约行政费 → 不欠
@@ -247,7 +247,7 @@ test("续约行政费跟 Admin Fee 分开：合同上没有金额，开了账单
 });
 
 test("迟交罚款、电费这些账单也算进总款 / 还欠", () => {
-  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: null };
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, prorataAmount: 0, bookingForfeitedAt: null };
   const paid = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: amt, status: "Paid", dueDate: null, paymentCode: code });
   const base = [paid("PY-0001", "DEPOSIT", 1500), paid("PY-0002", "UTILITIES", 375), paid("PY-0003", "ADMIN_FEE", 200), paid("PY-0004", "ACCESS_CARD", 100), paid("PY-0005", "RENTAL", 750)];
   const bill = (code: string, type: string, amt: number) => ({ type, amountDue: amt, amountPaid: 0, status: "PENDING", dueDate: "2026-12-05T00:00:00Z", paymentCode: code });
@@ -268,7 +268,7 @@ test("迟交罚款、电费这些账单也算进总款 / 还欠", () => {
 
 test("只租车位：收车位租金、押金、Admin Fee、门卡押；没有水电押、房租", () => {
   // 车位 RM130，押金 RM130、Admin Fee 0（可以填 0），门卡 RM100；水电押、房租就算有数字也不算
-  const contract = { securityDeposit: 130, utilitiesDeposit: 65, adminFee: 0, accessCardDeposit: 100, carparkRental: 130, roomRental: 0, bookingForfeitedAt: null };
+  const contract = { securityDeposit: 130, utilitiesDeposit: 65, adminFee: 0, accessCardDeposit: 100, carparkRental: 130, roomRental: 0, prorataAmount: 0, bookingForfeitedAt: null };
   const b = computeBillBreakdown(contract, [], true);
   assert.deepEqual([...b.items], ["DEPOSIT", "ADMIN_FEE", "RENEWAL_FEE", "ACCESS_CARD", "CARPARK", "OTHER", "LATE_FEE"]);
   assert.equal(b.totalDue, 360);
@@ -429,7 +429,7 @@ test("租客取消 + 没收 Booking：Agent 拿半个月租金（房租 + 车位
   assert.equal(commissionView({ ...base, bookingForfeitedAt: "2026-12-02", commAmount: 300 }, true, { movedIn: false, depositsOwed: 0 })?.amount, 300);
 
   // 还欠 = 0：收到的 Booking 没收（总款 = 已收），剩下的不用再付
-  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, bookingForfeitedAt: "2026-12-02" };
+  const contract = { securityDeposit: 1500, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 100, carparkRental: 0, roomRental: 750, prorataAmount: 0, bookingForfeitedAt: "2026-12-02" };
   const booking = [{ type: "DEPOSIT", amountDue: 750, amountPaid: 750, status: "Paid", dueDate: null, paymentCode: "PY-0001" }];
   const b = computeBillBreakdown(contract, booking, false);
   assert.deepEqual([b.totalDue, b.totalPaid, b.totalOutstanding], [750, 750, 0]);
@@ -589,6 +589,43 @@ test("Pro-rata：入住日在第一个完整的月里面就没有 Pro-rata（那
   assert.equal(r.lines.some((l) => l.key === "prorata"), false);
   assert.equal(r.prorataNotNeeded, true);
   assert.equal(computeQuote({ ...q, commencementDate: "2026-12-02" }).prorataNotNeeded, false);
+});
+
+test("Pro-rata 另外加，不算在预付的那个月里面：总款 = 合约（CT-0101）", () => {
+  // 房租 750 + 车位 130，开始 15/12/2026：Pro-rata 15–31/12 = 17 天 × 880/31 = RM482.58
+  const contract = { securityDeposit: 750, utilitiesDeposit: 375, adminFee: 200, accessCardDeposit: 200, carparkRental: 130, roomRental: 750, prorataAmount: 482.58, bookingForfeitedAt: null };
+  let n = 0;
+  const r = (type: string, amountDue: number, amountPaid: number, status: string, dueDate: string | null = null) =>
+    ({ type, amountDue, amountPaid, status, dueDate, paymentCode: `PY-${String(++n).padStart(4, "0")}` });
+  const prorataBill = r("RENTAL", 482.58, 0, "PENDING", "2026-12-15"); // 开合同时开的 Pro-rata 单
+  const booking = r("DEPOSIT", 650, 650, "Paid"); // Booking 先抵押金
+
+  // 合约 Total Outstanding RM2,887.58；收了 Booking RM650 → 还欠 RM2,237.58（以前少了 Pro-rata：2,405 / 1,755）
+  const now = computeBillBreakdown(contract, [prorataBill, booking], false);
+  assert.deepEqual([now.totalDue, now.totalPaid, now.totalOutstanding], [2887.58, 650, 2237.58]);
+  assert.equal(now.breakdown.find((b) => b.item === "RENTAL")?.due, 1232.58); // 预付 750 + Pro-rata 482.58
+  assert.equal(billsStillOwed(contract, [prorataBill, booking], false).get(prorataBill.paymentCode), 48258); // Pro-rata 单全部还欠
+
+  // 只照以前的还欠收 RM1,755（Pro-rata 单 + 预付的一部分）→ Pro-rata 还是欠着
+  const short = [{ ...prorataBill, amountPaid: 482.58, status: "Paid" }, booking,
+    r("DEPOSIT", 100, 100, "Paid"), r("UTILITIES", 375, 375, "Paid"), r("ADMIN_FEE", 200, 200, "Paid"),
+    r("ACCESS_CARD", 200, 200, "Paid"), r("CARPARK", 130, 130, "Paid"), r("RENTAL", 267.42, 267.42, "Paid")];
+  assert.equal(computeBillBreakdown(contract, short, false).totalOutstanding, 482.58);
+
+  // 照合约收齐 RM2,237.58 → 还欠 0、没有「多付」
+  const full = [{ ...prorataBill, amountPaid: 482.58, status: "Paid" }, booking,
+    r("DEPOSIT", 100, 100, "Paid"), r("UTILITIES", 375, 375, "Paid"), r("ADMIN_FEE", 200, 200, "Paid"),
+    r("ACCESS_CARD", 200, 200, "Paid"), r("CARPARK", 130, 130, "Paid"), r("RENTAL", 750, 750, "Paid")];
+  const paid = computeBillBreakdown(contract, full, false);
+  assert.deepEqual([paid.totalDue, paid.totalPaid, paid.totalOutstanding, paid.overpaid], [2887.58, 2887.58, 0, 0]);
+
+  // 23/12 系统记 1 月「预付租金抵扣」（房租 + 车位）→ 还是 0，不多不少
+  const jan = [...full, { ...r("RENTAL", 750, 750, "Paid", "2027-01-05") }, { ...r("CARPARK", 130, 130, "Paid", "2027-01-05") }];
+  const after = computeBillBreakdown(contract, jan, false);
+  assert.deepEqual([after.totalOutstanding, after.overpaid], [0, 0]);
+
+  // 没有 Pro-rata 的合同照旧
+  assert.equal(computeBillBreakdown({ ...contract, prorataAmount: 0 }, [booking], false).totalDue, 2405);
 });
 
 

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { computeBillBreakdown, billsStillOwed, planBillTidy, depositsOwed, type PaymentFieldsForBreakdown } from "@/lib/billBreakdown";
 
 // Pixel City room: RM800/month, deposit 2 months, utilities half a month, access card, admin fee RM250.
-const contract = { securityDeposit: 1600, utilitiesDeposit: 400, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 800, bookingForfeitedAt: null };
+const contract = { securityDeposit: 1600, utilitiesDeposit: 400, adminFee: 250, accessCardDeposit: 100, carparkRental: 0, roomRental: 800, prorataAmount: 0, bookingForfeitedAt: null };
 
 type Row = PaymentFieldsForBreakdown & { notes?: string };
 let seq = 0;
