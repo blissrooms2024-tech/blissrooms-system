@@ -10,6 +10,8 @@
  */
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { payCodeTakenMessage, shownPayCodeError, takePayCodeSeq } from "@/lib/payCodeServer";
+import { seqOfPayCode } from "@/lib/payCode";
 import { dayToDate } from "@/lib/todos";
 import { myDay } from "@/lib/tenure";
 import { roomRefsFor, unitRefsFor } from "@/lib/roomRefServer";
@@ -286,6 +288,8 @@ export interface PayWagesInput {
   paidAt: string;
   method: string;
   paidFrom: string;
+  /** The 付款单 number the pay page showed (it goes in the bank transfer reference). */
+  voucher?: string | null;
 }
 
 export type PayWagesResult =
@@ -315,14 +319,14 @@ export async function payRepairWages(input: PayWagesInput, by: { sub: string; na
 
   const total = wagesTotal(rows.map((r) => Number(r.cost)));
   const paidDate = dayToDate(input.paidAt);
+  // The number the pay page showed goes in the bank transfer reference — take exactly that one.
+  const shownErr = shownPayCodeError(input.voucher, voucherPrefix(input.paidAt));
+  if (shownErr) return { ok: false, message: shownErr, status: 400 };
   try {
     const code = await prisma.$transaction(async (tx) => {
-      const counter = await tx.counter.upsert({
-        where: { prefix: voucherPrefix(input.paidAt) },
-        create: { prefix: voucherPrefix(input.paidAt), seq: 1 },
-        update: { seq: { increment: 1 } },
-      });
-      const code = voucherCode(input.paidAt, counter.seq);
+      const seq = await takePayCodeSeq(tx, voucherPrefix(input.paidAt), input.voucher ? seqOfPayCode(input.voucher, voucherPrefix(input.paidAt)) : null);
+      if (!seq) throw new Error("PAY_CODE_TAKEN");
+      const code = voucherCode(input.paidAt, seq);
       await tx.repairPayout.create({
         data: {
           payoutCode: code,
@@ -359,6 +363,7 @@ export async function payRepairWages(input: PayWagesInput, by: { sub: string; na
     return { ok: true, payoutCode: code, payeeName: person.name, total, count: rows.length };
   } catch (e) {
     if (e instanceof Error && e.message === "ALREADY_PAID") return { ok: false, message: "有报修刚刚已经出过钱了，请重新整理页面", status: 409 };
+    if (e instanceof Error && e.message === "PAY_CODE_TAKEN") return { ok: false, message: payCodeTakenMessage(input.voucher!), status: 409 };
     throw e;
   }
 }

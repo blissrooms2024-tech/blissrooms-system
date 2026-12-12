@@ -1087,7 +1087,7 @@ export async function notifyClaimOwner(
   person: { name: string; email: string },
   outcome: ClaimOutcome,
   lines: ClaimMailLine[],
-  detail: { reason?: string; paidAt?: string; paidMethod?: string },
+  detail: { reason?: string; paidAt?: string; paidMethod?: string; voucher?: string },
   triggeredBy: string
 ) {
   const titles: Record<ClaimOutcome, string> = {
@@ -1100,7 +1100,7 @@ export async function notifyClaimOwner(
     approved: "下面的报销已经批准，等付款：",
     returned: "下面的报销被退回，请照原因改好后重新提交（编号不变）：",
     rejected: "下面的报销被拒绝：",
-    paid: `下面的报销已经付给你${detail.paidAt ? `（${esc(detail.paidAt)}${detail.paidMethod ? `，${esc(detail.paidMethod)}` : ""}）` : ""}：`,
+    paid: `下面的报销已经付给你${detail.paidAt ? `（${esc(detail.paidAt)}${detail.paidMethod ? `，${esc(detail.paidMethod)}` : ""}${detail.voucher ? `，付款单 ${esc(detail.voucher)}` : ""}）` : ""}：`,
   };
   const html = wrap(
     titles[outcome],

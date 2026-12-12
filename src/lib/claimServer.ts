@@ -6,9 +6,10 @@
 import { prisma } from "@/lib/prisma";
 import { newId } from "@/lib/id";
 import { BOSS_USERS_WHERE } from "@/lib/roles";
-import { expenseCategoryLabel } from "@/lib/config";
-import { isOwnUploadUrl, type ClaimHistoryEntry } from "@/lib/claims";
+import { expenseCategoryLabel, expenseCategoryLabelEn } from "@/lib/config";
+import { claimVoucherCode, claimVoucherPrefix, isOwnUploadUrl, type ClaimHistoryEntry, type ClaimPayee } from "@/lib/claims";
 import { roomRef, unitRef } from "@/lib/roomRef";
+import { takePayCode } from "@/lib/payCodeServer";
 import { notifyApproversClaimsSubmitted, notifyClaimOwner, type ClaimMailLine, type ClaimOutcome } from "@/lib/mail";
 import type { ExpenseClaim, Prisma } from "@/generated/prisma/client";
 
@@ -24,6 +25,12 @@ export const claimInclude = {
 
 export function historyOf(c: Pick<ExpenseClaim, "history">): ClaimHistoryEntry[] {
   return Array.isArray(c.history) ? (c.history as unknown as ClaimHistoryEntry[]) : [];
+}
+
+/** The history to show on the claim card — without the bank details kept for the 付款单. */
+export function shownHistoryOf(c: Pick<ExpenseClaim, "history">): ClaimHistoryEntry[] {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return historyOf(c).map(({ payee, ...h }) => h);
 }
 
 export function withHistory(c: Pick<ExpenseClaim, "history">, entry: Omit<ClaimHistoryEntry, "at">): Prisma.InputJsonValue {
@@ -70,7 +77,29 @@ export interface PayDetails {
   paidFrom: string;
   paidRef: string;
   paidSlip: string;
-  payBatch: string | null;
+  /** The 付款单 number (ECF…) — docs/RULES.md 第 17 条. */
+  payBatch: string;
+  payee: ClaimPayee;
+}
+
+/** The person a claim pays back, with the bank details the 付款单 prints. */
+export async function loadPayee(submittedById: string, fallbackName: string): Promise<ClaimPayee> {
+  const u = await prisma.user.findUnique({
+    where: { id: submittedById },
+    select: { name: true, bankName: true, bankAccountName: true, bankAccountNumber: true },
+  });
+  return {
+    name: u?.name ?? fallbackName,
+    bankName: u?.bankName?.trim() || null,
+    bankAccountName: u?.bankAccountName?.trim() || null,
+    bankAccountNumber: u?.bankAccountNumber?.trim() || null,
+  };
+}
+
+/** The 付款单 number for this payment: exactly the one the pay page showed (it went in the bank
+ *  transfer reference), or the next free one when none was shown. */
+export function takeClaimVoucher(paidDay: string, shown?: string | null) {
+  return takePayCode(claimVoucherPrefix(paidDay), (seq) => claimVoucherCode(paidDay, seq), shown);
 }
 
 /** APPROVED → PAID with the transfer details. */
@@ -87,7 +116,7 @@ export async function payClaim(tx: Tx, claim: ExpenseClaim, by: Actor, p: PayDet
       payBatch: p.payBatch,
       paidById: by.sub,
       paidByName: by.name,
-      history: withHistory(claim, { by: by.name, action: "pay" }),
+      history: withHistory(claim, { by: by.name, action: "pay", voucher: p.payBatch, payee: p.payee }),
     },
   });
   if (updated.count !== 1) throw new Error("ALREADY_HANDLED");
@@ -121,7 +150,7 @@ export async function tellOwner(
   submittedById: string,
   outcome: ClaimOutcome,
   claims: ExpenseClaim[],
-  detail: { reason?: string; paidAt?: string; paidMethod?: string },
+  detail: { reason?: string; paidAt?: string; paidMethod?: string; voucher?: string },
   triggeredBy: string
 ) {
   try {
@@ -199,3 +228,62 @@ export async function resolveClaimInput(d: {
   return { propertyId, roomId, expenseDate };
 }
 
+
+// ── 报销付款单 (docs/RULES.md 第 17 条) ──────────────────────────────────────────
+
+export interface ClaimVoucherLine {
+  claimCode: string;
+  expenseDate: string | null;
+  category: string;
+  place: string;
+  merchant: string | null;
+  amount: number;
+}
+
+export interface ClaimVoucherData {
+  voucherCode: string;
+  paidAt: string | null;
+  method: string | null;
+  paidFrom: string | null;
+  paidRef: string | null;
+  paidByName: string | null;
+  submittedById: string;
+  payee: ClaimPayee;
+  total: number;
+  lines: ClaimVoucherLine[];
+}
+
+/** One 付款单: every claim paid on it, and who was paid (their bank details as they were then). */
+export async function loadClaimVoucher(code: string): Promise<ClaimVoucherData | null> {
+  const claims = await prisma.expenseClaim.findMany({
+    where: { payBatch: code, status: "PAID" },
+    orderBy: { claimCode: "asc" },
+    include: claimInclude,
+  });
+  if (!claims.length) return null;
+  const first = claims[0];
+  const kept = historyOf(first)
+    .filter((h) => h.action === "pay" && h.voucher === code && h.payee)
+    .at(-1)?.payee;
+  const payee = kept ?? (await loadPayee(first.submittedById, first.submittedByName));
+  const lines = claims.map((c) => ({
+    claimCode: c.claimCode,
+    expenseDate: c.expenseDate ? c.expenseDate.toISOString().slice(0, 10) : null,
+    category: expenseCategoryLabelEn(c.category, c.customLabel),
+    place: c.property ? claimPlace(c) : "Company expense",
+    merchant: c.merchant,
+    amount: Number(c.amount),
+  }));
+  return {
+    voucherCode: code,
+    paidAt: first.paidAt ? first.paidAt.toISOString().slice(0, 10) : null,
+    method: first.paidMethod,
+    paidFrom: first.paidFrom,
+    paidRef: first.paidRef,
+    paidByName: first.paidByName,
+    submittedById: first.submittedById,
+    payee,
+    total: Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100,
+    lines,
+  };
+}

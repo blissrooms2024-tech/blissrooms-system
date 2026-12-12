@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
+import PayCodeBox, { usePayCode } from "@/components/PayCodeBox";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Lightbox from "@/components/Lightbox";
 import FilePicker from "@/components/FilePicker";
@@ -9,7 +12,7 @@ import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { expenseCategoryLabelLocale } from "@/lib/config";
-import { claimsTotal } from "@/lib/claims";
+import { claimsTotal, isClaimVoucher, PAYEE_GAP_LABELS, payeeBankGaps, type ClaimPayee } from "@/lib/claims";
 import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
 import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
@@ -154,6 +157,9 @@ export default function ClaimsClient({
   const [reasonFor, setReasonFor] = useState<{ claim: Claim; kind: ReasonKind } | null>(null);
   const [reason, setReason] = useState("");
   const [paying, setPaying] = useState<Claim[] | null>(null);
+  // 记录付款: who each approved claim pays back, with the bank details the 付款单 prints.
+  const [payees, setPayees] = useState<Record<string, ClaimPayee>>({});
+  const router = useRouter();
   const [payForm, setPayForm] = useState({ paidAt: todayStr(), paidMethod: "转账", paidFrom: "", paidRef: "", paidSlip: "" });
   const [slipUploading, setSlipUploading] = useState(false);
   const [confirm, setConfirm] = useState<{ claims: Claim[]; kind: "approve" | "unapprove" | "delete" } | null>(null);
@@ -202,6 +208,7 @@ export default function ClaimsClient({
         setClaims(allRes.claims);
         setSummary(allRes.summary);
       }
+      setPayees({ ...(mineRes.payees ?? {}), ...(allRes?.payees ?? {}) });
       setDraftCount(loadDraft(mineRes.me)?.items.length ?? 0);
     } catch (e) {
       setError((e as Error).message || t("加载失败", "Failed to load"));
@@ -310,13 +317,13 @@ export default function ClaimsClient({
         toast.success(data.message);
         setSelected(new Set());
         load();
-        return true;
+        return data as { success: true; voucher?: string | null };
       }
       toast.danger(data.message);
-      return false;
+      return null;
     } catch {
       toast.danger(t("网络不稳，请再试一次", "Connection dropped — try again"));
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -343,6 +350,11 @@ export default function ClaimsClient({
       setSlipUploading(false);
     }
   }
+
+  // The 付款单 number for the payment being recorded — shown first, it goes in the bank transfer reference.
+  const payCode = usePayCode("claim", paying ? payForm.paidAt : "");
+  const payee = paying ? payees[paying[0].submittedById] : undefined;
+  const payeeGaps = payee ? payeeBankGaps(payee) : [];
 
   function startPay(list: Claim[]) {
     setPaying(list);
@@ -496,7 +508,13 @@ export default function ClaimsClient({
                 {c.paidMethod && ` · ${c.paidMethod}`}
                 {c.paidFrom && ` · ${c.paidFrom}`}
                 {c.paidRef && ` · Ref ${c.paidRef}`}
-                {c.payBatch && ` · ${t(`一起付 ${c.payBatch}`, `paid together ${c.payBatch}`)}`}
+                {c.payBatch && isClaimVoucher(c.payBatch) ? (
+                  <Link href={`/claim-vouchers/${c.payBatch}`} className="font-semibold text-brand underline">
+                    {t(`付款单 ${c.payBatch}`, `Voucher ${c.payBatch}`)}
+                  </Link>
+                ) : (
+                  c.payBatch && ` · ${t(`一起付 ${c.payBatch}`, `paid together ${c.payBatch}`)}`
+                )}
                 {c.paidSlip && (
                   <button onClick={() => (isPdfUrl(c.paidSlip!) ? window.open(c.paidSlip!, "_blank") : setViewing(c.paidSlip!))} className="text-brand underline">
                     {t("转账单", "Slip")}
@@ -790,8 +808,26 @@ export default function ClaimsClient({
             {t("付给", "To")} <b>{paying[0].submittedByName}</b> · <b>{fmtMoney(claimsTotal(paying))}</b>
             {paying.length > 1 && <span className="text-gray-500"> · {t(`${paying.length} 笔一起（一笔转账）`, `${paying.length} claims, one transfer`)}</span>}
           </p>
-          <p className="mb-3 text-xs text-gray-400">{paying.map((c) => c.claimCode).join("、")}</p>
+          <p className="mb-2 text-xs text-gray-400">{paying.map((c) => c.claimCode).join("、")}</p>
+          {payee && (
+            <div className="mb-3 rounded-lg bg-gray-50 px-3 py-2 text-sm">
+              <div className="text-xs text-gray-500">{t("转去", "Transfer to")}</div>
+              <div className="font-semibold">{payee.bankAccountName || "-"}</div>
+              <div className="text-gray-600">
+                {payee.bankName || "-"} · {payee.bankAccountNumber || "-"}
+              </div>
+              {payeeGaps.length > 0 && (
+                <div className="mt-1 text-xs font-semibold text-red-600">
+                  {t(
+                    `还没有${payeeGaps.map((g) => PAYEE_GAP_LABELS[g].zh).join("、")}，付款单要有，先在「用户」补好才能记录付款`,
+                    `Missing ${payeeGaps.map((g) => PAYEE_GAP_LABELS[g].en).join(", ")} — the voucher needs it. Add it under Users first.`
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <div className="space-y-3">
+            <PayCodeBox code={payCode.code} error={payCode.error} />
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-sm text-gray-600">{t("付款日期", "Date paid")} *</span>
@@ -832,9 +868,13 @@ export default function ClaimsClient({
             </div>
             <button
               className="btn-primary w-full py-2.5"
-              disabled={!payForm.paidAt || slipUploading || busy}
+              disabled={!payForm.paidAt || slipUploading || busy || !payCode.code || payeeGaps.length > 0}
               onClick={async () => {
-                if (await approveOrPay(paying, { action: "pay", ...payForm })) setPaying(null);
+                const r = await approveOrPay(paying, { action: "pay", ...payForm, voucher: payCode.code ?? "" });
+                if (r) {
+                  setPaying(null);
+                  if (r.voucher) router.push(`/claim-vouchers/${r.voucher}`);
+                }
               }}
             >
               {paying.length > 1 ? t(`确认已付 ${paying.length} 笔`, `Confirm ${paying.length} paid`) : t("确认已付款", "Confirm paid")}

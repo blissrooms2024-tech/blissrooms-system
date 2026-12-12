@@ -12,6 +12,8 @@ const schema = z.object({
   paidAt: z.string(),
   method: z.string().trim().max(30).default("转账"),
   paidFrom: z.string().trim().min(1, "请填哪个户口付").max(80),
+  /** The 付款单 number the pay page showed (it goes in the bank transfer reference). */
+  voucher: z.string().trim().max(20).optional(),
 });
 
 /** POST — 按人出工钱 (docs/RULES.md 第 31 条): one person, the repairs ticked, one transfer → one

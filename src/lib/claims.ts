@@ -136,7 +136,56 @@ export interface ClaimHistoryEntry {
   reason?: string;
   /** Values before an edit (only the fields that changed). */
   before?: Record<string, unknown>;
+  /** pay: the 付款单 number and who was paid, as they were then. */
+  voucher?: string;
+  payee?: ClaimPayee;
 }
+
+// ── 报销付款单 (docs/RULES.md 第 17 条, Chloe 12/12/2026) ────────────────────────
+// Every 记录已付款 — one claim or several of one person's together — is one transfer and one
+// 付款单: ECF + 年 2 位 + 月 2 位 + 那个月第几张 2 位, by the payment date. Kept in `payBatch`
+// (older pay-togethers there are PB-0001).
+
+/** The person paid, as they were when paid — the 付款单 keeps showing these. */
+export interface ClaimPayee {
+  name: string;
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+}
+
+/** "2026-12-12" → "ECF2612" (also the counter's key). */
+export function claimVoucherPrefix(paidDay: string): string {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(paidDay);
+  if (!m) throw new Error(`Bad payment date: ${paidDay}`);
+  return `ECF${m[1].slice(2)}${m[2]}`;
+}
+
+/** The nth 付款单 of the payment month: ("2026-12-12", 1) → "ECF261201". A number is never used
+ *  again, even when the payment is undone. */
+export function claimVoucherCode(paidDay: string, seq: number): string {
+  return `${claimVoucherPrefix(paidDay)}${String(seq).padStart(2, "0")}`;
+}
+
+/** Is this `payBatch` a 付款单 number (not an older PB-0001)? */
+export function isClaimVoucher(code: string | null | undefined): boolean {
+  return !!code && /^ECF\d{6,}$/.test(code);
+}
+
+/** The bank details the person being paid still lacks — the 付款单 needs both, so no payment
+ *  can be recorded until they're on that person's account (用户). */
+export function payeeBankGaps(p: { bankAccountName?: string | null; bankAccountNumber?: string | null }): ("bankAccountName" | "bankAccountNumber")[] {
+  const blank = (v?: string | null) => !v || !v.trim();
+  const out: ("bankAccountName" | "bankAccountNumber")[] = [];
+  if (blank(p.bankAccountName)) out.push("bankAccountName");
+  if (blank(p.bankAccountNumber)) out.push("bankAccountNumber");
+  return out;
+}
+
+export const PAYEE_GAP_LABELS: Record<ReturnType<typeof payeeBankGaps>[number], { zh: string; en: string }> = {
+  bankAccountName: { zh: "银行户口名字", en: "Bank account name" },
+  bankAccountNumber: { zh: "户口号码", en: "Account number" },
+};
 
 /** The fields that changed between two versions of a claim, with their old values. */
 export function changedFields<T extends Record<string, unknown>>(before: T, after: Partial<T>): Partial<T> {
