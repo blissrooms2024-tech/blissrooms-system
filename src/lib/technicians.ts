@@ -71,16 +71,19 @@ export type PersonInfo = {
   phone?: string | null;
   icOrPassport?: string | null;
   bankName?: string | null;
+  bankAccountName?: string | null;
   bankAccountNumber?: string | null;
 };
 
-/** What's still missing for this person (shown as 「资料不齐」 so it gets filled in before paying). */
-export function missingInfo(p: PersonInfo): ("phone" | "ic" | "bankName" | "bankAccount")[] {
+/** What's still missing for this person (shown as 「资料不齐」 so it gets filled in before paying;
+ * 维修工钱 can't be paid out until it's all there — docs/RULES.md 第 31 条). */
+export function missingInfo(p: PersonInfo): ("phone" | "ic" | "bankName" | "bankAccountName" | "bankAccount")[] {
   const blank = (v?: string | null) => !v || !v.trim();
-  const out: ("phone" | "ic" | "bankName" | "bankAccount")[] = [];
+  const out: ("phone" | "ic" | "bankName" | "bankAccountName" | "bankAccount")[] = [];
   if (blank(p.phone)) out.push("phone");
   if (blank(p.icOrPassport)) out.push("ic");
   if (blank(p.bankName)) out.push("bankName");
+  if (blank(p.bankAccountName)) out.push("bankAccountName");
   if (blank(p.bankAccountNumber)) out.push("bankAccount");
   return out;
 }
@@ -89,6 +92,7 @@ export const MISSING_LABELS: Record<ReturnType<typeof missingInfo>[number], { zh
   phone: { zh: "电话", en: "Phone" },
   ic: { zh: "IC / Passport", en: "IC / Passport" },
   bankName: { zh: "银行", en: "Bank" },
+  bankAccountName: { zh: "户口名字", en: "Account name" },
   bankAccount: { zh: "户口号码", en: "Account no." },
 };
 

@@ -8,6 +8,8 @@ import { notifyTenantMaintenanceUpdated, notifyTenantMaintenanceNoteAdded } from
 import { withActivity } from "@/lib/activity";
 import { locateMaintenance } from "@/lib/maintenanceServer";
 import { assigneeLabel } from "@/lib/technicians";
+import { completionGaps, gapsText, wageFromFiles } from "@/lib/repairWages";
+import { wageJobOf } from "@/lib/repairWagesServer";
 
 const schema = z.object({
   title: z.string().trim().min(1).optional(),
@@ -23,7 +25,6 @@ const schema = z.object({
   contractorMemberCode: z.string().trim().optional(),
   invoiceDataUrl: z.string().min(1).optional(),
   cost: z.coerce.number().optional(),
-  markCostPaid: z.boolean().optional(),
   /** Move it to another room / the whole unit / the common area (docs/RULES.md 第 21 条). */
   location: z.object({ propertyCode: z.string().trim().min(1), room: z.string().trim().default("") }).optional(),
 });
@@ -90,6 +91,22 @@ async function handlePATCH(
     outsourced = { contractorId: null, contractorMemberId: null };
   }
 
+  // 完成之前要齐 (docs/RULES.md 第 31 条): 「完成（交去审核）」, or closing a job that skipped that step.
+  // Jobs already 完成 / 审核通过 before this rule don't need anything added.
+  const workerType = d.workerType ?? reqRow.workerType;
+  const finishing =
+    (d.status === "PENDING_REVIEW" && reqRow.status !== "PENDING_REVIEW" && reqRow.status !== "COMPLETED") ||
+    (d.status === "COMPLETED" && reqRow.status !== "PENDING_REVIEW" && reqRow.status !== "COMPLETED");
+  const job = wageJobOf({ ...reqRow, workerType });
+  if (finishing) {
+    const gaps = completionGaps(job);
+    if (gaps.length) {
+      return NextResponse.json({ success: false, message: `不能完成：${gapsText(gaps)}${workerType === "OUTSOURCED" ? "（发上传链接给师傅，或去 报销 › 维修工钱 自己上传）" : ""}` }, { status: 400 });
+    }
+  }
+  // 外包 wage = the receipt's actual amount, else the quotation's (filled in 报销 › 维修工钱).
+  const fromFiles = workerType === "OUTSOURCED" && d.cost === undefined && (d.status === "PENDING_REVIEW" || d.status === "COMPLETED") ? wageFromFiles(job) : null;
+
   let invoiceUrl: string | undefined;
   if (d.invoiceDataUrl) {
     try {
@@ -113,8 +130,9 @@ async function handlePATCH(
       ...(d.workerType !== undefined ? { workerType: d.workerType } : {}),
       ...(d.assignedWorkerId !== undefined ? { assignedWorkerId: d.assignedWorkerId || null } : {}),
       ...(invoiceUrl ? { invoiceUrl } : {}),
-      ...(d.cost !== undefined ? { cost: d.cost } : {}),
-      ...(d.markCostPaid ? { costPaidAt: new Date() } : {}),
+      ...(d.cost !== undefined ? { cost: d.cost } : fromFiles ? { cost: fromFiles.amount } : {}),
+      // The 师傅上传链接 stops working once the job is closed (docs/RULES.md 第 31 条).
+      ...(d.status === "COMPLETED" || d.status === "CANCELLED" ? { uploadToken: null } : {}),
       ...(moveTo ?? {}),
       ...(outsourced ?? {}),
     },

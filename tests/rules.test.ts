@@ -27,6 +27,7 @@ import { isCompressibleImage, isOversized, isPdf, MAX_PDF_BYTES, MAX_UPLOAD_BYTE
 import { incomeMonth, inIncomeRange } from "@/lib/incomeMonth";
 import { ADVANCE_METHOD } from "@/lib/rentSchedule";
 import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
+import { OUTSOURCED_PHOTOS_REQUIRED, completionGaps, gapsText, overQuote, payBlock, payeeOf, paidDayError, receiptsOf, uploadLinkOpen, uploadSlotsFor, voucherCode, voucherPrefix, wageFromFiles, wagesTotal, canPayWages, canSeeWages } from "@/lib/repairWages";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -1108,8 +1109,8 @@ test("维修工名单：报修上记的名字 = Contractor · 那个人", () => 
 });
 
 test("维修工名单：缺什么资料", () => {
-  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountNumber: "1234" }), []);
-  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccount"]);
+  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountName: "ALI BIN ABU", bankAccountNumber: "1234" }), []);
+  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccountName", "bankAccount"]);
 });
 
 test("维修工名单：负责什么 — 去空白、不重复", () => {
@@ -1339,4 +1340,88 @@ test("第 29 条：上传照片、PDF 一律先压缩", () => {
   // 其他文件：超过 3MB 不让上传
   assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB)), false);
   assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB + 1)), true);
+});
+
+// 第 31 条 — 维修工钱
+const wageJob = (o: Partial<Parameters<typeof completionGaps>[0]> = {}): Parameters<typeof completionGaps>[0] => ({
+  workerType: "OUTSOURCED",
+  photos: [],
+  workerBeforePhotos: [],
+  workerAfterPhotos: [],
+  quoteUrls: [],
+  receiptUrls: [],
+  invoiceUrl: null,
+  quoteAmount: null,
+  actualAmount: null,
+  ...o,
+});
+
+test("维修工钱：完成之前要齐 — 修前、修后照片，外包要报价单或收据和金额", () => {
+  // 外包的照片暂时不强制（Chloe 12/12/2026）：什么都没有 → 只差报价单或收据
+  assert.equal(OUTSOURCED_PHOTOS_REQUIRED, false);
+  assert.deepEqual(completionGaps(wageJob()), ["quoteOrReceipt"]);
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
+  // 租客报修有照片 → 修前照片不用再传
+  assert.deepEqual(completionGaps(wageJob({ photos: ["t.jpg"], workerAfterPhotos: ["a.jpg"], receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
+  // 有收据没填实际金额；有报价单没填报价金额
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"] })), ["actualAmount"]);
+  assert.deepEqual(completionGaps(wageJob({ quoteUrls: ["q.jpg"] })), ["quoteAmount"]);
+  // 内部员工：只要照片
+  assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE", workerBeforePhotos: ["b.jpg"], workerAfterPhotos: ["a.jpg"] })), []);
+  assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE" })), ["before", "after"]);
+  // 以前的单据当作收据
+  assert.deepEqual(receiptsOf({ receiptUrls: [], invoiceUrl: "old.jpg" }), ["old.jpg"]);
+  assert.deepEqual(completionGaps(wageJob({ photos: ["t.jpg"], workerAfterPhotos: ["a.jpg"], invoiceUrl: "old.jpg", actualAmount: 80 })), []);
+  assert.equal(gapsText(["after", "quoteAmount"]), "还差：修后照片、报价金额");
+});
+
+test("维修工钱：工钱 = 实际金额（有收据）；只有报价单 = 报价金额；比报价多多少", () => {
+  assert.deepEqual(wageFromFiles(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 320 })), { amount: 320, basis: "RECEIPT" });
+  assert.deepEqual(wageFromFiles(wageJob({ quoteUrls: ["q"], quoteAmount: 300 })), { amount: 300, basis: "QUOTE" });
+  assert.equal(wageFromFiles(wageJob()), null);
+  assert.equal(overQuote(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 320 })), 20);
+  assert.equal(overQuote(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 280 })), 0);
+  assert.equal(overQuote(wageJob({ receiptUrls: ["r"], actualAmount: 320 })), 0);
+  assert.equal(wagesTotal([0.1, 0.2, 45]), 45.3);
+});
+
+test("维修工钱：付给报修指派的人", () => {
+  const base = { assignedWorkerId: null, contractorId: null, contractorMemberId: null };
+  assert.deepEqual(payeeOf({ ...base, workerType: "IN_HOUSE", assignedWorkerId: "u1" }), { kind: "STAFF", id: "u1" });
+  assert.deepEqual(payeeOf({ ...base, workerType: "OUTSOURCED", contractorId: "c1" }), { kind: "CONTRACTOR", id: "c1" });
+  assert.deepEqual(payeeOf({ ...base, workerType: "OUTSOURCED", contractorId: "c1", contractorMemberId: "m1" }), { kind: "MEMBER", id: "m1" });
+  // 手填名字（不在维修工名单）→ 不能出钱
+  assert.equal(payeeOf({ ...base, workerType: "OUTSOURCED" }), null);
+});
+
+test("维修工钱：审核通过的才能出钱；付款日期不能是还没到的日子", () => {
+  const done = { status: "COMPLETED", cost: 120, costPaidAt: null, wagePayoutCode: null };
+  assert.equal(payBlock(done), null);
+  assert.equal(payBlock({ ...done, status: "PENDING_REVIEW" }), "还没「审核通过 · 已完成」");
+  assert.equal(payBlock({ ...done, cost: 0 }), "没有工钱");
+  assert.equal(payBlock({ ...done, wagePayoutCode: "MNT261201" }), "已经出过钱了");
+  assert.equal(paidDayError("2026-12-11", "2026-12-11"), null);
+  assert.equal(paidDayError("2026-12-12", "2026-12-11"), "付款日期不能是还没到的日子");
+  assert.equal(paidDayError("12/11/2026", "2026-12-11"), "付款日期不对");
+});
+
+test("维修工钱：付款单编号 MNT + 年 + 月 + 第几张，按付款日期", () => {
+  assert.equal(voucherPrefix("2026-12-11"), "MNT2612");
+  assert.equal(voucherCode("2026-12-11", 1), "MNT261201");
+  assert.equal(voucherCode("2027-01-05", 12), "MNT270112");
+  assert.equal(voucherCode("2026-12-31", 100), "MNT2612100");
+});
+
+test("维修工钱：师傅上传链接 — 要传什么、什么时候失效、谁可以出钱", () => {
+  assert.deepEqual(uploadSlotsFor({ photos: [], workerType: "OUTSOURCED" }), ["after", "before", "quote", "receipt"]);
+  assert.deepEqual(uploadSlotsFor({ photos: ["t.jpg"], workerType: "OUTSOURCED" }), ["after", "quote", "receipt"]);
+  assert.equal(uploadLinkOpen("IN_PROGRESS"), true);
+  assert.equal(uploadLinkOpen("PENDING_REVIEW"), true);
+  assert.equal(uploadLinkOpen("COMPLETED"), false);
+  assert.equal(uploadLinkOpen("CANCELLED"), false);
+  assert.equal(canPayWages({ role: "ADMIN" }), true);
+  assert.equal(canPayWages({ role: "BOSS" }), true);
+  assert.equal(canPayWages({ role: "ACCOUNTANT" }), false);
+  assert.equal(canSeeWages({ role: "ACCOUNTANT" }), true);
+  assert.equal(canSeeWages({ role: "AGENT" }), false);
 });

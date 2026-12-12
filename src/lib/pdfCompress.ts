@@ -70,3 +70,49 @@ export async function pdfToJpeg(file: File): Promise<File | null> {
     return null;
   }
 }
+
+/** Most pages kept from one 报价单 / 收据 PDF (docs/RULES.md 第 29、31 条). */
+export const MAX_ALL_PAGES = 30;
+
+/**
+ * 维修工钱的报价单、收据 (docs/RULES.md 第 29、31 条): **every** page kept, each page its own
+ * compressed JPEG (instead of the first 3 stacked into one). Null when the PDF can't be read.
+ */
+export async function pdfPagesToJpegs(file: File, maxPages = MAX_ALL_PAGES): Promise<File[] | null> {
+  try {
+    const pdfjs = await import("pdfjs-dist");
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const doc = await task.promise;
+    try {
+      const out: File[] = [];
+      const n = Math.min(doc.numPages, maxPages);
+      const base = file.name.replace(/\.pdf$/i, "");
+      for (let i = 1; i <= n; i++) {
+        const page = await doc.getPage(i);
+        const one = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(3, MAX_WIDTH / one.width) });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+        let blob: Blob | null = null;
+        for (const q of [0.75, 0.6, 0.5]) {
+          blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", q));
+          if (!blob || blob.size <= 500 * 1024) break;
+        }
+        if (!blob) return null;
+        out.push(new File([blob], `${base}-p${i}.jpg`, { type: "image/jpeg", lastModified: Date.now() }));
+      }
+      return out.length ? out : null;
+    } finally {
+      void task.destroy();
+    }
+  } catch {
+    return null;
+  }
+}

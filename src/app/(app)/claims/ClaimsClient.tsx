@@ -14,7 +14,7 @@ import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
 import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
 import EditClaimSheet from "./EditClaimSheet";
-import MaintenanceWages, { type Wage } from "./MaintenanceWages";
+import MaintenanceWages, { type WageBoard } from "./MaintenanceWages";
 import { sameReceipt } from "@/lib/receiptMatch";
 import { IconChevronRight } from "@/components/icons";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
@@ -106,7 +106,20 @@ const PAY_METHODS = [
 
 type ReasonKind = "return" | "reject";
 
-export default function ClaimsClient({ role, openNew = false }: { role: string; openNew?: boolean }) {
+export default function ClaimsClient({
+  role,
+  openNew = false,
+  wagesTab = false,
+  openJob,
+  payJob,
+}: {
+  role: string;
+  openNew?: boolean;
+  /** Opened from the 报修页 (docs/RULES.md 第 31 条): 「自己去报销上传」 → openJob, 「出工钱」 → payJob. */
+  wagesTab?: boolean;
+  openJob?: string;
+  payJob?: string;
+}) {
   const codeText = useCodeText();
   const { t, locale } = useLanguage();
   const toast = useToast();
@@ -124,7 +137,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
   const [properties, setProperties] = useState<ClaimUnit[]>([]);
   const [canRead, setCanRead] = useState(false);
   const [summary, setSummary] = useState<Record<string, { count: number; amount: number }>>({});
-  const [tab, setTab] = useState<Tab>(role === "BOSS" || role === "ADMIN" ? "review" : "mine");
+  const [tab, setTab] = useState<Tab>(wagesTab && (role === "BOSS" || role === "ADMIN" || role === "ACCOUNTANT") ? "wages" : role === "BOSS" || role === "ADMIN" ? "review" : "mine");
   const [search, setSearch] = useState("");
   const [viewing, setViewing] = useState<string | null>(null);
   const [draftCount, setDraftCount] = useState(0);
@@ -156,8 +169,9 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
       else next.add(code);
       return next;
     });
-  // 维修工钱 (docs/RULES.md 第 21 条) — Boss / Admin / 会计.
-  const [wages, setWages] = useState<Wage[]>([]);
+  // 维修工钱 (docs/RULES.md 第 21、31 条) — Boss / Admin / 会计.
+  const [wageBoard, setWageBoard] = useState<WageBoard | null>(null);
+  const wages = wageBoard?.wages ?? [];
   const [canPayWages, setCanPayWages] = useState(false);
 
   const load = useCallback(async () => {
@@ -170,7 +184,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         seeAll ? fetch("/api/claims/maintenance-wages").then((r) => r.json()).catch(() => null) : Promise.resolve(null),
       ]);
       if (wageRes?.success) {
-        setWages(wageRes.wages);
+        setWageBoard(wageRes as WageBoard);
         setCanPayWages(!!wageRes.canPay);
       }
       if (!mineRes.success) throw new Error(mineRes.message);
@@ -340,7 +354,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
         { key: "review", label: t("待审批", "To review"), count: claims.filter((c) => c.status === "PENDING").length },
         { key: "topay", label: t("待付款", "To pay"), count: claims.filter((c) => c.status === "APPROVED").length },
         { key: "all", label: t("全部", "All") },
-        { key: "wages", label: t("维修工钱", "Repair wages"), count: wages.filter((w) => !w.paidAt).length || undefined },
+        { key: "wages", label: t("维修工钱", "Repair wages"), count: wages.filter((w) => !w.paidAt).length + (wageBoard?.toCheck.length ?? 0) || undefined },
       ]
     : [];
   const returnedMine = mine.filter((c) => c.status === "RETURNED").length;
@@ -621,7 +635,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
               <div className="text-xs text-gray-500">
                 {t("维修待出钱", "Repairs to pay")} · {wages.filter((w) => !w.paidAt).length}
               </div>
-              <div className="text-sm font-bold text-amber-700">{fmtMoney(wages.filter((w) => !w.paidAt).reduce((s, w) => s + w.cost, 0))}</div>
+              <div className="text-sm font-bold text-amber-700">{fmtMoney(wages.filter((w) => !w.paidAt).reduce((s, w) => s + (w.cost ?? 0), 0))}</div>
             </button>
           </div>
         )}
@@ -653,7 +667,7 @@ export default function ClaimsClient({ role, openNew = false }: { role: string; 
       </div>
 
       {tab === "wages" ? (
-        <MaintenanceWages wages={wages} canPay={canPayWages} search={search} onChanged={load} />
+        <MaintenanceWages board={wageBoard} canPay={canPayWages} search={search} onChanged={load} openJob={openJob} payJob={payJob} />
       ) : tabClaims.length === 0 ? (
         <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-400 shadow-sm">{t("没有报销记录", "No claims here")}</div>
       ) : (
