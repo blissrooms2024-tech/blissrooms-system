@@ -2,9 +2,8 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { newId } from "@/lib/id";
-import { canApproveClaim, canPayClaim, claimsTotal, isOwnUploadUrl, MAX_CLAIMS_PER_BATCH, oneSubmitter } from "@/lib/claims";
-import { approveClaim, once, payClaim, tellOwner } from "@/lib/claimServer";
+import { canApproveClaim, canPayClaim, claimsTotal, isOwnUploadUrl, MAX_CLAIMS_PER_BATCH, oneSubmitter, PAYEE_GAP_LABELS, payeeBankGaps } from "@/lib/claims";
+import { approveClaim, loadPayee, once, payClaim, takeClaimVoucher, tellOwner } from "@/lib/claimServer";
 import { fmtMoney } from "@/lib/format";
 import { withActivity } from "@/lib/activity";
 
@@ -22,6 +21,8 @@ const schema = z.discriminatedUnion("action", [
     paidFrom: z.string().trim().max(80).optional().default(""),
     paidRef: z.string().trim().max(80).optional().default(""),
     paidSlip: z.string().optional().default(""),
+    /** The 付款单 number the pay page showed (it goes in the bank transfer reference). */
+    voucher: z.string().trim().max(20).optional().default(""),
   }),
 ]);
 
@@ -48,6 +49,7 @@ async function handlePOST(req: NextRequest) {
   const by = { sub: user.sub, name: user.name };
   const done: typeof claims = [];
   const skipped: string[] = [];
+  let voucher: string | null = null;
 
   if (body.action === "approve") {
     if (!claims.every((c) => canApproveClaim(user, c))) {
@@ -65,13 +67,22 @@ async function handlePOST(req: NextRequest) {
     const paidAt = new Date(`${body.paidAt}T00:00:00.000Z`);
     if (isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 24 * 3600 * 1000) return fail("付款日期不能是未来");
     if (body.paidSlip && !isOwnUploadUrl(body.paidSlip)) return fail("转账单文件无效，请重新上传");
-    const payBatch = claims.length > 1 ? await newId("PB") : null;
+    // 付款单 (docs/RULES.md 第 17 条): it prints the account name and number, so both must be on file.
+    const payee = await loadPayee(claims[0].submittedById, claims[0].submittedByName);
+    const gaps = payeeBankGaps(payee);
+    if (gaps.length) return fail(`${payee.name} 还没有${gaps.map((g) => PAYEE_GAP_LABELS[g].zh).join("、")}，先在「用户」补好才能记录付款`);
+    if (!claims.some((c) => c.status === "APPROVED")) return fail("这些报销已经处理过了，请刷新", 409);
+    // One transfer = one 付款单, however many claims are on it — the number the page showed.
+    const taken = await takeClaimVoucher(body.paidAt, body.voucher || null);
+    if (!taken.ok) return fail(taken.message, taken.status);
+    const payBatch = taken.code;
     for (const c of claims) {
-      const ok = c.status === "APPROVED" && (await once((tx) => payClaim(tx, c, by, { ...body, paidAt, payBatch })));
+      const ok = c.status === "APPROVED" && (await once((tx) => payClaim(tx, c, by, { ...body, paidAt, payBatch, payee })));
       if (ok) done.push(c);
       else skipped.push(c.claimCode);
     }
-    if (done.length) after(() => tellOwner(claims[0].submittedById, "paid", done, { paidAt: body.paidAt, paidMethod: body.paidMethod }, user.name));
+    if (done.length) voucher = payBatch;
+    if (done.length) after(() => tellOwner(claims[0].submittedById, "paid", done, { paidAt: body.paidAt, paidMethod: body.paidMethod, voucher: payBatch }, user.name));
   }
 
   if (!done.length) return fail("这些报销已经处理过了，请刷新", 409);
@@ -81,8 +92,10 @@ async function handlePOST(req: NextRequest) {
     success: true,
     done: done.map((c) => c.claimCode),
     skipped,
+    voucher,
     message:
       `✅ 已${verb} ${claims[0].submittedByName} 的 ${done.length} 笔报销，共 ${total}` +
+      (voucher ? ` · 付款单 ${voucher}` : "") +
       (skipped.length ? `（${skipped.join("、")} 已经处理过，跳过）` : ""),
   });
 }

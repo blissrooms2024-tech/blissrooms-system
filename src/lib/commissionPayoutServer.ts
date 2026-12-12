@@ -7,6 +7,8 @@
  * the Receipt, while the Receipt number is never handed out again (the counter isn't journalled).
  */
 import { prisma } from "@/lib/prisma";
+import { payCodeTakenMessage, shownPayCodeError, takePayCodeSeq } from "@/lib/payCodeServer";
+import { seqOfPayCode } from "@/lib/payCode";
 import { loadCommissions } from "@/lib/commissions";
 import { newId } from "@/lib/id";
 import { dayToDate } from "@/lib/todos";
@@ -22,20 +24,21 @@ export interface PayoutInput {
   method: string;
   paidFrom: string;
   slip: string;
+  /** The Receipt number the pay page showed (it goes in the bank transfer reference). */
+  voucher?: string | null;
 }
 
 export type PayoutResult =
   | { ok: true; payoutCode: string; agentName: string; agentEmail: string | null; total: number; count: number; noUnit: string[] }
   | { ok: false; message: string; status: number };
 
-/** The next Receipt number of the payment month, from the same atomic counter newId uses. */
-async function nextPayoutCode(tx: Pick<typeof prisma, "counter">, paidDay: string): Promise<string> {
-  const counter = await tx.counter.upsert({
-    where: { prefix: payoutPrefix(paidDay) },
-    create: { prefix: payoutPrefix(paidDay), seq: 1 },
-    update: { seq: { increment: 1 } },
-  });
-  return payoutCode(paidDay, counter.seq);
+/** The Receipt number for this payment: exactly the one the pay page showed (it goes in the bank
+ *  transfer reference — src/lib/payCode.ts), or the next free one. Same atomic counter as newId. */
+async function takePayoutCode(tx: Pick<typeof prisma, "counter">, paidDay: string, shown?: string | null): Promise<string> {
+  const prefix = payoutPrefix(paidDay);
+  const seq = await takePayCodeSeq(tx, prefix, shown ? seqOfPayCode(shown, prefix) : null);
+  if (!seq) throw new Error("PAY_CODE_TAKEN");
+  return payoutCode(paidDay, seq);
 }
 
 export async function payCommissions(input: PayoutInput, by: { sub: string; name: string }): Promise<PayoutResult> {
@@ -66,10 +69,12 @@ export async function payCommissions(input: PayoutInput, by: { sub: string; name
   const month = input.paidAt.slice(0, 7);
   const total = payoutTotal(rows.map((r) => r.commission.amount));
   const noUnit: string[] = [];
+  const shownErr = shownPayCodeError(input.voucher, payoutPrefix(input.paidAt));
+  if (shownErr) return { ok: false, message: shownErr, status: 400 };
 
   try {
     const code = await prisma.$transaction(async (tx) => {
-      const code = await nextPayoutCode(tx, input.paidAt);
+      const code = await takePayoutCode(tx, input.paidAt, input.voucher);
       await tx.commissionPayout.create({
         data: {
           payoutCode: code,
@@ -119,6 +124,7 @@ export async function payCommissions(input: PayoutInput, by: { sub: string; name
     return { ok: true, payoutCode: code, agentName: agent.name, agentEmail: agent.email, total, count: rows.length, noUnit };
   } catch (e) {
     if (e instanceof Error && e.message === "ALREADY_PAID") return { ok: false, message: "有佣金刚刚已经发过了，请重新整理页面", status: 409 };
+    if (e instanceof Error && e.message === "PAY_CODE_TAKEN") return { ok: false, message: payCodeTakenMessage(input.voucher!), status: 409 };
     throw e;
   }
 }

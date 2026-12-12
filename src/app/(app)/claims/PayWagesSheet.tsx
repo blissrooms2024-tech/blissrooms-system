@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
+import PayCodeBox, { usePayCode } from "@/components/PayCodeBox";
 import { useToast } from "@/components/Toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { fmtDate, fmtMoney } from "@/lib/format";
@@ -39,6 +40,8 @@ export default function PayWagesSheet({
   const picked = jobs.filter((j) => ticked.has(j.requestCode));
   const total = wagesTotal(picked.map((j) => j.cost ?? 0));
   const dayErr = paidDayError(form.paidAt, today);
+  // The 付款单 number for this payment — shown first, it goes in the bank transfer reference.
+  const payCode = usePayCode("repair", form.paidAt);
 
   function toggle(code: string) {
     setTicked((s) => {
@@ -58,7 +61,7 @@ export default function PayWagesSheet({
       const res = await fetch("/api/repair-payouts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payeeKey: payee.key, requestCodes: picked.map((j) => j.requestCode), ...form }),
+        body: JSON.stringify({ payeeKey: payee.key, requestCodes: picked.map((j) => j.requestCode), ...form, voucher: payCode.code ?? undefined }),
       });
       const data = await res.json().catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
       if (data.success) {
@@ -83,6 +86,9 @@ export default function PayWagesSheet({
         </div>
       </div>
 
+      <div className="mb-3">
+        <PayCodeBox code={payCode.code} error={payCode.error} />
+      </div>
       <div className="divide-y divide-gray-100 rounded-lg border border-gray-200">
         {jobs.map((j) => (
           <label key={j.requestCode} className="flex cursor-pointer items-start gap-2.5 px-3 py-2 text-sm hover:bg-gray-50">
@@ -137,7 +143,7 @@ export default function PayWagesSheet({
         <button type="button" onClick={onClose} className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-600">
           {t("取消", "Cancel")}
         </button>
-        <button type="button" disabled={busy || !picked.length || !!dayErr} onClick={pay} className="btn-primary px-4 py-2 text-sm disabled:opacity-40">
+        <button type="button" disabled={busy || !picked.length || !!dayErr || !payCode.code} onClick={pay} className="btn-primary px-4 py-2 text-sm disabled:opacity-40">
           {busy ? t("处理中…", "Working…") : t(`出钱 ${fmtMoney(total)}`, `Pay ${fmtMoney(total)}`)}
         </button>
       </div>

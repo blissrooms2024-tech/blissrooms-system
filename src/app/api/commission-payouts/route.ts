@@ -66,6 +66,8 @@ const schema = z.object({
   method: z.string().trim().max(20).optional().default(""),
   paidFrom: z.string().trim().max(80).optional().default(""),
   slip: z.string().optional().default(""),
+  /** The Receipt number the pay page showed (it goes in the bank transfer reference). */
+  voucher: z.string().trim().max(20).optional(),
 });
 
 async function handlePOST(req: NextRequest) {

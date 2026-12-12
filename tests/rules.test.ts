@@ -1431,3 +1431,26 @@ test("维修工钱：师傅上传链接 — 要传什么、什么时候失效、
   assert.equal(canSeeWages({ role: "ACCOUNTANT" }), true);
   assert.equal(canSeeWages({ role: "AGENT" }), false);
 });
+
+// ── 第 17 条：报销付款单 ECF、出钱之前先给编号（Chloe 12/12/2026） ─────────────────
+test("报销付款单：编号、收款人户口、出钱之前先给编号", async () => {
+  const c = await import("@/lib/claims");
+  const { seqOfPayCode } = await import("@/lib/payCode");
+  assert.equal(c.claimVoucherPrefix("2026-12-12"), "ECF2612");
+  assert.equal(c.claimVoucherCode("2026-12-12", 1), "ECF261201");
+  assert.equal(c.claimVoucherCode("2027-01-03", 3), "ECF270103");
+  assert.equal(c.isClaimVoucher("ECF261201"), true);
+  assert.equal(c.isClaimVoucher("PB-0001"), false); // 以前一起付的编号照旧
+  assert.equal(c.isClaimVoucher(null), false);
+  // 收款人的户口名字、户口号码一定要有
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: "TAN PHUI YIAN", bankAccountNumber: "1234567890" }), []);
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: " ", bankAccountNumber: null }), ["bankAccountName", "bankAccountNumber"]);
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: "ALI", bankAccountNumber: "" }), ["bankAccountNumber"]);
+  // 页面给的编号：只能用付款日期那个月的
+  assert.equal(seqOfPayCode("ECF261203", "ECF2612"), 3);
+  assert.equal(seqOfPayCode("ECF261203", "ECF2701"), null); // 改了付款日期的月份 → 要重新拿
+  assert.equal(seqOfPayCode("MNT261201", "MNT2612"), 1);
+  assert.equal(seqOfPayCode("ACC2612", "ACC2612"), null);
+  assert.equal(seqOfPayCode("ECF2612AB", "ECF2612"), null);
+  assert.equal(seqOfPayCode("", "ECF2612"), null);
+});

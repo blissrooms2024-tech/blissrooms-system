@@ -61,6 +61,7 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/my-moveout", roles: ["TENANT"] },
   { prefix: "/worker", roles: ["WORKER"] },
   { prefix: "/claims", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] },
+  { prefix: "/claim-vouchers", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] },
   // 采购 and 新单位进度 (docs/RULES.md 第 23、24 条).
   { prefix: "/purchases", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
   { prefix: "/setups", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },

@@ -22,7 +22,7 @@ import {
   submitterCanEdit,
   type ClaimStatus,
 } from "@/lib/claims";
-import { claimInclude, historyOf, resolveClaimInput, tellApprovers } from "@/lib/claimServer";
+import { claimInclude, resolveClaimInput, shownHistoryOf, tellApprovers } from "@/lib/claimServer";
 import { COMPANY } from "@/lib/config";
 import { withActivity } from "@/lib/activity";
 import { amountFromToken, findSameReceipt, receiptReaderOn } from "@/lib/receiptReader";
@@ -82,6 +82,22 @@ export async function GET(req: NextRequest) {
       : Promise.resolve([]),
   ]);
 
+  // 记录付款: who each approved claim pays back, with the bank details the 付款单 prints — the pay
+  // page shows them and won't go on while the account name or number is missing (第 17 条).
+  const payeeIds = canPayClaim(user) ? [...new Set(claims.filter((c) => c.status === "APPROVED").map((c) => c.submittedById))] : [];
+  const payeeRows = payeeIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: payeeIds } },
+        select: { id: true, name: true, bankName: true, bankAccountName: true, bankAccountNumber: true },
+      })
+    : [];
+  const payees = Object.fromEntries(
+    payeeRows.map((u) => [
+      u.id,
+      { name: u.name, bankName: u.bankName?.trim() || null, bankAccountName: u.bankAccountName?.trim() || null, bankAccountNumber: u.bankAccountNumber?.trim() || null },
+    ])
+  );
+
   const summary: Record<string, { count: number; amount: number }> = {};
   for (const c of counts) summary[c.status] = { count: c._count._all, amount: Number(c._sum.amount ?? 0) };
 
@@ -92,6 +108,7 @@ export async function GET(req: NextRequest) {
     canSeeAll: canSeeAllClaims(user),
     canApprove: canApproveClaims(user),
     canPay: canPayClaim(user),
+    payees,
     canClaimForOthers: forOthers,
     people: people.map((p) => ({ userCode: p.userCode, name: p.name, isMe: p.userCode === user.userCode })),
     companyAccount: `${COMPANY.BANK} ${COMPANY.ACC_NO}`,
@@ -133,7 +150,7 @@ export async function GET(req: NextRequest) {
           paidMethod: c.paidMethod,
           paidFrom: c.paidFrom,
           payBatch: c.payBatch,
-          history: historyOf(c),
+          history: shownHistoryOf(c),
           createdAt: c.createdAt,
           // What this person may do with it (the API checks again).
           can: {

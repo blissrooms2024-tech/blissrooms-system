@@ -136,6 +136,7 @@
 | 付款日期必填（不能是还没到的日子）；方式、户口、转账截图可不填 | — | |
 | 每一笔：锁金额、变「已发」、发放日期 = 付款日期、记在那张 Receipt 上（`Contract.commPayoutCode`）、自动记一笔 COMMISSION 支出（P&L 月份 = 付款日期的月份，备注写 Receipt 编号） | `payCommissions` | |
 | **Receipt 编号** = ACC + 年 2 位 + 月 2 位 + 那个月第几张 2 位，月份按付款日期；号码不会再用（撤销了也不收回） | `payoutCode` | 2026 年 12 月第 1 张 = ACC261201；2027 年 1 月第 3 张 = ACC270103 |
+| **发放之前先给编号**：发放页先显示这张 Receipt 的编号，银行转账 reference 写这个编号（以后对账）；按确认时就用这个编号，别人先用了就要重新开（Chloe 12/12/2026 定，跟报销第 17 条一样） | `usePayCode`、`takePayCode` | |
 | Receipt 写：编号、付款日期、付给谁（Agent 名字、银行、户口**只印最后 4 位**）、每一笔（合同、Room code、租期、月租、佣金）、合计、付款方式。打印照 Payslip 的格式 | `accountLast4`、`loadReceipt` | 户口 5123 4567 8901 → **** 8901 |
 | 发放后 email 给 Agent（有 Receipt 链接）；Agent 在「我的佣金」看自己的全部 Receipt；Boss / Admin / 会计看全部 | `notifyAgentCommissionPaid` | |
 | 「Agent 佣金」页最上面 **Payment Overview**：每个 Agent 一行（待发、等入住/押金、本月已发、今年已发），下面 Receipt 列表可以按 Agent、月份筛选 | — | |
@@ -317,7 +318,11 @@
 | 撤回：待审批、退回修改、已拒绝的可以删（10 秒内可撤回）；已批准、已付款的不能删 | `canWithdraw` | |
 | **批准 = 记一笔支出**（有单位 → 那个单位；没有 → 公司开销），P&L 月份 = 单据日期的月份 | `approveClaim`、`claimPeriodMonth` | 30/11 吃的饭，2/12 才报 → 算 11 月 |
 | **一次提交多笔**：每笔有自己的单据、日期、单位、类别，各自一个编号；成功的照常提交，失败的留在表格显示原因可以重试；同一笔送两次不会变两笔（`clientKey`）；填的东西存在手机（草稿） | `MAX_CLAIMS_PER_BATCH` = 20 | |
-| **一起批准 / 按人一起付款**：只能选同一个人的；每笔还是各自处理（各自的支出、P&L 月份）；一起付的有同一个付款编号（PB-xxxx） | `oneSubmitter`、`claimsTotal` | |
+| **一起批准 / 按人一起付款**：只能选同一个人的；每笔还是各自处理（各自的支出、P&L 月份）；一起付的同一张付款单（以前是 PB-xxxx，照旧） | `oneSubmitter`、`claimsTotal` | |
+| **付款单**（Chloe 12/12/2026 定）：每次记录付款（一笔或几笔一起）= 1 次转账 = 1 张付款单，编号 ECF + 年 2 位 + 月 2 位 + 那个月第几张 2 位，按付款日期；号码不再用（撤销也不收回） | `claimVoucherCode`、`claimVoucherPrefix`、`takeClaimVoucher` | 12/12/2026 第 1 张 = ECF261201 |
+| **出钱之前先给编号**：记录付款的页面先显示这次的编号，银行转账 reference 写这个编号（以后对账）；按确认时付款单就用这个编号。别人先用了那个编号 → 不能存，要关掉再打开拿新的编号（银行 reference 也要改）。维修工钱 MNT（第 31 条）、Agent 佣金 ACC（第 6 条）一样 | `usePayCode`、`takePayCode`（`src/lib/payCode.ts`、`src/lib/payCodeServer.ts`） | |
+| **收款人的银行户口名字、户口号码一定要有**（付款单要印）：没有的不能记录付款，先在「用户」补好；付款单记下付款那时候的名字、银行、户口名字、户口号码 | `payeeBankGaps`、`loadPayee` | |
+| 付款单（英文 PAYMENT VOUCHER）写：编号、付款日期、从哪个户口付、付给谁（名字、银行、户口名字、户口号码）、每笔报销（编号、日期、类别、单位 / Room code、店名、金额）、合计、付款方式、银行参考号码。可以打印、存 PDF；报销卡片上「付款单 ECF…」按了打开。Boss / Admin / 会计看全部，收款人看自己的 | `/claim-vouchers/[code]`、`ClaimVoucherDocument`、`loadClaimVoucher` | |
 | 可能重复：同一张单据（单号，或 店名 + 日期 + 金额），或**同一个人 + 同一天 + 同金额** → 先提醒，确定才提交 | `findSameReceipt`、`sameDaySameAmount` | |
 | 类别：维修、清洁、水费、电费、WiFi、招待、员工餐、交通、办公用品、其他（五金店的灯泡、工具算维修） | `CLAIM_CATEGORIES` | |
 | 单据照片一定要有；日期、类别不预设（「— 请选择 —」），一定要自己选或从单据读出来 | — | |
@@ -572,5 +577,6 @@ Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成�
 | 谁可以出：Boss、Admin；会计只看 | `canPayWages`、`canSeeWages` | |
 | 出了钱：报修记已出钱（付款日期）、工钱不能改；支出（第 21 条）写「已出钱 日期 (MNT…)」，不会再算一次 | `syncMaintenanceExpense` | |
 | 编号 MNT + 年 2 位 + 月 2 位 + 那个月第几张 2 位，按付款日期；号码不再用（撤销也不收回） | `voucherCode`、`voucherPrefix` | 11/12/2026 第 1 张 → MNT261201 |
+| **出钱之前先给编号**：出钱页先显示这张付款单的编号，银行转账 reference 写这个编号（以后对账）；按确认时就用这个编号，别人先用了就要重新开（Chloe 12/12/2026 定，跟报销第 17 条一样） | `usePayCode`、`takePayCode` | |
 | 付款单（英文 PAYMENT VOUCHER）：编号、付款日期、哪个户口付；付给谁（名字、Contractor、编号、IC / Passport、银行、户口名字、户口号码，出钱那时候的资料）；每张报修（报修编号、Room code、做什么、照收据 / 照报价、金额）；合计、付款方式；写「照片、报价单 / 收据存在系统」「系统生成，不用签名」。可以打印、存 PDF。Boss / Admin / 会计看得到 | `/repair-vouchers/[code]`、`RepairVoucherDocument` | |
 | 撤销：Boss / Admin 在活动记录按「恢复」，回到待出钱 | — | |
