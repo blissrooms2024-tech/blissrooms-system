@@ -23,6 +23,8 @@ interface AllocatableContract {
   accessCardDeposit: unknown;
   carparkRental: unknown;
   roomRental: unknown;
+  /** Pro-rata on the agreement — owed on top of the advance (lib/billBreakdown). */
+  prorataAmount: unknown;
   /** 取消 + 没收 Booking — nothing more is owed (lib/billBreakdown). */
   bookingForfeitedAt: Date | string | null;
   room: { roomCode: string; isCarpark: boolean };
