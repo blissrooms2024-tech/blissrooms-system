@@ -19,7 +19,7 @@ interface Job {
 
 /** Chinese + Malay: the people opening this are contractors and their workers. */
 const SLOT_TEXT: Record<UploadSlot, { zh: string; ms: string; hint?: string }> = {
-  after: { zh: "修后照片（一定要）", ms: "Gambar selepas kerja (wajib)" },
+  after: { zh: "修后照片", ms: "Gambar selepas kerja" },
   before: { zh: "修前照片", ms: "Gambar sebelum kerja" },
   quote: { zh: "报价单", ms: "Sebut harga (quotation)", hint: "照片或 PDF · Gambar atau PDF" },
   receipt: { zh: "收据", ms: "Resit / invois", hint: "照片或 PDF · Gambar atau PDF" },

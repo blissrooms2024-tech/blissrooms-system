@@ -534,6 +534,7 @@ Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成�
 |---|---|---|
 | 修前照片：租客报修有照片就用租客的；没有 → 维修的人上传 | `completionGaps`、`hasTenantPhotos` | |
 | 修后照片：一定要，维修的人上传 | `completionGaps` | |
+| **外包的修前、修后照片暂时不强制**（师傅的上传链接还打不开，Chloe 12/12/2026 定）：有就传，没有也可以完成；要改回一定要，把 `OUTSOURCED_PHOTOS_REQUIRED` 改成 true | `OUTSOURCED_PHOTOS_REQUIRED` | |
 | 外包：报价单、收据最少 1 样；有报价单要填报价金额，有收据要填实际金额 | `completionGaps` | 只有收据、没填实际金额 → 「还差：实际金额（收据上的）」 |
 | 内部员工（IN_HOUSE）：不用报价单、收据，照片一样要 | `completionGaps` | |
 | 已经完成（待审核 / 审核通过）的旧报修不用补；以前的单据（`invoiceUrl`）当作收据 | `receiptsOf` | |

@@ -137,7 +137,7 @@ export default function WageJobSheet({ job, canEdit, onClose, onSaved }: { job: 
         ) : (
           block("before", t("修前照片", "Before photos"), t("租客没有照片，要维修的人上传", "The tenant sent none — the repair person uploads them"))
         )}
-        {block("after", t("修后照片（一定要）", "After photos (required)"))}
+        {block("after", t("修后照片", "After photos"))}
         {block("quotes", t("报价单", "Quotation"), t("PDF 每一页都会留", "Every page of a PDF is kept"))}
         <label className="block">
           <span className="mb-1 block text-sm text-gray-600">{t("报价金额 RM（有报价单要填）", "Quoted amount RM (needed with a quotation)")}</span>

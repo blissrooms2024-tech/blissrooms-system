@@ -27,7 +27,7 @@ import { isCompressibleImage, isOversized, isPdf, MAX_PDF_BYTES, MAX_UPLOAD_BYTE
 import { incomeMonth, inIncomeRange } from "@/lib/incomeMonth";
 import { ADVANCE_METHOD } from "@/lib/rentSchedule";
 import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
-import { completionGaps, gapsText, overQuote, payBlock, payeeOf, paidDayError, receiptsOf, uploadLinkOpen, uploadSlotsFor, voucherCode, voucherPrefix, wageFromFiles, wagesTotal, canPayWages, canSeeWages } from "@/lib/repairWages";
+import { OUTSOURCED_PHOTOS_REQUIRED, completionGaps, gapsText, overQuote, payBlock, payeeOf, paidDayError, receiptsOf, uploadLinkOpen, uploadSlotsFor, voucherCode, voucherPrefix, wageFromFiles, wagesTotal, canPayWages, canSeeWages } from "@/lib/repairWages";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -1357,13 +1357,15 @@ const wageJob = (o: Partial<Parameters<typeof completionGaps>[0]> = {}): Paramet
 });
 
 test("维修工钱：完成之前要齐 — 修前、修后照片，外包要报价单或收据和金额", () => {
-  // 什么都没有
-  assert.deepEqual(completionGaps(wageJob()), ["before", "after", "quoteOrReceipt"]);
+  // 外包的照片暂时不强制（Chloe 12/12/2026）：什么都没有 → 只差报价单或收据
+  assert.equal(OUTSOURCED_PHOTOS_REQUIRED, false);
+  assert.deepEqual(completionGaps(wageJob()), ["quoteOrReceipt"]);
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
   // 租客报修有照片 → 修前照片不用再传
   assert.deepEqual(completionGaps(wageJob({ photos: ["t.jpg"], workerAfterPhotos: ["a.jpg"], receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
   // 有收据没填实际金额；有报价单没填报价金额
-  assert.deepEqual(completionGaps(wageJob({ workerBeforePhotos: ["b.jpg"], workerAfterPhotos: ["a.jpg"], receiptUrls: ["r.jpg"] })), ["actualAmount"]);
-  assert.deepEqual(completionGaps(wageJob({ workerBeforePhotos: ["b.jpg"], workerAfterPhotos: ["a.jpg"], quoteUrls: ["q.jpg"] })), ["quoteAmount"]);
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"] })), ["actualAmount"]);
+  assert.deepEqual(completionGaps(wageJob({ quoteUrls: ["q.jpg"] })), ["quoteAmount"]);
   // 内部员工：只要照片
   assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE", workerBeforePhotos: ["b.jpg"], workerAfterPhotos: ["a.jpg"] })), []);
   assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE" })), ["before", "after"]);

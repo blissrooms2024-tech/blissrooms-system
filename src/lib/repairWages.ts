@@ -53,17 +53,23 @@ export const GAP_LABELS: Record<Gap, { zh: string; en: string }> = {
 
 const positive = (n: number | null | undefined) => n != null && Number.isFinite(n) && n > 0;
 
+/** 外包的修前、修后照片一定要吗？暂时不强制（Chloe 12/12/2026：师傅的上传链接还打不开）。改回 true
+ *  就一定要。内部员工的照片一直都要。 */
+export const OUTSOURCED_PHOTOS_REQUIRED = false;
+
 /**
  * What's still missing before 「完成」/「完成（交去审核）」 can be pressed. Empty = ready.
  *  - 修前照片: the tenant's photos count; otherwise the repair person uploads one
- *  - 修后照片: always, uploaded by the repair person
- *  - 外包: a quotation or a receipt (or both); a quotation needs its amount, a receipt its actual amount
+ *  - 修后照片: uploaded by the repair person
+ *  - 外包: a quotation or a receipt (or both); a quotation needs its amount, a receipt its actual
+ *    amount. Photos only while OUTSOURCED_PHOTOS_REQUIRED is on (off for now).
  *  - 内部员工: photos only (no quotation / receipt)
  */
 export function completionGaps(j: WageJob): Gap[] {
   const out: Gap[] = [];
-  if (!hasTenantPhotos(j) && j.workerBeforePhotos.length === 0) out.push("before");
-  if (j.workerAfterPhotos.length === 0) out.push("after");
+  const photos = j.workerType !== "OUTSOURCED" || OUTSOURCED_PHOTOS_REQUIRED;
+  if (photos && !hasTenantPhotos(j) && j.workerBeforePhotos.length === 0) out.push("before");
+  if (photos && j.workerAfterPhotos.length === 0) out.push("after");
   if (j.workerType === "OUTSOURCED") {
     const quotes = j.quoteUrls.length > 0;
     const receipts = receiptsOf(j).length > 0;
