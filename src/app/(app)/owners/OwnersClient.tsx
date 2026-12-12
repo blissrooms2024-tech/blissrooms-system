@@ -55,10 +55,11 @@ export default function OwnersClient() {
         count={data.owners.length}
         subtitle={t("资料从每个单位的屋主资料拉过来；要改去 楼盘 → 单位资料", "Pulled from each unit's owner details; edit them on the unit")}
       />
-      <div className="grid grid-cols-3 gap-2">
+      {/* 2 across on a phone (the amounts stay on one line), 3 across on a computer. */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Stat k={t("每月付屋主（包租）", "Monthly owner rent")} v={fmtMoney(rent)} />
         <Stat k={t("屋主押金合计", "Owner deposits")} v={fmtMoney(dep)} />
-        <Stat k={t("快到期 / 已到期", "Expiring / ended")} v={String(soon)} warn={soon > 0} />
+        <Stat k={t("快到期 / 已到期", "Expiring / ended")} v={String(soon)} warn={soon > 0} wide />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <PillSwitch
@@ -143,11 +144,11 @@ function StatePill({ s }: { s: LeaseState }) {
   return <Pill tone={x.tone}>{t(x.zh, x.en)}</Pill>;
 }
 
-function Stat({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
+function Stat({ k, v, warn, wide }: { k: string; v: string; warn?: boolean; wide?: boolean }) {
   return (
-    <div className={`${CARD} !p-3`}>
+    <div className={`${CARD} !p-3 ${wide ? "col-span-2 sm:col-span-1" : ""}`}>
       <div className="text-[11px] text-gray-500">{k}</div>
-      <div className={`text-base font-bold ${warn ? "text-amber-700" : "text-gray-900"}`}>{v}</div>
+      <div className={`whitespace-nowrap text-base font-bold tabular-nums ${warn ? "text-amber-700" : "text-gray-900"}`}>{v}</div>
     </div>
   );
 }
