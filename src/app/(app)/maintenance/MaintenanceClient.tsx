@@ -15,6 +15,8 @@ import { readAsDataURL, isOversized } from "@/lib/imageUpload";
 import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 import { COMMON_AREA_CHOICE, maintenanceAreaLabel } from "@/lib/maintenanceArea";
 import FilePicker from "@/components/FilePicker";
+import { IconChevronRight } from "@/components/icons";
+import { payBlock } from "@/lib/repairWages";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -47,6 +49,10 @@ interface MaintenanceRow {
   contractorMemberCode: string | null;
   /** Phone of who's doing it (外包) — management only. */
   assigneePhone: string | null;
+  /** 师傅上传链接 is open (docs/RULES.md 第 31 条). */
+  hasUploadLink: boolean;
+  /** 付款单 that paid the wage (MNTyymmnn). */
+  wagePayoutCode: string | null;
 }
 
 interface PickContractor {
@@ -68,6 +74,15 @@ interface Worker {
 }
 
 const FLOW = ["SUBMITTED", "ACKNOWLEDGED", "IN_PROGRESS", "PENDING_REVIEW", "COMPLETED"];
+
+/** Folded-card status colour (docs/RULES.md 第 15 条): needs Admin now = red, waiting on the worker = amber, done = teal. */
+const STATUS_TONE: Record<string, string> = {
+  SUBMITTED: "bg-red-50 text-red-700",
+  ACKNOWLEDGED: "bg-amber-50 text-amber-800",
+  IN_PROGRESS: "bg-amber-50 text-amber-800",
+  PENDING_REVIEW: "bg-red-50 text-red-700",
+  COMPLETED: "bg-teal-50 text-teal-700",
+};
 
 const NEXT_ACTION: Record<string, { status: string; labelZh: string; labelEn: string; color: string } | undefined> = {
   SUBMITTED: { status: "ACKNOWLEDGED", labelZh: "受理", labelEn: "Accept", color: "bg-brand" },
@@ -117,6 +132,15 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   const [contractors, setContractors] = useState<PickContractor[]>([]);
   const [error, setError] = useState("");
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+  // Cards start folded so a phone shows several; tap one to open it, tap again to fold it.
+  const [openCards, setOpenCards] = useState<Set<string>>(() => new Set());
+  const toggleCard = (code: string) =>
+    setOpenCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
   const [draft, setDraft] = useState<Record<string, AssignDraft>>({});
   const [creating, setCreating] = useState(false);
   // 楼盘 → 单位号码 → 房间: every room, vacant ones too, plus 整个单位 / 公共区域
@@ -288,9 +312,26 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
     });
   }
 
-  async function uploadInvoice(r: MaintenanceRow, file: File) {
-    const dataUrl = await readAsDataURL(file);
-    await patchRequest(r.requestCode, { invoiceDataUrl: dataUrl });
+  /** 「WhatsApp 上传链接给师傅」 (docs/RULES.md 第 31 条): the job's link (the same one each time
+   * until 作废) to whoever it's assigned to. */
+  async function sendUploadLink(r: MaintenanceRow) {
+    const data = await fetch(`/api/maintenance/${r.requestCode}/upload-link`, { method: "POST" })
+      .then((res) => res.json())
+      .catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
+    if (!data.success) return toast.warning(data.message);
+    if (!data.hasPhone) toast.warning(t("维修工名单里没有这个人的电话，WhatsApp 里自己选人", "No phone on the worker list — pick the person in WhatsApp"));
+    const w = window.open(data.whatsapp, "_blank");
+    if (!w) window.location.href = data.whatsapp;
+    load();
+  }
+
+  async function voidUploadLink(r: MaintenanceRow) {
+    const data = await fetch(`/api/maintenance/${r.requestCode}/upload-link`, { method: "DELETE" })
+      .then((res) => res.json())
+      .catch(() => ({ success: false, message: t("系统出错，请稍后再试", "System error — please try again later") }));
+    if (data.success) toast.success(data.message);
+    else toast.warning(data.message);
+    load();
   }
 
   async function saveNote(r: MaintenanceRow) {
@@ -300,7 +341,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
 
   async function complete(r: MaintenanceRow) {
     const d = draftFor(r);
-    const cost = d.cost.trim() ? Number(d.cost) : undefined;
+    const cost = r.workerType !== "OUTSOURCED" && d.cost.trim() ? Number(d.cost) : undefined;
     // Completing the job records what's owed (the wage/invoice amount) — it does NOT pay it
     // out. The company might settle it days later (e.g. on payday), so "出钱" is its own
     // separate action below (payWorker), which is also the only place the matching Expense
@@ -315,15 +356,11 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
    * presses 审核通过 to close it — same two steps an in-house worker's own "完成" goes through. */
   async function markDone(r: MaintenanceRow) {
     const d = draftFor(r);
-    const cost = d.cost.trim() ? Number(d.cost) : undefined;
+    const cost = r.workerType !== "OUTSOURCED" && d.cost.trim() ? Number(d.cost) : undefined;
     await patchRequest(r.requestCode, {
       status: "PENDING_REVIEW",
       ...(cost !== undefined ? { cost } : {}),
     });
-  }
-
-  async function payWorker(r: MaintenanceRow) {
-    await patchRequest(r.requestCode, { markCostPaid: true });
   }
 
   function openEdit(r: MaintenanceRow) {
@@ -388,6 +425,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   if (error) return <div className="rounded-xl bg-white p-5 text-sm text-red-600 shadow-sm">{error}</div>;
 
   const open = items!.filter((r) => r.status !== "COMPLETED" && r.status !== "CANCELLED");
+  // 维修待出钱 (docs/RULES.md 第 31 条): 审核通过、有工钱、还没出钱 — paid by person in 报销 › 维修工钱.
+  const wagesToPay = items!.filter((r) => !payBlock(r)).length;
   const closed = items!.filter((r) => r.status === "COMPLETED" || r.status === "CANCELLED");
 
   const closedQ = closedSearch.trim().toLowerCase();
@@ -415,11 +454,30 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           <h3 className="text-base font-semibold text-brand">
             {t(`🔧 报修管理 — 处理中 (${open.length})`, `🔧 Maintenance Management — In Progress (${open.length})`)}
           </h3>
-          {canAct && (
-            <button onClick={openCreate} className="btn-primary text-sm">
-              ➕ {t("开报修", "New Request")}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {canAct && (
+              <Link
+                href="/claims?tab=wages"
+                className={`rounded-lg px-2.5 py-2 text-xs font-semibold ${wagesToPay ? "bg-amber-100 text-amber-800 hover:bg-amber-200" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+              >
+                {t(`维修待出钱 ${wagesToPay} · 去报销`, `Repairs to pay ${wagesToPay} · Claims`)}
+              </Link>
+            )}
+            {open.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setOpenCards(open.every((r) => openCards.has(r.requestCode)) ? new Set() : new Set(open.map((r) => r.requestCode)))}
+                className="rounded-lg px-2.5 py-2 text-xs font-semibold text-brand hover:bg-brand-light"
+              >
+                {open.every((r) => openCards.has(r.requestCode)) ? t("全部收起", "Fold all") : t("全部展开", "Open all")}
+              </button>
+            )}
+            {canAct && (
+              <button onClick={openCreate} className="btn-primary text-sm">
+                ➕ {t("开报修", "New Request")}
+              </button>
+            )}
+          </div>
         </div>
         {open.length === 0 && (
           <div className="py-8 text-center text-gray-400">{t("🎉 没有待处理的报修", "🎉 No pending maintenance requests")}</div>
@@ -428,8 +486,33 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           {open.map((r) => {
             const next = NEXT_ACTION[r.status];
             const d = draftFor(r);
+            const cardOpen = openCards.has(r.requestCode);
             return (
-              <div key={r.requestCode} className="rounded-lg border border-gray-200 p-3.5">
+              <div key={r.requestCode} className="rounded-lg border border-gray-200">
+                <button
+                  type="button"
+                  onClick={() => toggleCard(r.requestCode)}
+                  aria-expanded={cardOpen}
+                  className="flex w-full items-start gap-2 rounded-lg px-3.5 py-2.5 text-left hover:bg-gray-50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs text-gray-400">
+                      {r.requestCode} · {fmtDate(r.createdAt)}
+                      {r.photos.length > 0 && ` · 📷 ${r.photos.length}`}
+                      {r.assignedTo && ` · 🔧 ${r.assignedTo}`}
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm font-semibold text-gray-900">{r.title}</span>
+                    <span className="block truncate text-xs text-gray-600">
+                      <Where r={r} />
+                    </span>
+                  </span>
+                  <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_TONE[r.status] ?? "bg-gray-100 text-gray-600"}`}>
+                    {maintenanceStatusLabel(r.status, locale)}
+                  </span>
+                  <IconChevronRight size={18} className={`mt-0.5 shrink-0 text-gray-400 transition-transform ${cardOpen ? "-rotate-90" : "rotate-90"}`} />
+                </button>
+                {cardOpen && (
+                <div className="border-t border-gray-100 px-3.5 pb-3.5 pt-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-[220px] flex-1">
                     <div className="text-xs text-gray-400">
@@ -448,10 +531,7 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       <Where r={r} />
                     </div>
-                    <div className="mt-0.5 text-sm">
-                      <b>{r.title}</b>
-                    </div>
-                    {r.description && <div className="text-xs text-gray-500">{r.description}</div>}
+                    {r.description && <div className="text-xs text-gray-500 wrap-anywhere">{r.description}</div>}
                     {r.photos.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-2">
                         {r.photos.map((p, i) =>
@@ -667,23 +747,18 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       )}
                       {(r.status === "IN_PROGRESS" || r.status === "PENDING_REVIEW") && (
                         <>
-                          <input
-                            className="input w-[100px] text-xs"
-                            type="number"
-                            placeholder={t("费用 RM", "Cost RM")}
-                            value={d.cost}
-                            onChange={(e) => setDraftFor(r.requestCode, { cost: e.target.value })}
-                          />
-                          {d.workerType === "OUTSOURCED" && (
-                            <label className="cursor-pointer rounded-md bg-gray-100 px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-200">
-                              {t("📎 上传单据", "📎 Upload Invoice")}
-                              <input
-                                type="file"
-                                accept="image/*,application/pdf"
-                                className="hidden"
-                                onChange={(e) => e.target.files?.[0] && uploadInvoice(r, e.target.files[0])}
-                              />
-                            </label>
+                          {r.workerType === "OUTSOURCED" ? (
+                            <span className="text-xs text-gray-500">
+                              {t("工钱", "Wage")}：{r.cost != null ? fmt(r.cost) : "-"} · {t("在 报销 › 维修工钱 核对（照收据 / 报价）", "checked in Claims › Repair wages (per receipt / quotation)")}
+                            </span>
+                          ) : (
+                            <input
+                              className="input w-[100px] text-xs"
+                              type="number"
+                              placeholder={t("费用 RM", "Cost RM")}
+                              value={d.cost}
+                              onChange={(e) => setDraftFor(r.requestCode, { cost: e.target.value })}
+                            />
                           )}
                           {r.invoiceUrl && (
                             isPdfUrl(r.invoiceUrl) ? (
@@ -713,6 +788,21 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                           )}
                         </>
                       )}
+                      {r.workerType === "OUTSOURCED" && r.assignedTo && (
+                        <>
+                          <button onClick={() => sendUploadLink(r)} className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white">
+                            📲 {r.hasUploadLink ? t("WhatsApp 再发上传链接", "WhatsApp the upload link again") : t("WhatsApp 上传链接给师傅", "WhatsApp upload link to worker")}
+                          </button>
+                          {r.hasUploadLink && (
+                            <button onClick={() => voidUploadLink(r)} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600">
+                              {t("作废链接", "Void link")}
+                            </button>
+                          )}
+                          <Link href={`/claims?tab=wages&job=${r.requestCode}`} className="rounded-md bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand">
+                            {t("自己去报销上传", "Upload in Claims myself")}
+                          </Link>
+                        </>
+                      )}
                       <button
                         onClick={() => patchRequest(r.requestCode, { status: "CANCELLED" })}
                         className="rounded-md bg-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600"
@@ -733,6 +823,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                       </button>
                     </div>
                   </div>
+                )}
+                </div>
                 )}
               </div>
             );
@@ -814,13 +906,10 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                     <span className="text-gray-400"> · {fmtDate(r.resolvedAt ?? r.createdAt)}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {canAct && costUnpaid && (
-                      <button
-                        onClick={() => payWorker(r)}
-                        className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
-                      >
-                        💰 {t("出工钱", "Pay Worker")}
-                      </button>
+                    {r.wagePayoutCode && (
+                      <Link href={`/repair-vouchers/${r.wagePayoutCode}`} className="text-xs font-semibold text-brand underline">
+                        {r.wagePayoutCode}
+                      </Link>
                     )}
                     {canAct && (
                       <button

@@ -18,7 +18,7 @@ export function isPdfUrl(url: string) {
   }
 }
 
-/** Compresses a photo (PDFs go as they are) and uploads it; returns its private link. */
+/** Compresses (photos shrunk, PDFs turned into one compressed image — docs/RULES.md 第 29 条) and uploads it; returns its private link. */
 export async function uploadClaimFile(file: File): Promise<string> {
   const dataUrl = await readAsDataURL(file);
   const res = await fetch("/api/claims/receipt", {
@@ -50,4 +50,22 @@ export function FileThumb({ url, onView }: { url: string; onView: (u: string) =>
       <img src={url} alt="" className="h-full w-full object-cover" />
     </button>
   );
+}
+
+/** 维修工钱的报价单、收据 (docs/RULES.md 第 29、31 条): a PDF keeps every page (one image each);
+ * each is uploaded on its own. Returns their URLs in order. */
+export async function uploadWageFiles(file: File): Promise<string[]> {
+  const { readAsDataURLs } = await import("@/lib/imageUpload");
+  const out: string[] = [];
+  for (const dataUrl of await readAsDataURLs(file)) {
+    const res = await fetch("/api/claims/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataUrl }),
+    });
+    const data = await res.json().catch(() => ({ success: false, message: "上传失败" }));
+    if (!data.success) throw new Error(data.message || "上传失败");
+    out.push(data.url as string);
+  }
+  return out;
 }

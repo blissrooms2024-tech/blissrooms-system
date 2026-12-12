@@ -31,4 +31,11 @@ export const REPORT_DOC_STYLE = `
 .reportDoc .summary .total{display:flex;justify-content:space-between;padding:9px 10px;font-weight:800;font-size:14.5px;background:#eef1f7;color:#0f2a5c;border-top:2px solid #0f2a5c;border-radius:0 0 6px 6px;}
 .reportDoc .summary .total .neg{color:#dc2626;}
 .reportDoc .empty{padding:22px;text-align:center;color:#94a3b8;}
+@media screen and (max-width:640px){
+.reportDoc .hd{flex-wrap:wrap;}
+.reportDoc .hd .titleBlock{text-align:left;flex-shrink:1;}
+.reportDoc .summary{width:100%;}
+.reportDoc table{display:block;overflow-x:auto;}
+.reportDoc table td.num,.reportDoc table th.num{white-space:nowrap;}
+}
 `;

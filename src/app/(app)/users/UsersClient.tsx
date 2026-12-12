@@ -161,9 +161,9 @@ export default function UsersClient() {
             👥 {t("用户清单", "User List")}
             {users && ` (${filtered!.length}/${users.length})`}
           </h3>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <input
-              className="input w-[220px] text-sm"
+              className="input w-full text-sm sm:w-[220px]"
               placeholder={t("搜索姓名 / Email / 电话 / 房间号 / ID...", "Search name / Email / phone / Room / ID...")}
               value={q}
               onChange={(e) => setQ(e.target.value)}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/session";
-import { isBossUser } from "@/lib/roles";
+import { canApproveClaims } from "@/lib/claims";
 
 /** Red-dot counts for the Admin/Boss sidebar — every item here is a one-time action queue
  * (approve, review, activate), not an ongoing report, so a dot here means something new is
@@ -18,7 +18,7 @@ export async function GET() {
     prisma.payment.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.user.count({ where: { status: "PENDING" } }),
     // Claims a shareholder can act on (docs/RULES.md 第 17 条): to approve (own ones too) and to pay back.
-    isBossUser(user)
+    canApproveClaims(user)
       ? prisma.expenseClaim.count({
           where: { status: { in: ["PENDING", "APPROVED"] } },
         })

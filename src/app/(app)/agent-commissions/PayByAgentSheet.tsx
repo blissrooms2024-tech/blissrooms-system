@@ -1,5 +1,6 @@
 "use client";
 
+import PayCodeBox, { usePayCode } from "@/components/PayCodeBox";
 import { useMemo, useState } from "react";
 import Modal from "@/components/Modal";
 import FilePicker from "@/components/FilePicker";
@@ -62,6 +63,8 @@ export default function PayByAgentSheet({
   const [saving, setSaving] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
 
+  // The Receipt number for this payment — shown first, it goes in the bank transfer reference.
+  const payCode = usePayCode("commission", form.paidAt);
   const list = listFor(agentId);
   const chosen = list.filter((r) => ticked.has(r.contractCode));
   const total = payoutTotal(chosen.map((r) => r.commAmount));
@@ -90,7 +93,7 @@ export default function PayByAgentSheet({
       const res = await fetch("/api/commission-payouts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, contractCodes: chosen.map((r) => r.contractCode), ...form }),
+        body: JSON.stringify({ agentId, contractCodes: chosen.map((r) => r.contractCode), ...form, voucher: payCode.code ?? undefined }),
       });
       const d = await res.json();
       if (d.success) {
@@ -161,6 +164,7 @@ export default function PayByAgentSheet({
       )}
 
       <div className="space-y-3">
+        <PayCodeBox code={payCode.code} error={payCode.error} />
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
             <span className="mb-1 block text-sm text-gray-600">{t("付款日期", "Date paid")} *</span>
@@ -195,7 +199,7 @@ export default function PayByAgentSheet({
           )}
           {uploading && <div className="mt-1 text-xs text-gray-400">{t("上传中…", "Uploading…")}</div>}
         </div>
-        <button className="btn-primary w-full py-2.5" disabled={!chosen.length || !form.paidAt || uploading || saving} onClick={pay}>
+        <button className="btn-primary w-full py-2.5" disabled={!chosen.length || !form.paidAt || uploading || saving || !payCode.code} onClick={pay}>
           {saving
             ? t("处理中...", "Processing...")
             : t(`确认发放 ${chosen.length} 笔 · ${fmtMoney(total)}`, `Pay ${chosen.length} · ${fmtMoney(total)}`)}

@@ -61,6 +61,7 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/my-moveout", roles: ["TENANT"] },
   { prefix: "/worker", roles: ["WORKER"] },
   { prefix: "/claims", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] },
+  { prefix: "/claim-vouchers", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT", "WORKER", "PURCHASER", "RENOVATION"] },
   // 采购 and 新单位进度 (docs/RULES.md 第 23、24 条).
   { prefix: "/purchases", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
   { prefix: "/setups", roles: ["BOSS", "ADMIN", "PURCHASER", "RENOVATION"] },
@@ -80,6 +81,8 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/vacancy-update", roles: ["BOSS", "ADMIN"] },
   // 佣金 Receipt (docs/RULES.md 第 6 条): an Agent only opens their own (the API checks).
   { prefix: "/commission-receipts", roles: ["BOSS", "ADMIN", "ACCOUNTANT", "AGENT"] },
+  // 维修工钱付款单 — IC and bank inside (docs/RULES.md 第 31 条).
+  { prefix: "/repair-vouchers", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/contracts", roles: ["BOSS", "ADMIN", "AGENT"] },
 ];
 
@@ -117,7 +120,10 @@ export async function proxy(req: NextRequest) {
     pathname === "/apple-icon.png" ||
     pathname.startsWith("/icons/") ||
     // pdf.js worker — turns uploaded PDFs into a compressed image in the browser.
-    pathname === "/pdf.worker.min.mjs"
+    pathname === "/pdf.worker.min.mjs" ||
+    // 师傅上传链接 (docs/RULES.md 第 31 条): no login — the random code in the link is the key.
+    pathname.startsWith("/repair-upload/") ||
+    pathname.startsWith("/api/repair-upload/")
   ) {
     return NextResponse.next();
   }

@@ -9,6 +9,7 @@ import { TERMS } from "@/lib/contractContent";
 import { COMPANY } from "@/lib/config";
 // Emails name rooms by their Room code (PXC-2503-05), as every page does — docs/RULES.md 第 10 条.
 import { roomRefLabel, roomRefsFor } from "@/lib/roomRefServer";
+import { BOSS_USERS_WHERE } from "@/lib/roles";
 
 // English labels for email content — the in-app UI stays Chinese (see lib/config.ts), but
 // all outbound email is English-only.
@@ -1086,7 +1087,7 @@ export async function notifyClaimOwner(
   person: { name: string; email: string },
   outcome: ClaimOutcome,
   lines: ClaimMailLine[],
-  detail: { reason?: string; paidAt?: string; paidMethod?: string },
+  detail: { reason?: string; paidAt?: string; paidMethod?: string; voucher?: string },
   triggeredBy: string
 ) {
   const titles: Record<ClaimOutcome, string> = {
@@ -1099,7 +1100,7 @@ export async function notifyClaimOwner(
     approved: "下面的报销已经批准，等付款：",
     returned: "下面的报销被退回，请照原因改好后重新提交（编号不变）：",
     rejected: "下面的报销被拒绝：",
-    paid: `下面的报销已经付给你${detail.paidAt ? `（${esc(detail.paidAt)}${detail.paidMethod ? `，${esc(detail.paidMethod)}` : ""}）` : ""}：`,
+    paid: `下面的报销已经付给你${detail.paidAt ? `（${esc(detail.paidAt)}${detail.paidMethod ? `，${esc(detail.paidMethod)}` : ""}${detail.voucher ? `，付款单 ${esc(detail.voucher)}` : ""}）` : ""}：`,
   };
   const html = wrap(
     titles[outcome],
@@ -1216,4 +1217,25 @@ export async function notifyAgentCommissionPaid(
      <p><a href="${APP_URL}/commission-receipts/${encodeURIComponent(r.payoutCode)}" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">View Receipt</a></p>`
   );
   return send(agent.email, `Bliss Rooms — Commission paid RM${r.total.toFixed(2)} (${r.payoutCode})`, html, "CommissionPaid", r.payoutCode, triggeredBy);
+}
+
+/** 维修工钱 (docs/RULES.md 第 31 条): the receipt came in higher than the quotation. It's still
+ * recorded as the receipt says; every shareholder (isBossUser) is told by how much. */
+export async function notifyBossesRepairOverQuote(
+  r: { requestCode: string; roomCode: string; title: string; worker: string; quoteAmount: number; actualAmount: number },
+  triggeredBy: string
+) {
+  const bosses = await prisma.user.findMany({ where: { ...BOSS_USERS_WHERE, status: "ACTIVE" }, select: { name: true, email: true } });
+  const over = Math.round((r.actualAmount - r.quoteAmount) * 100) / 100;
+  const html = wrap(
+    "Repair Cost Over Quotation",
+    `<p>The receipt for repair <b>${esc(r.requestCode)}</b> is <b style="color:#b91c1c;">RM${over.toFixed(2)} more</b> than the quotation.</p>
+     <p>Room: <b>${esc(await roomRefLabel(r.roomCode))}</b><br/>Job: <b>${esc(r.title)}</b><br/>By: ${esc(r.worker || "-")}</p>
+     <p>Quotation: RM${r.quoteAmount.toFixed(2)}<br/>Receipt (actual): <b>RM${r.actualAmount.toFixed(2)}</b></p>
+     <p>The wage is recorded as the receipt says (RM${r.actualAmount.toFixed(2)}).</p>
+     <p><a href="${APP_URL}/claims?tab=wages&job=${encodeURIComponent(r.requestCode)}" style="background:#0b5394;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Check it</a></p>`
+  );
+  return Promise.all(
+    bosses.map((b) => send(b.email, `Bliss Rooms — ${r.requestCode} receipt RM${over.toFixed(2)} over quotation`, html, "RepairOverQuote", r.requestCode, triggeredBy))
+  );
 }

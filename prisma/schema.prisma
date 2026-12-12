@@ -626,12 +626,59 @@ model MaintenanceRequest {
   contractor         RepairContractor?       @relation(fields: [contractorId], references: [id], onDelete: SetNull)
   contractorMemberId String?
   contractorMember   RepairContractorMember? @relation(fields: [contractorMemberId], references: [id], onDelete: SetNull)
+  /// 维修工钱 (docs/RULES.md 第 31 条): 外包的报价单、收据 (photos, or every page of a PDF as its
+  /// own image), and the amounts written off them. The wage = the 实际金额 when there's a receipt,
+  /// else the 报价金额. The old single `invoiceUrl` counts as a receipt.
+  quoteUrls          Json      @default("[]")
+  receiptUrls        Json      @default("[]")
+  quoteAmount        Decimal?  @db.Decimal(10, 2)
+  actualAmount       Decimal?  @db.Decimal(10, 2)
+  /// 师傅上传链接: random, unguessable; null = no link (or 作废). Stops working once the job is
+  /// 审核通过 · 已完成 or cancelled.
+  uploadToken        String?   @unique
+  /// The 付款单 (RepairPayout.payoutCode, MNTyymmnn) that paid this wage.
+  wagePayoutCode     String?
 
   @@index([contractId])
   @@index([propertyId])
   @@index([status])
   @@index([assignedWorkerId])
   @@index([contractorId])
+  @@index([wagePayoutCode])
+}
+
+/// 维修工钱付款单 PAYMENT VOUCHER (docs/RULES.md 第 31 条): one transfer to one person (Contractor,
+/// its subcontractor / worker, or an in-house staff member) paying several repairs at once.
+/// Numbered MNT + yy + mm + nn by the payment date. Who was paid and their bank details are copied
+/// in when paid, so the voucher reads the same later. Its repairs point back via
+/// MaintenanceRequest.wagePayoutCode. No foreign keys: undo removes it cleanly.
+model RepairPayout {
+  id                String   @id @default(cuid())
+  payoutCode        String   @unique
+  /// STAFF (User) / CONTRACTOR (RepairContractor) / MEMBER (RepairContractorMember)
+  payeeKind         String
+  payeeId           String
+  payeeName         String
+  /// CTR-xxxx / CTW-xxxx / the staff member's user code.
+  payeeCode         String?
+  /// The Contractor a subcontractor / worker is under (or the Contractor itself).
+  contractorName    String?
+  phone             String?
+  icOrPassport      String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  paidAt            DateTime
+  total             Decimal  @db.Decimal(12, 2)
+  method            String?
+  /// Which company account it was paid from.
+  paidFrom          String?
+  createdById       String?
+  createdByName     String
+  createdAt         DateTime @default(now())
+
+  @@index([payeeId])
+  @@index([paidAt])
 }
 
 /// 维修工名单 — 外包 Contractor (docs/RULES.md 第 25 条). Named RepairContractor so it can't clash

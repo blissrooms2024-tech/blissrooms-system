@@ -14,11 +14,24 @@ import {
   isOwnClaim,
   isOwnUploadUrl,
   MAX_RECEIPTS_PER_CLAIM,
+  PAYEE_GAP_LABELS,
+  payeeBankGaps,
   statusAfterEdit,
   submitterCanEdit,
   type ClaimStatus,
 } from "@/lib/claims";
-import { approveClaim, expenseFields, once, payClaim, resolveClaimInput, tellApprovers, tellOwner, withHistory } from "@/lib/claimServer";
+import {
+  approveClaim,
+  expenseFields,
+  loadPayee,
+  once,
+  payClaim,
+  resolveClaimInput,
+  takeClaimVoucher,
+  tellApprovers,
+  tellOwner,
+  withHistory,
+} from "@/lib/claimServer";
 import { findSameReceipt } from "@/lib/receiptReader";
 import { withActivity } from "@/lib/activity";
 
@@ -36,6 +49,8 @@ const schema = z.discriminatedUnion("action", [
     paidFrom: z.string().trim().max(80).optional().default(""),
     paidRef: z.string().trim().max(80).optional().default(""),
     paidSlip: z.string().optional().default(""),
+    /** The 付款单 number the pay page showed (it goes in the bank transfer reference). */
+    voucher: z.string().trim().max(20).optional().default(""),
   }),
   /** A shareholder undoing a mistaken approval (before it's been paid back). */
   z.object({ action: z.literal("unapprove") }),
@@ -128,10 +143,19 @@ async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ cla
     const paidAt = new Date(`${body.paidAt}T00:00:00.000Z`);
     if (isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 24 * 3600 * 1000) return fail("付款日期不能是未来");
     if (body.paidSlip && !isOwnUploadUrl(body.paidSlip)) return fail("转账单文件无效，请重新上传");
-    const ok = await once((tx) => payClaim(tx, claim, by, { ...body, paidAt, payBatch: null }));
-    if (!ok) return fail(status === "PAID" ? "这笔已经记录付款了" : "要先批准才能记录付款", 409);
-    after(() => tellOwner(claim.submittedById, "paid", [claim], { paidAt: body.paidAt, paidMethod: body.paidMethod }, user.name));
-    return NextResponse.json({ success: true, message: `✅ 已记录付款给 ${claim.submittedByName}（${body.paidAt}）` });
+    if (status !== "APPROVED") return fail(status === "PAID" ? "这笔已经记录付款了" : "要先批准才能记录付款", 409);
+    // 付款单 (docs/RULES.md 第 17 条): one claim paid alone still gets one; it prints the account
+    // name and number, so both must be on file.
+    const payee = await loadPayee(claim.submittedById, claim.submittedByName);
+    const gaps = payeeBankGaps(payee);
+    if (gaps.length) return fail(`${payee.name} 还没有${gaps.map((g) => PAYEE_GAP_LABELS[g].zh).join("、")}，先在「用户」补好才能记录付款`);
+    const taken = await takeClaimVoucher(body.paidAt, body.voucher || null);
+    if (!taken.ok) return fail(taken.message, taken.status);
+    const payBatch = taken.code;
+    const ok = await once((tx) => payClaim(tx, claim, by, { ...body, paidAt, payBatch, payee }));
+    if (!ok) return fail("这笔刚刚已经记录付款了，请刷新", 409);
+    after(() => tellOwner(claim.submittedById, "paid", [claim], { paidAt: body.paidAt, paidMethod: body.paidMethod, voucher: payBatch }, user.name));
+    return NextResponse.json({ success: true, voucher: payBatch, message: `✅ 已记录付款给 ${claim.submittedByName}（${body.paidAt}）· 付款单 ${payBatch}` });
   }
 
   if (body.action === "unapprove") {

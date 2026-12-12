@@ -23,9 +23,11 @@ import { agentSeesExpiring, followUpDue, followUpError, followUpWarning, renewal
 import { digestOf } from "@/lib/todoText";
 import { autoLetterStageFor, letterDeadline, overdueRentLetter } from "@/lib/warningLetters";
 import { splitSlipMoney } from "@/lib/slipApproval";
+import { isCompressibleImage, isOversized, isPdf, MAX_PDF_BYTES, MAX_UPLOAD_BYTES } from "@/lib/imageUpload";
 import { incomeMonth, inIncomeRange } from "@/lib/incomeMonth";
 import { ADVANCE_METHOD } from "@/lib/rentSchedule";
 import { assigneeLabel, canManageTechnicians, cleanCarPlate, cleanCarPlates, cleanScope, missingInfo, waNumber } from "@/lib/technicians";
+import { OUTSOURCED_PHOTOS_REQUIRED, completionGaps, gapsText, overQuote, payBlock, payeeOf, paidDayError, receiptsOf, uploadLinkOpen, uploadSlotsFor, voucherCode, voucherPrefix, wageFromFiles, wagesTotal, canPayWages, canSeeWages } from "@/lib/repairWages";
 
 test("到期日：开始日 + 租期，推到月尾", () => {
   assert.equal(contractExpiry("2026-10-15", 12), "2027-10-31");
@@ -170,6 +172,10 @@ test("Agent 佣金：合约月数 ÷ 12 × 月租（房租 + 车位）", () => {
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-12-02" }), true);
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-30" }), false);
   assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-12-02", renewedFromContractId: "CT0001" }), false);
+  // 租约 1/12 开始、提早几天入住也算（Chloe 10/12/2026，CT-0091 入住 28/11）
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-28", commencementDate: "2026-12-01" }), true);
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: "2026-11-28", commencementDate: "2026-11-28" }), false);
+  assert.equal(autoCommissionApplies({ ...base, moveInDate: null, commencementDate: "2026-12-01" }), true);
 });
 
 test("押金 = 押金 + 水电押金 + 门卡押金（入住、Agent、佣金都一样）", () => {
@@ -678,10 +684,11 @@ test("楼盘页的「快到期」小点（管理层）：60 天内到期、还�
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   const c = await import("@/lib/claims");
   const boss = { sub: "u1", role: "BOSS" };
-  // Lai Yi Xuan（Admin + Boss + Agent）用 Boss 身份时才可以批；用 Admin 身份就不行
-  const yx = { sub: "u2", role: "BOSS" };
-  const yxAsAdmin = { sub: "u2", role: "ADMIN" };
-  const admin = { sub: "u3", role: "ADMIN" };
+  // 股东（账号有 Boss 身份）用 Boss 或 Admin 身份都可以批（Admin 身份 Chloe 12/12/2026 加）；只有 Admin 身份的账号不行
+  const yx = { sub: "u2", role: "BOSS", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const yxAsAdmin = { sub: "u2", role: "ADMIN", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const yxAsAgent = { sub: "u2", role: "AGENT", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const admin = { sub: "u3", role: "ADMIN", roles: ["ADMIN"] };
   const agent = { sub: "u4", role: "AGENT" };
   assert.equal(c.canSubmitClaims(agent), true);
   assert.equal(c.canSubmitClaims({ role: "WORKER" }), true);
@@ -693,9 +700,13 @@ test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(boss, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(admin, { submittedById: "u4" }), false);
-  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u4" }), false);
-  // 付款：股东都可以，包括自己的
+  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u4" }), true);
+  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u2" }), true);
+  assert.equal(c.canApproveClaim(yxAsAgent, { submittedById: "u4" }), false);
+  assert.equal(c.canApproveClaims({ role: "ADMIN" }), false); // 旧账号没有 roles：只算 Admin
+  // 付款：股东都可以（Boss 或 Admin 身份），包括自己的
   assert.equal(c.canPayClaim(yx), true);
+  assert.equal(c.canPayClaim(yxAsAdmin), true);
   assert.equal(c.canPayClaim(admin), false);
 });
 
@@ -740,6 +751,7 @@ test("会计：只能看和导出，自己可以报销，看得到全部报销�
   assert.equal(c.canSeeAllClaims(acc), true);
   assert.equal(c.canClaimForOthers(acc), false);
   assert.equal(c.canApproveClaims(acc), false);
+  assert.equal(c.canApproveClaims({ role: "ACCOUNTANT", roles: ["ACCOUNTANT", "BOSS"] }), false); // 用会计身份不能批
   assert.deepEqual(rolesOf({ role: "ACCOUNTANT", roles: ["ACCOUNTANT", "BOSS"] }), ["BOSS", "ACCOUNTANT"]);
   assert.deepEqual(normaliseRoles(["WORKER", "ACCOUNTANT"], "ACCOUNTANT"), { role: "ACCOUNTANT", roles: ["ACCOUNTANT", "WORKER"] });
   const { ROLE_HOME } = await import("@/lib/roleHome");
@@ -1103,8 +1115,8 @@ test("维修工名单：报修上记的名字 = Contractor · 那个人", () => 
 });
 
 test("维修工名单：缺什么资料", () => {
-  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountNumber: "1234" }), []);
-  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccount"]);
+  assert.deepEqual(missingInfo({ phone: "012", icOrPassport: "900101-14-1234", bankName: "Maybank", bankAccountName: "ALI BIN ABU", bankAccountNumber: "1234" }), []);
+  assert.deepEqual(missingInfo({ phone: " ", icOrPassport: null }), ["phone", "ic", "bankName", "bankAccountName", "bankAccount"]);
 });
 
 test("维修工名单：负责什么 — 去空白、不重复", () => {
@@ -1315,6 +1327,132 @@ test("佣金 Receipt：一次发放一张，合计到仙；户口只印最后 4 
   assert.equal(canPayCommissions({ role: "AGENT" }), false);
   assert.equal(canSeeAllReceipts({ role: "ACCOUNTANT" }), true);
   assert.equal(canSeeAllReceipts({ role: "AGENT" }), false);
+});
+
+test("第 29 条：上传照片、PDF 一律先压缩", () => {
+  const MB = 1024 * 1024;
+  const file = (name: string, type: string, size: number) => ({ name, type, size }) as unknown as File;
+  assert.equal(MAX_UPLOAD_BYTES, 3 * MB);
+  assert.equal(MAX_PDF_BYTES, 15 * MB);
+  // 照片会先压缩，再大也不挡
+  assert.equal(isCompressibleImage(file("a.jpg", "image/jpeg", 1)), true);
+  assert.equal(isCompressibleImage(file("a.heic", "image/heic", 1)), true);
+  assert.equal(isCompressibleImage(file("a.gif", "image/gif", 1)), false);
+  assert.equal(isOversized(file("phone.jpg", "image/jpeg", 20 * MB)), false);
+  // PDF 先变成压缩的图片：15MB 以下可以
+  assert.equal(isPdf(file("slip.PDF", "", 1)), true);
+  assert.equal(isOversized(file("slip.pdf", "application/pdf", 15 * MB)), false);
+  assert.equal(isOversized(file("slip.pdf", "application/pdf", 15 * MB + 1)), true);
+  // 其他文件：超过 3MB 不让上传
+  assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB)), false);
+  assert.equal(isOversized(file("a.xlsx", "application/vnd.ms-excel", 3 * MB + 1)), true);
+});
+
+// 第 31 条 — 维修工钱
+const wageJob = (o: Partial<Parameters<typeof completionGaps>[0]> = {}): Parameters<typeof completionGaps>[0] => ({
+  workerType: "OUTSOURCED",
+  photos: [],
+  workerBeforePhotos: [],
+  workerAfterPhotos: [],
+  quoteUrls: [],
+  receiptUrls: [],
+  invoiceUrl: null,
+  quoteAmount: null,
+  actualAmount: null,
+  ...o,
+});
+
+test("维修工钱：完成之前要齐 — 修前、修后照片，外包要报价单或收据和金额", () => {
+  // 外包的照片暂时不强制（Chloe 12/12/2026）：什么都没有 → 只差报价单或收据
+  assert.equal(OUTSOURCED_PHOTOS_REQUIRED, false);
+  assert.deepEqual(completionGaps(wageJob()), ["quoteOrReceipt"]);
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
+  // 租客报修有照片 → 修前照片不用再传
+  assert.deepEqual(completionGaps(wageJob({ photos: ["t.jpg"], workerAfterPhotos: ["a.jpg"], receiptUrls: ["r.jpg"], actualAmount: 120 })), []);
+  // 有收据没填实际金额；有报价单没填报价金额
+  assert.deepEqual(completionGaps(wageJob({ receiptUrls: ["r.jpg"] })), ["actualAmount"]);
+  assert.deepEqual(completionGaps(wageJob({ quoteUrls: ["q.jpg"] })), ["quoteAmount"]);
+  // 内部员工：只要照片
+  assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE", workerBeforePhotos: ["b.jpg"], workerAfterPhotos: ["a.jpg"] })), []);
+  assert.deepEqual(completionGaps(wageJob({ workerType: "IN_HOUSE" })), ["before", "after"]);
+  // 以前的单据当作收据
+  assert.deepEqual(receiptsOf({ receiptUrls: [], invoiceUrl: "old.jpg" }), ["old.jpg"]);
+  assert.deepEqual(completionGaps(wageJob({ photos: ["t.jpg"], workerAfterPhotos: ["a.jpg"], invoiceUrl: "old.jpg", actualAmount: 80 })), []);
+  assert.equal(gapsText(["after", "quoteAmount"]), "还差：修后照片、报价金额");
+});
+
+test("维修工钱：工钱 = 实际金额（有收据）；只有报价单 = 报价金额；比报价多多少", () => {
+  assert.deepEqual(wageFromFiles(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 320 })), { amount: 320, basis: "RECEIPT" });
+  assert.deepEqual(wageFromFiles(wageJob({ quoteUrls: ["q"], quoteAmount: 300 })), { amount: 300, basis: "QUOTE" });
+  assert.equal(wageFromFiles(wageJob()), null);
+  assert.equal(overQuote(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 320 })), 20);
+  assert.equal(overQuote(wageJob({ quoteUrls: ["q"], quoteAmount: 300, receiptUrls: ["r"], actualAmount: 280 })), 0);
+  assert.equal(overQuote(wageJob({ receiptUrls: ["r"], actualAmount: 320 })), 0);
+  assert.equal(wagesTotal([0.1, 0.2, 45]), 45.3);
+});
+
+test("维修工钱：付给报修指派的人", () => {
+  const base = { assignedWorkerId: null, contractorId: null, contractorMemberId: null };
+  assert.deepEqual(payeeOf({ ...base, workerType: "IN_HOUSE", assignedWorkerId: "u1" }), { kind: "STAFF", id: "u1" });
+  assert.deepEqual(payeeOf({ ...base, workerType: "OUTSOURCED", contractorId: "c1" }), { kind: "CONTRACTOR", id: "c1" });
+  assert.deepEqual(payeeOf({ ...base, workerType: "OUTSOURCED", contractorId: "c1", contractorMemberId: "m1" }), { kind: "MEMBER", id: "m1" });
+  // 手填名字（不在维修工名单）→ 不能出钱
+  assert.equal(payeeOf({ ...base, workerType: "OUTSOURCED" }), null);
+});
+
+test("维修工钱：审核通过的才能出钱；付款日期不能是还没到的日子", () => {
+  const done = { status: "COMPLETED", cost: 120, costPaidAt: null, wagePayoutCode: null };
+  assert.equal(payBlock(done), null);
+  assert.equal(payBlock({ ...done, status: "PENDING_REVIEW" }), "还没「审核通过 · 已完成」");
+  assert.equal(payBlock({ ...done, cost: 0 }), "没有工钱");
+  assert.equal(payBlock({ ...done, wagePayoutCode: "MNT261201" }), "已经出过钱了");
+  assert.equal(paidDayError("2026-12-11", "2026-12-11"), null);
+  assert.equal(paidDayError("2026-12-12", "2026-12-11"), "付款日期不能是还没到的日子");
+  assert.equal(paidDayError("12/11/2026", "2026-12-11"), "付款日期不对");
+});
+
+test("维修工钱：付款单编号 MNT + 年 + 月 + 第几张，按付款日期", () => {
+  assert.equal(voucherPrefix("2026-12-11"), "MNT2612");
+  assert.equal(voucherCode("2026-12-11", 1), "MNT261201");
+  assert.equal(voucherCode("2027-01-05", 12), "MNT270112");
+  assert.equal(voucherCode("2026-12-31", 100), "MNT2612100");
+});
+
+test("维修工钱：师傅上传链接 — 要传什么、什么时候失效、谁可以出钱", () => {
+  assert.deepEqual(uploadSlotsFor({ photos: [], workerType: "OUTSOURCED" }), ["after", "before", "quote", "receipt"]);
+  assert.deepEqual(uploadSlotsFor({ photos: ["t.jpg"], workerType: "OUTSOURCED" }), ["after", "quote", "receipt"]);
+  assert.equal(uploadLinkOpen("IN_PROGRESS"), true);
+  assert.equal(uploadLinkOpen("PENDING_REVIEW"), true);
+  assert.equal(uploadLinkOpen("COMPLETED"), false);
+  assert.equal(uploadLinkOpen("CANCELLED"), false);
+  assert.equal(canPayWages({ role: "ADMIN" }), true);
+  assert.equal(canPayWages({ role: "BOSS" }), true);
+  assert.equal(canPayWages({ role: "ACCOUNTANT" }), false);
+  assert.equal(canSeeWages({ role: "ACCOUNTANT" }), true);
+  assert.equal(canSeeWages({ role: "AGENT" }), false);
+});
+
+// ── 第 17 条：报销付款单 ECF、出钱之前先给编号（Chloe 12/12/2026） ─────────────────
+test("报销付款单：编号、收款人户口、出钱之前先给编号", async () => {
+  const c = await import("@/lib/claims");
+  const { seqOfPayCode } = await import("@/lib/payCode");
+  assert.equal(c.claimVoucherPrefix("2026-12-12"), "ECF2612");
+  assert.equal(c.claimVoucherCode("2026-12-12", 1), "ECF261201");
+  assert.equal(c.claimVoucherCode("2027-01-03", 3), "ECF270103");
+  assert.equal(c.isClaimVoucher("ECF261201"), true);
+  assert.equal(c.isClaimVoucher("PB-0001"), false); // 以前一起付的编号照旧
+  assert.equal(c.isClaimVoucher(null), false);
+  // 收款人的户口名字、户口号码一定要有
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: "TAN PHUI YIAN", bankAccountNumber: "1234567890" }), []);
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: " ", bankAccountNumber: null }), ["bankAccountName", "bankAccountNumber"]);
+  assert.deepEqual(c.payeeBankGaps({ bankAccountName: "ALI", bankAccountNumber: "" }), ["bankAccountNumber"]);
+  // 页面给的编号：只能用付款日期那个月的
+  assert.equal(seqOfPayCode("ECF261203", "ECF2612"), 3);
+  assert.equal(seqOfPayCode("ECF261203", "ECF2701"), null); // 改了付款日期的月份 → 要重新拿
+  assert.equal(seqOfPayCode("MNT261201", "MNT2612"), 1);
+  assert.equal(seqOfPayCode("ACC2612", "ACC2612"), null);
+  assert.equal(seqOfPayCode("ECF2612AB", "ECF2612"), null);
+  assert.equal(seqOfPayCode("", "ECF2612"), null);
 });
 
 // 第 30 条 屋主清单、公司付出去的押金

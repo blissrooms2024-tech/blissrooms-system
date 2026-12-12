@@ -54,7 +54,8 @@
 
 - 押金、水电押金只按房租算（**车位不算**）；预付租金 = 房租 + 车位
 - Agent 开新合同：按那间房的楼盘自动算好，金额不对 Agent 还是可以自己改（目的是少填错）
-- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样
+- 管理层首页的「报价」选了房间，也按那个楼盘的规则算（`quoteDefaultsFor`），报价和后来开的合同一定一样。押金、费用默认照楼盘，报价时可以自己改（门卡几套、Admin Fee…）；报价可以出 PDF 发给租客（英文，`buildQuotePdf`，`src/lib/quotePdf.ts`），金额跟 WhatsApp 文字同一套（`computeQuote`）；PDF 和文字都大字提醒「转账备注一定要写房号（Room code）」
+- **快速报价也开给 Agent**（Chloe 11/12/2026 定）：Agent「空房」页上面「快速报价」、每间房「报价」。Agent 只能报他看得到的房（空房 + 快到期，不含测试 / 装修中的单位，第 7、9、18 条，`getQuoteOptions({ forAgent: true })`），看不到别的 Agent 的名单
 - 只影响新开的合同；已经开好的合同不变；续约照旧（押金带过去）
 - 租期默认 12 个月（`CONTRACT_DEFAULT_RULES.tenureMonths`）
 - **租什么**：开新合同先选「只租房间」「房间 + 车位」「只租车位」。**只租车位** = 车位当作合同的房间（`Room.isCarpark`），收 **车位租金 + 押金 + Admin Fee + 门卡押**（`CARPARK_ONLY_ITEMS`，`src/lib/billBreakdown.ts`）：押金、Admin Fee 默认 0，要收就自己填；没有水电押、Pro-rata、水电项目；车位合同上的房租单不算欠（不罚、不提醒、不发警告信，`billsStillOwed`）；预付租金 = 1 个月车位租金；每月只开车位单，不开房租单（`monthlyRentJob`）；佣金照第 6 条（月租 = 车位租金）
@@ -105,7 +106,8 @@
   - 例：房租 RM750 + 车位 RM150，租 12 个月 → 佣金 RM900；6 个月 → RM450
   - 已经发了的佣金金额不变（发的时候就锁住了）
 - 月数 = 合约上的「租期」；没填才用第 1 条从日期算
-- 只有新租客的新合同（入住日 1/12/2026 或以后）自动算；公司开的、续约、旧合同导入的没有
+- 只有新租客的新合同自动算：**入住日或租约开始日，其中一个在 1/12/2026 或以后**（`autoCommissionApplies`；租约 1/12 开始、提早几天入住的也算，Chloe 10/12/2026 定）；公司开的、续约、旧合同导入的没有
+  - 例：入住 28/11、租约 1/12 开始（CT-0091）→ 算；入住、租约都在 11 月 → 不算
 - 租客做完入住检查 + 押金（第 4 条）全部付清，才变「待发」
 - 特别情况：在「Agent 佣金」页按「改金额」
 - 用户资料以前的「佣金率」不用了
@@ -134,6 +136,7 @@
 | 付款日期必填（不能是还没到的日子）；方式、户口、转账截图可不填 | — | |
 | 每一笔：锁金额、变「已发」、发放日期 = 付款日期、记在那张 Receipt 上（`Contract.commPayoutCode`）、自动记一笔 COMMISSION 支出（P&L 月份 = 付款日期的月份，备注写 Receipt 编号） | `payCommissions` | |
 | **Receipt 编号** = ACC + 年 2 位 + 月 2 位 + 那个月第几张 2 位，月份按付款日期；号码不会再用（撤销了也不收回） | `payoutCode` | 2026 年 12 月第 1 张 = ACC261201；2027 年 1 月第 3 张 = ACC270103 |
+| **发放之前先给编号**：发放页先显示这张 Receipt 的编号，银行转账 reference 写这个编号（以后对账）；按确认时就用这个编号，别人先用了就要重新开（Chloe 12/12/2026 定，跟报销第 17 条一样） | `usePayCode`、`takePayCode` | |
 | Receipt 写：编号、付款日期、付给谁（Agent 名字、银行、户口**只印最后 4 位**）、每一笔（合同、Room code、租期、月租、佣金）、合计、付款方式。打印照 Payslip 的格式 | `accountLast4`、`loadReceipt` | 户口 5123 4567 8901 → **** 8901 |
 | 发放后 email 给 Agent（有 Receipt 链接）；Agent 在「我的佣金」看自己的全部 Receipt；Boss / Admin / 会计看全部 | `notifyAgentCommissionPaid` | |
 | 「Agent 佣金」页最上面 **Payment Overview**：每个 Agent 一行（待发、等入住/押金、本月已发、今年已发），下面 Receipt 列表可以按 Agent、月份筛选 | — | |
@@ -273,6 +276,7 @@
 | **字体**：全部页面同一个 | `app-type` |
 | **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
 | **房间格子**（楼盘页，Chloe 9/12/2026 定）：一格一间房，颜色跟房间状态一样，每种再加一个记号，色弱的人也分得出：空房 = 实心红、已订 = 虚线框、维修中 = 斜线、储藏室 = 点线框、快到期 = 已出租的格子角落加琥珀色小点；车位是圆角的小格，空的车位一样是实心红。格子里的字 = Room code 的最后一段（05、CP1）。上面的筛选按钮同时是图例，按了只亮那一种；一个单位一整行可以按。电脑左边选楼盘，手机改成下拉选单 | `ROOM_CELL`（`src/lib/config.ts`）、`roomNo`（`src/lib/roomRef.ts`）、`src/app/(app)/units/UnitGrid.tsx` |
+| **手机上固定在下面的按钮条**（例如勾了之后的「一起批准」「一起付款」）：放在底部菜单上面，不能被底部菜单盖住（`bottom-[calc(3.3rem+env(safe-area-inset-bottom))]`，电脑 `md:bottom-0`）；页面最下面留空位，最后一张卡不会被挡住（Chloe 12/12/2026 定） | `ClaimsClient` 下面那条 |
 | 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
 
 新页面、改页面都照这个；要改版面先问 Chloe。
@@ -286,8 +290,8 @@
 | 身份有 8 种：Boss / Admin / 会计 Accountant / Agent / 租客 / Worker / 采购员 Purchaser / 装修部 Renovation。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
 | 谁设身份：Boss / Admin 在「用户」→ 编辑用户 / 加新用户，勾几个都可以（最少一个）。不能拿掉自己正在用的身份 | `normaliseRoles` | |
 | 登入：只有一个身份 → 直接进那个身份的首页；几个身份 → 先到「选身份」页（`/choose-role`），选了才进 | `signInRole` | |
-| **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批报销，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
-| **只有 Boss 可以做的事，一律用 `isBossUser(现在登入的人)` 检查** = 现在用的是 Boss 身份 | `isBossUser` | |
+| **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批采购，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
+| **只有 Boss 可以做的事，一律用 `isBossUser(现在登入的人)` 检查** = 现在用的是 Boss 身份。例外：报销批准、记录付款，股东用 Admin 身份也可以（第 17 条） | `isBossUser`、`canApproveClaims` | |
 | 「股东」名单（寄给所有 Boss 的 email、报销审批通知）= 账号有 Boss 身份的人，不管他现在用哪个身份 | `BOSS_USERS_WHERE`、`hasRole` | |
 | 谁可以当负责 Agent（签 Agent 那栏、拿佣金、进销售排行）= 账号有 Agent 身份的人。Agent 名单一律用 `isAgentUser` / `AGENT_USERS_WHERE`，不要自己写 `role: "AGENT"` | `isAgentUser`、`AGENT_USERS_WHERE` | |
 | **租客身份跟合同走**：谁成为合同的租客（开合同、续约），账号自动加上租客身份 | `ensureTenantRole`（`src/lib/tenantRole.ts`） | Agent 自己租一间房 → 他的账号多了「租客」，切换到租客看租约、账单 |
@@ -304,8 +308,8 @@
 |---|---|---|
 | 可以报销：Boss、Admin、会计、Agent、Worker、采购员、装修部（租客不行）；报销人 = 登入的人。会计看得到全部报销，但只能改自己的、不能代报 | `canSubmitClaims`、`canSeeAllClaims` | |
 | **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
-| **批准 / 退回修改 / 拒绝**：用 Boss 身份的人（`isBossUser`，第 16 条），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
-| **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
+| **批准 / 退回修改 / 拒绝**：股东（账号有 Boss 身份）用 **Boss 或 Admin 身份**都可以（Admin 身份 Chloe 12/12/2026 加）；账号没有 Boss 身份的 Admin 不行。**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaims`、`canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 用 Admin 身份也可以批，自己的也可以；只有 Admin 身份的账号不能批 |
+| **记录已付款**：股东都可以（Boss 或 Admin 身份，跟批准一样），包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
 | 状态：待审批 → （退回修改 / 已拒绝）→ 已批准·待付款 → 已付款 | `ClaimStatus` | |
 | 退回修改、拒绝一定要写原因；退回的改好重新提交，**编号不变**，回到待审批 | `statusAfterEdit` | CL-0005 退回 → 改好 → 还是 CL-0005，待审批 |
 | 提交人自己改：只在待审批、退回修改的时候 | `submitterCanEdit` | |
@@ -313,8 +317,12 @@
 | 已批准的改了**金额** → 回到待审批，已记的支出删掉，要重新批；改别的 → 支出跟着改 | `statusAfterEdit` | |
 | 撤回：待审批、退回修改、已拒绝的可以删（10 秒内可撤回）；已批准、已付款的不能删 | `canWithdraw` | |
 | **批准 = 记一笔支出**（有单位 → 那个单位；没有 → 公司开销），P&L 月份 = 单据日期的月份 | `approveClaim`、`claimPeriodMonth` | 30/11 吃的饭，2/12 才报 → 算 11 月 |
-| **一次提交多笔**：每笔有自己的单据、日期、单位、类别，各自一个编号；成功的照常提交，失败的留在表格显示原因可以重试；同一笔送两次不会变两笔（`clientKey`）；填的东西存在手机（草稿） | `MAX_CLAIMS_PER_BATCH` = 20 | |
-| **一起批准 / 按人一起付款**：只能选同一个人的；每笔还是各自处理（各自的支出、P&L 月份）；一起付的有同一个付款编号（PB-xxxx） | `oneSubmitter`、`claimsTotal` | |
+| **一次提交多笔**：每笔有自己的单据、日期、单位、类别，各自一个编号；成功的照常提交，失败的留在表格显示原因可以重试；同一笔送两次不会变两笔（`clientKey`）；填的东西存在手机（草稿）；提交成功的马上从草稿拿掉，已经在系统的（同一个 `clientKey`）打开报销页时也会从草稿拿掉（Chloe 12/12/2026） | `MAX_CLAIMS_PER_BATCH` = 20 | |
+| **一起批准 / 按人一起付款**：只能选同一个人的；每笔还是各自处理（各自的支出、P&L 月份）；一起付的同一张付款单（以前是 PB-xxxx，照旧） | `oneSubmitter`、`claimsTotal` | |
+| **付款单**（Chloe 12/12/2026 定）：每次记录付款（一笔或几笔一起）= 1 次转账 = 1 张付款单，编号 ECF + 年 2 位 + 月 2 位 + 那个月第几张 2 位，按付款日期；号码不再用（撤销也不收回） | `claimVoucherCode`、`claimVoucherPrefix`、`takeClaimVoucher` | 12/12/2026 第 1 张 = ECF261201 |
+| **出钱之前先给编号**：记录付款的页面先显示这次的编号，银行转账 reference 写这个编号（以后对账）；按确认时付款单就用这个编号。别人先用了那个编号 → 不能存，要关掉再打开拿新的编号（银行 reference 也要改）。维修工钱 MNT（第 31 条）、Agent 佣金 ACC（第 6 条）一样 | `usePayCode`、`takePayCode`（`src/lib/payCode.ts`、`src/lib/payCodeServer.ts`） | |
+| **收款人的银行户口名字、户口号码一定要有**（付款单要印）：没有的不能记录付款，先在「用户」补好；付款单记下付款那时候的名字、银行、户口名字、户口号码 | `payeeBankGaps`、`loadPayee` | |
+| 付款单（英文 PAYMENT VOUCHER）写：编号、付款日期、从哪个户口付、付给谁（名字、银行、户口名字、户口号码）、每笔报销（编号、日期、类别、单位 / Room code、店名、金额）、合计、付款方式、银行参考号码。可以打印、存 PDF；报销卡片上「付款单 ECF…」按了打开。Boss / Admin / 会计看全部，收款人看自己的 | `/claim-vouchers/[code]`、`ClaimVoucherDocument`、`loadClaimVoucher` | |
 | 可能重复：同一张单据（单号，或 店名 + 日期 + 金额），或**同一个人 + 同一天 + 同金额** → 先提醒，确定才提交 | `findSameReceipt`、`sameDaySameAmount` | |
 | 类别：维修、清洁、水费、电费、WiFi、招待、员工餐、交通、办公用品、其他（五金店的灯泡、工具算维修） | `CLAIM_CATEGORIES` | |
 | 单据照片一定要有；日期、类别不预设（「— 请选择 —」），一定要自己选或从单据读出来 | — | |
@@ -379,8 +387,8 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 报修步骤：已提交 → 已受理 → 处理中 → **完成（待审核）→ 审核通过（已完成）**。员工师傅自己按「完成」；外包的由 Admin 在报修页按「完成（交去审核）」，检查好再按「审核通过 · 已完成」（5/12/2026 定） | `PATCH /api/maintenance/[id]` 的 `status` | |
 | 租客自己报修照旧：一定是自己合同的房间 | — | |
 | **记下谁开的**：每张报修记下开单的账号和用的身份（哪一个 Admin、租客、Agent），报修页卡片显示「开单：名字（身份）」。以前的报修从活动记录补上，找不到的显示「不知道（旧的报修）」（Chloe 8/12/2026 定） | `MaintenanceRequest.createdByName` | 开单：Tan Phui Yian（Admin） |
-| **工钱什么时候算支出（像报销）**：报修「审核通过 · 已完成」、填了工钱，就记一笔维修支出到那个单位，**P&L 月份 = 完成那个月**，还没「出工钱」也算（支出明细写「待出钱」）；按「出工钱」只是记下付了（写「已出钱 日期」），不会再算一次。还没出钱之前改工钱、改单位、重新打开、取消、删除，支出跟着改或拿掉；出了钱就固定（工钱也不能改）。以前完成了还没记的，打开报修页（或每天系统跑）自动补上。还没完成就先出钱的，照旧算出钱那个月（Chloe 10/12/2026 定） | `maintenanceExpensePlan`、`syncMaintenanceExpense`（`src/lib/maintenanceExpense.ts`） | MR-0021 6/12 完成、工钱 RM15、还没出钱 → 12 月支出 RM15（待出钱） |
-| **报销页「维修工钱」分页**：列出算了支出的报修工钱（待出钱的排前面），每张写报修编号、单位、做什么、师傅、工钱、完成日期、P&L 月份、出钱日期；上面一格「维修待出钱」合计。Boss / Admin / 会计看得到，只有 Admin 可以在那里按「出工钱」（跟报修页的同一个） | `GET /api/claims/maintenance-wages` | |
+| **工钱什么时候算支出（像报销）**：报修「审核通过 · 已完成」、填了工钱，就记一笔维修支出到那个单位，**P&L 月份 = 完成那个月**，还没「出工钱」也算（支出明细写「待出钱」）；按「出工钱」只是记下付了（写「已出钱 日期」），不会再算一次。还没出钱之前改工钱、改单位、重新打开、取消、删除，支出跟着改或拿掉；出了钱就固定（工钱也不能改）。以前完成了还没记的，打开报修页（或每天系统跑）自动补上。还没完成就先出钱的，照旧算出钱那个月（Chloe 10/12/2026 定） | `maintenanceExpensePlan`、`syncMaintenanceExpense`（`src/lib/maintenanceExpense.ts`） | MR-0021 6/12 完成、工钱 RM15、还没出钱 → 12 月支出 RM15（待出钱）；出钱之后支出写「已出钱 日期 (MNT261201)」 |
+| **报销页「维修工钱」分页**：外包待核对、待出钱（一个收钱的人一行）、付款单、全部工钱（待出钱的排前面，每张写报修编号、单位、做什么、师傅、工钱、完成日期、P&L 月份、出钱日期和付款单）；上面一格「维修待出钱」合计。Boss / Admin / 会计看得到；**Boss、Admin 可以出钱**（按人出工钱，第 31 条；会计只看）。报修页的「出工钱」也是走这个，只付一张也有付款单 | `GET /api/claims/maintenance-wages`、`POST /api/repair-payouts` | |
 | 会计导出的「维修工钱」那一页照旧按付款日期（给师傅的钱、Payslip 用），支出明细、P&L 按完成那个月 | — | |
 
 ## 22. 共用电表怎么分（抄表开单）— `src/lib/utilitySplit.ts`（`splitUsage`、`sharedPayers`）、`src/lib/utilityBilling.ts`（`getTenancies`）
@@ -445,7 +453,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | **外包** = Contractor（公司 / 承包商，编号 CTR-xxxx），下面可以有**分包商**和**工人**（编号 CTW-xxxx），每个人各自的电话、IC、银行、负责什么。资料库表叫 `RepairContractor`、`RepairContractorMember`，跟 PR #57 维修工单的「师傅资料库」`Contractor` 分开 | `RepairContractor`、`RepairContractorMember` | Anson → 分包商：冷气师傅 A；工人：Ali |
 | Contractor 名字不能重复（大小写当一样） | — | |
 | 不再合作：用「停用」（报修指派不列出，名单里勾「显示已停用」还看得到）；删除会连下面的人一起删，10 秒内可撤回，以前的报修照样留着名字 | — | |
-| 电话、IC、银行一定要有吗？不一定（可以之后补），缺的显示琥珀色「缺：…」，付钱之前补齐 | `missingInfo` | |
+| 电话、IC、银行、户口名字、户口号码一定要有吗？不一定（可以之后补），缺的显示琥珀色「缺：…」；**出维修工钱之前一定要齐**，不齐不能出（第 31 条） | `missingInfo` | |
 | 「负责什么」：常用的按一下（冷气、水喉、电工、隔间 / 装修、油漆…），没有的自己打；名单可以按工种筛选 | `REPAIR_SCOPES`、`cleanScope` | |
 | **车牌**：每个人都可以记（Contractor、分包商、工人、内部员工），一个人可以有几个，按「+ 加车牌」加，可以删。去公寓做工申请 permit、登记停车用，只有 Boss / Admin 看得到（跟 IC、银行一样）。卡片上显示，搜索框也搜得到（Chloe 9/12/2026 要的） | `cleanCarPlate`、`cleanCarPlates` | |
 | 车牌统一写法：大写、去掉空格和横线；同一个人重复的只存一次 | `cleanCarPlates` | `wrf 8100`、`WRF-8100` → `WRF8100` |
@@ -508,6 +516,20 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 房间那行 = 房号 + 房型（没写 Room 自动加）+ 有冷气加 with AC + 房租；车位 = Carpark + 车位号 + 车位租金（车位租金是 0 就用房租那栏，「加房间」加的车位租金存在那里） | `roomText`、`roomLine` | 03 Single Room with AC RM600 |
 | 楼盘发出去的名字（不填 = 上面的统一名字）、Google Maps 链接、单位写在 LVL 后面的字（例：Mix Race Male Unit）在页面的「设定」改（Boss / Admin）；名字和链接跟着楼盘（`VacancyListing.key`），不是跟着系统里的楼盘资料 | `PUT /api/vacancy-update` | |
 
+## 29. 上传照片、PDF 一律先压缩 — `src/lib/imageUpload.ts`（`readAsDataURL`、`readAsDataURLs`、`compressImage`、`isOversized`）、`src/lib/pdfCompress.ts`（`pdfToJpeg`、`pdfPagesToJpegs`）
+
+系统里每一个上传照片、PDF 的地方（交易单、IC、合约、报修、报销、采购、新单位进度、抄表、佣金付款截图…），**在手机 / 电脑上先压缩才上传**，用的人不用自己压缩（Chloe 11/12/2026 定）。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 上传文件一律用 `readAsDataURL`（报销、采购那种拿链接的用 `uploadClaimFile`，里面也是它），不要自己读文件直接上传 | `readAsDataURL` | |
+| 照片：转成 JPEG，最长边最多 1600px，一步步压到 500KB 以下（最小缩到 1024px）；本来就 300KB 以下、又不超过 1600px 的照片不动 | `compressImage` | 手机照片 3–5MB → 大约 200–500KB |
+| PDF：最多前 3 页，变成 1 张压缩的图片（一页接一页）；压缩前最大 15MB；有密码、坏掉、读不到的 PDF：3MB 以下照原本上传，再大就请他截图 | `pdfToJpeg`、`MAX_PDF_BYTES` | 银行转账 PDF 2MB → 大约 150–400KB |
+| 不是照片、不是 PDF 的文件：超过 3MB 不让上传 | `isOversized`、`MAX_UPLOAD_BYTES` | |
+| 例外：公司印章要透明背景（PNG），压了会变白底，所以照原本上传，最大 3MB；旧合同导入的 Excel / CSV 不是照片，不用压缩 | — | |
+| 新页面要上传文件：一定用上面的函数，不要另外写；要例外先问 Chloe，写进这一条 | — | |
+| **维修工钱的报价单、收据**（第 31 条）：PDF **每一页都留**，每页压缩成一张图（不是只留前 3 页），最多 30 页；照片照上面压缩。师傅上传链接、报销 › 维修工钱 都用它 | `readAsDataURLs`、`pdfPagesToJpegs`、`MAX_ALL_PAGES` | 收据 PDF 4 页 → 4 张图 |
+
 ## 30. 屋主清单、公司付出去的押金 — `src/lib/ownerLedger.ts`（`groupOwners`、`leaseState`、`depositBackOn`、`depositTotals`）、`src/lib/ownerLedgerServer.ts`、`/owners`、`/deposits-out`
 
 只看、不另外存：资料全部从单位拉过来（屋主名字、屋主押金在「编辑单位」；电话、收租人、租约日期、续约通知期在「单位资料」；门卡押金在「单位资料 → 门卡」；水电 / WiFi 押金在「单位资料 → 水电网户口」）。Chloe 9/12/2026 定。
@@ -522,3 +544,54 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 几时拿回来：水电 / WiFi 有合约到期日用它，没有就用屋主租约结束日；门卡、屋主押金用屋主租约结束日 | `depositBackOn` | |
 | 合计：总共、每一类、已到期应该拿回来的 | `depositTotals` | |
 | 谁：屋主清单 Boss / Admin；押金清单 Boss / Admin / 会计（只看） | `canSeeOwners`、`canSeeDepositsOut` | |
+
+## 31. 维修工钱：完成要齐、师傅上传链接、按人出工钱、付款单 — `src/lib/repairWages.ts`（规则）、`src/lib/repairWagesServer.ts`（`loadWageBoard`、`payRepairWages`、`loadVoucher`）
+
+Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成那个月），会计导出照旧按付款日期。
+
+**完成之前要齐**（按「完成」「完成（交去审核）」时检查，不齐不能按，系统列出还差什么）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 修前照片：租客报修有照片就用租客的；没有 → 维修的人上传 | `completionGaps`、`hasTenantPhotos` | |
+| 修后照片：一定要，维修的人上传 | `completionGaps` | |
+| **外包的修前、修后照片暂时不强制**（师傅的上传链接还打不开，Chloe 12/12/2026 定）：有就传，没有也可以完成；要改回一定要，把 `OUTSOURCED_PHOTOS_REQUIRED` 改成 true | `OUTSOURCED_PHOTOS_REQUIRED` | |
+| 外包：报价单、收据最少 1 样；有报价单要填报价金额，有收据要填实际金额 | `completionGaps` | 只有收据、没填实际金额 → 「还差：实际金额（收据上的）」 |
+| 内部员工（IN_HOUSE）：不用报价单、收据，照片一样要 | `completionGaps` | |
+| 已经完成（待审核 / 审核通过）的旧报修不用补；以前的单据（`invoiceUrl`）当作收据 | `receiptsOf` | |
+
+**师傅上传链接**（外包，不用登入）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 一张报修一个链接，随机码（猜不到）；报修页按「WhatsApp 上传链接给师傅」，发给指派的人（维修工名单的电话）；再按一次是同一个链接 | `POST /api/maintenance/[id]/upload-link`、`newUploadToken` | |
+| 上传：修后照片、修前照片（租客有就不用）、报价单、收据（分开传），每样可以几张照片或 PDF（最多 30 个） | `uploadSlotsFor`、`MAX_FILES_PER_SLOT` | |
+| 上传前压缩（第 29 条）；报价单、收据的 PDF 每一页都留 | `readAsDataURLs` | |
+| 页面只有：报修编号、Room code、做什么、楼盘和单位、指派给谁。没有租客名字、电话；师傅不填金额 | `GET /api/repair-upload/[token]` | |
+| 报修「审核通过 · 已完成」（或取消）后链接失效；Admin 可以重发、作废（作废了再发 = 新的链接） | `uploadLinkOpen`、`DELETE …/upload-link` | |
+| Admin 也可以自己上传：报修页按「自己去报销上传」→ 到 报销 › 维修工钱，那张报修已经打开 | — | |
+
+**Admin 核对**（报销 › 维修工钱）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 师傅传的文件自动出现，Admin 可以加、换、拿掉 | `PATCH /api/maintenance/[id]/wage-files` | |
+| 工钱 = 实际金额（有收据）；只有报价单 = 报价金额 | `wageFromFiles` | 报价 RM300、收据 RM320 → 工钱 RM320 |
+| 两样都有、实际比报价多：照记，红色写多多少，email 全部股东（金额改了再寄） | `overQuote`、`notifyBossesRepairOverQuote` | 多 RM20 |
+| 齐了按「存好 · 完成（交去审核）」，之后照旧在报修页「审核通过 · 已完成」 | — | |
+
+**按人出工钱 + 付款单**（照第 6 条 Agent 佣金「按人发放 + Receipt」那一套）
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| 付给谁 = 报修指派给谁：Contractor 自己做 → Contractor；下面的分包商 / 工人 → 那个人；内部 → 那个员工。手填名字（不在维修工名单）的不能出，先加进名单再重新指派 | `payeeOf` | Anson Renovation · Ali → 付给 Ali |
+| 「维修工钱」分页：审核通过的才进「待出钱」，一个收钱的人一行（几张报修、合计） | `payBlock`、`loadWageBoard` | |
+| 收钱的人缺电话、IC / Passport、银行、户口名字、户口号码 → 不能出，写缺什么，去维修工名单补 | `missingInfo`（第 25 条） | |
+| 选一个人 → 勾他的报修（默认全部）→ 填付款日期（不能是还没到的日子）、哪个户口付 → 一次出钱 = 1 次转账 = 1 张付款单 | `paidDayError`、`payRepairWages` | |
+| 报修页不再一张一张「出工钱」：上面一个「维修待出钱 n · 去报销」按钮（n = 审核通过、有工钱、还没出钱的张数），按了到 报销 › 维修工钱（Chloe 12/12/2026 定） | `payBlock` | |
+| 谁可以出：Boss、Admin；会计只看 | `canPayWages`、`canSeeWages` | |
+| 出了钱：报修记已出钱（付款日期）、工钱不能改；支出（第 21 条）写「已出钱 日期 (MNT…)」，不会再算一次 | `syncMaintenanceExpense` | |
+| 编号 MNT + 年 2 位 + 月 2 位 + 那个月第几张 2 位，按付款日期；号码不再用（撤销也不收回） | `voucherCode`、`voucherPrefix` | 11/12/2026 第 1 张 → MNT261201 |
+| **出钱之前先给编号**：出钱页先显示这张付款单的编号，银行转账 reference 写这个编号（以后对账）；按确认时就用这个编号，别人先用了就要重新开（Chloe 12/12/2026 定，跟报销第 17 条一样） | `usePayCode`、`takePayCode` | |
+| 付款单（英文 PAYMENT VOUCHER）：编号、付款日期、哪个户口付；付给谁（名字、Contractor、编号、IC / Passport、银行、户口名字、户口号码，出钱那时候的资料）；每张报修（报修编号、Room code、做什么、照收据 / 照报价、金额）；合计、付款方式；写「照片、报价单 / 收据存在系统」「系统生成，不用签名」。可以打印、存 PDF。Boss / Admin / 会计看得到 | `/repair-vouchers/[code]`、`RepairVoucherDocument` | |
+| 撤销：Boss / Admin 在活动记录按「恢复」，回到待出钱 | — | |

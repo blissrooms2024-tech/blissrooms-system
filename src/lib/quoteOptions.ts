@@ -1,12 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { AGENT_USERS_WHERE } from "@/lib/agents";
+import { AGENT_VISIBLE_ROOM } from "@/lib/unitStatus";
+import { expiringRoomDates } from "@/lib/renewalFollowUpServer";
 
-/** Rooms, vacant carparks and agents for the quick-quote form (Boss/Admin home page). */
-export async function getQuoteOptions() {
+/** Rooms, vacant carparks and agents for the quick-quote form — Boss/Admin home page, and an
+ * Agent's 空房 page (forAgent): then only the rooms that page shows them (空房 + 快到期, never a
+ * test or 装修中 unit — docs/RULES.md 第 7、9、18 条) and no list of other agents. */
+export async function getQuoteOptions(opts: { forAgent?: boolean } = {}) {
   const activeProperty = { OR: [{ propertyId: null }, { property: { OR: [{ status: null }, { status: { not: "Inactive" } }] } }] };
+  const agentRooms = opts.forAgent
+    ? [{ OR: [{ status: "VACANT" as const }, { id: { in: [...(await expiringRoomDates()).keys()] } }] }, AGENT_VISIBLE_ROOM]
+    : [];
   const [rooms, carparks, agents] = await Promise.all([
     prisma.room.findMany({
-      where: { isCarpark: false, status: { not: "STORE" }, ...activeProperty },
+      where: { isCarpark: false, status: { not: "STORE" }, AND: [activeProperty, ...agentRooms] },
       select: {
         roomCode: true,
         propertyId: true,
@@ -20,15 +27,17 @@ export async function getQuoteOptions() {
       orderBy: { roomCode: "asc" },
     }),
     prisma.room.findMany({
-      where: { isCarpark: true, status: "VACANT", ...activeProperty },
+      where: { isCarpark: true, status: "VACANT", AND: [activeProperty, ...(opts.forAgent ? [AGENT_VISIBLE_ROOM] : [])] },
       select: { roomCode: true, propertyId: true, roomRental: true, carparkRental: true, carparkLotNumber: true },
       orderBy: { roomCode: "asc" },
     }),
-    prisma.user.findMany({
-      where: { ...AGENT_USERS_WHERE, status: "ACTIVE" },
-      select: { name: true, phone: true },
-      orderBy: { name: "asc" },
-    }),
+    opts.forAgent
+      ? Promise.resolve([] as { name: string; phone: string | null }[])
+      : prisma.user.findMany({
+          where: { ...AGENT_USERS_WHERE, status: "ACTIVE" },
+          select: { name: true, phone: true },
+          orderBy: { name: "asc" },
+        }),
   ]);
   return {
     rooms: rooms.map((r) => ({

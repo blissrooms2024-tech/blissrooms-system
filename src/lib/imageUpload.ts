@@ -1,5 +1,5 @@
 /**
- * Client-side upload helpers. Every photo picked or taken on a phone is shrunk in the browser
+ * Client-side upload helpers (docs/RULES.md 第 29 条). Every photo picked or taken on a phone is shrunk in the browser
  * before it's sent, so nobody has to remember to compress anything themselves:
  *  - longest side capped at MAX_DIMENSION px (plenty to read an IC, receipt or bank slip)
  *  - re-encoded as JPEG, stepping quality/size down until it's under TARGET_BYTES
@@ -134,4 +134,20 @@ export async function readAsDataURL(file: File): Promise<string> {
     return fileToDataURL(file);
   }
   return fileToDataURL(await compressImage(file));
+}
+
+/**
+ * Like readAsDataURL, but a PDF keeps **every** page, each its own compressed image — for 维修工钱的
+ * 报价单、收据 (docs/RULES.md 第 29、31 条). Photos give one. A PDF that can't be read is sent as it is
+ * if it's small enough, otherwise this throws.
+ */
+export async function readAsDataURLs(file: File): Promise<string[]> {
+  if (isPdf(file)) {
+    const { pdfPagesToJpegs } = await import("./pdfCompress");
+    const pages = await pdfPagesToJpegs(file);
+    if (pages) return Promise.all(pages.map(fileToDataURL));
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error("PDF 太大又不能压缩，请截图上传 / PDF too large — please upload a screenshot");
+    return [await fileToDataURL(file)];
+  }
+  return [await fileToDataURL(await compressImage(file))];
 }
