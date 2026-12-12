@@ -684,10 +684,11 @@ test("楼盘页的「快到期」小点（管理层）：60 天内到期、还�
 test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   const c = await import("@/lib/claims");
   const boss = { sub: "u1", role: "BOSS" };
-  // Lai Yi Xuan（Admin + Boss + Agent）用 Boss 身份时才可以批；用 Admin 身份就不行
-  const yx = { sub: "u2", role: "BOSS" };
-  const yxAsAdmin = { sub: "u2", role: "ADMIN" };
-  const admin = { sub: "u3", role: "ADMIN" };
+  // 股东（账号有 Boss 身份）用 Boss 或 Admin 身份都可以批（Admin 身份 Chloe 12/12/2026 加）；只有 Admin 身份的账号不行
+  const yx = { sub: "u2", role: "BOSS", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const yxAsAdmin = { sub: "u2", role: "ADMIN", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const yxAsAgent = { sub: "u2", role: "AGENT", roles: ["BOSS", "ADMIN", "AGENT"] };
+  const admin = { sub: "u3", role: "ADMIN", roles: ["ADMIN"] };
   const agent = { sub: "u4", role: "AGENT" };
   assert.equal(c.canSubmitClaims(agent), true);
   assert.equal(c.canSubmitClaims({ role: "WORKER" }), true);
@@ -699,9 +700,13 @@ test("报销：谁报、谁批、谁付（第 17 条）", async () => {
   assert.equal(c.canApproveClaim(yx, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(boss, { submittedById: "u2" }), true);
   assert.equal(c.canApproveClaim(admin, { submittedById: "u4" }), false);
-  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u4" }), false);
-  // 付款：股东都可以，包括自己的
+  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u4" }), true);
+  assert.equal(c.canApproveClaim(yxAsAdmin, { submittedById: "u2" }), true);
+  assert.equal(c.canApproveClaim(yxAsAgent, { submittedById: "u4" }), false);
+  assert.equal(c.canApproveClaims({ role: "ADMIN" }), false); // 旧账号没有 roles：只算 Admin
+  // 付款：股东都可以（Boss 或 Admin 身份），包括自己的
   assert.equal(c.canPayClaim(yx), true);
+  assert.equal(c.canPayClaim(yxAsAdmin), true);
   assert.equal(c.canPayClaim(admin), false);
 });
 
@@ -746,6 +751,7 @@ test("会计：只能看和导出，自己可以报销，看得到全部报销�
   assert.equal(c.canSeeAllClaims(acc), true);
   assert.equal(c.canClaimForOthers(acc), false);
   assert.equal(c.canApproveClaims(acc), false);
+  assert.equal(c.canApproveClaims({ role: "ACCOUNTANT", roles: ["ACCOUNTANT", "BOSS"] }), false); // 用会计身份不能批
   assert.deepEqual(rolesOf({ role: "ACCOUNTANT", roles: ["ACCOUNTANT", "BOSS"] }), ["BOSS", "ACCOUNTANT"]);
   assert.deepEqual(normaliseRoles(["WORKER", "ACCOUNTANT"], "ACCOUNTANT"), { role: "ACCOUNTANT", roles: ["ACCOUNTANT", "WORKER"] });
   const { ROLE_HOME } = await import("@/lib/roleHome");

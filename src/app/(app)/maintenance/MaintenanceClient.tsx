@@ -16,6 +16,7 @@ import RoomRef, { UnitRef, useCodeText } from "@/components/RoomRef";
 import { COMMON_AREA_CHOICE, maintenanceAreaLabel } from "@/lib/maintenanceArea";
 import FilePicker from "@/components/FilePicker";
 import { IconChevronRight } from "@/components/icons";
+import { payBlock } from "@/lib/repairWages";
 
 interface MaintenanceRow {
   requestCode: string;
@@ -424,6 +425,8 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
   if (error) return <div className="rounded-xl bg-white p-5 text-sm text-red-600 shadow-sm">{error}</div>;
 
   const open = items!.filter((r) => r.status !== "COMPLETED" && r.status !== "CANCELLED");
+  // 维修待出钱 (docs/RULES.md 第 31 条): 审核通过、有工钱、还没出钱 — paid by person in 报销 › 维修工钱.
+  const wagesToPay = items!.filter((r) => !payBlock(r)).length;
   const closed = items!.filter((r) => r.status === "COMPLETED" || r.status === "CANCELLED");
 
   const closedQ = closedSearch.trim().toLowerCase();
@@ -451,7 +454,15 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
           <h3 className="text-base font-semibold text-brand">
             {t(`🔧 报修管理 — 处理中 (${open.length})`, `🔧 Maintenance Management — In Progress (${open.length})`)}
           </h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canAct && (
+              <Link
+                href="/claims?tab=wages"
+                className={`rounded-lg px-2.5 py-2 text-xs font-semibold ${wagesToPay ? "bg-amber-100 text-amber-800 hover:bg-amber-200" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+              >
+                {t(`维修待出钱 ${wagesToPay} · 去报销`, `Repairs to pay ${wagesToPay} · Claims`)}
+              </Link>
+            )}
             {open.length > 1 && (
               <button
                 type="button"
@@ -895,15 +906,6 @@ export default function MaintenanceClient({ canAct, propertyCode }: { canAct: bo
                     <span className="text-gray-400"> · {fmtDate(r.resolvedAt ?? r.createdAt)}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {canAct && costUnpaid && r.status === "COMPLETED" && (
-                      // 出工钱 = 按人出工钱 with only this one ticked → its own 付款单 (docs/RULES.md 第 31 条).
-                      <Link
-                        href={`/claims?tab=wages&pay=${r.requestCode}`}
-                        className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
-                      >
-                        💰 {t("出工钱", "Pay Worker")}
-                      </Link>
-                    )}
                     {r.wagePayoutCode && (
                       <Link href={`/repair-vouchers/${r.wagePayoutCode}`} className="text-xs font-semibold text-brand underline">
                         {r.wagePayoutCode}
