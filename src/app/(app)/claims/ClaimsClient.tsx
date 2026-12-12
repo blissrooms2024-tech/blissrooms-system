@@ -15,7 +15,7 @@ import { expenseCategoryLabelLocale } from "@/lib/config";
 import { claimsTotal, isClaimVoucher, PAYEE_GAP_LABELS, payeeBankGaps, type ClaimPayee } from "@/lib/claims";
 import { isOversized } from "@/lib/imageUpload";
 import { FileThumb, isPdfUrl, todayStr, uploadClaimFile } from "./claimFiles";
-import NewClaimSheet, { loadDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
+import NewClaimSheet, { loadDraft, pruneDraft, type ClaimUnit, type Person } from "./NewClaimSheet";
 import EditClaimSheet from "./EditClaimSheet";
 import MaintenanceWages, { type WageBoard } from "./MaintenanceWages";
 import { sameReceipt } from "@/lib/receiptMatch";
@@ -209,7 +209,11 @@ export default function ClaimsClient({
         setSummary(allRes.summary);
       }
       setPayees({ ...(mineRes.payees ?? {}), ...(allRes?.payees ?? {}) });
-      setDraftCount(loadDraft(mineRes.me)?.items.length ?? 0);
+      // Claims already in the system come off the phone's draft (a leftover draft kept showing).
+      const sentKeys = new Set<string>(
+        [...(mineRes.claims ?? []), ...(allRes?.claims ?? [])].map((c: { clientKey?: string | null }) => c.clientKey).filter((k: string | null | undefined): k is string => !!k)
+      );
+      setDraftCount(pruneDraft(mineRes.me, sentKeys));
     } catch (e) {
       setError((e as Error).message || t("加载失败", "Failed to load"));
     } finally {

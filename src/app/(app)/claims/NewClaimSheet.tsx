@@ -64,6 +64,17 @@ function saveDraft(me: string, saved: Saved) {
   }
 }
 
+/** Take claims that already reached the system off the phone's draft — each draft claim's key is
+ *  the clientKey it was sent with. A draft could be left behind when the form closed right after
+ *  sending (Chloe 12/12/2026). Returns how many are still in the draft. */
+export function pruneDraft(me: string, sentKeys: Set<string>): number {
+  const saved = loadDraft(me);
+  if (!saved) return 0;
+  const items = saved.items.filter((d) => !sentKeys.has(d.key));
+  if (items.length !== saved.items.length) saveDraft(me, { ...saved, items });
+  return items.length;
+}
+
 /**
  * 提交报销 — one claim or several at once (一次提交多笔, docs/RULES.md 第 17 条). Each claim keeps
  * its own receipt, date, unit and category, and becomes its own claim code. Everything typed is
@@ -210,6 +221,8 @@ export default function NewClaimSheet({
         body: JSON.stringify({ claimCodes: doneCodes }),
       }).catch(() => {});
       const left = items.filter((d) => !doneKeys.includes(d.key) && draftHasContent(d));
+      // Off the phone's draft right now — the form may close before the delayed save runs.
+      saveDraft(me, { forUserCode, items: left });
       setItems((cur) => {
         const rest = cur.filter((d) => !doneKeys.includes(d.key) && draftHasContent(d));
         return rest.length ? rest : [newDraft()];
