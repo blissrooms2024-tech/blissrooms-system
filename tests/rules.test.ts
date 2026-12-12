@@ -1362,6 +1362,43 @@ const wageJob = (o: Partial<Parameters<typeof completionGaps>[0]> = {}): Paramet
   ...o,
 });
 
+// 第 30 条 屋主清单、公司付出去的押金
+import { groupOwners, leaseState, depositBackOn, depositTotals, OWNER_LEASE_NOTICE_DAYS } from "@/lib/ownerLedger";
+
+test("屋主清单：同名合一行、快到期、合计、收租人", () => {
+  assert.equal(OWNER_LEASE_NOTICE_DAYS, 90);
+  assert.equal(leaseState("2027-02-28", "2026-12-09"), "EXPIRING");
+  assert.equal(leaseState("2027-07-31", "2026-12-09"), "OK");
+  assert.equal(leaseState("2027-07-31", "2026-12-09", 240), "EXPIRING");
+  assert.equal(leaseState("2026-12-08", "2026-12-09"), "ENDED");
+  assert.equal(leaseState(null, "2026-12-09"), "NO_DATE");
+  const u = (code: string, landlord: string, rent: number, end: string, payeeName: string | null = null) => ({
+    landlord, propertyCode: code, unitRef: code, name: code, kind: "LEASED" as const, rent, deposit: rent * 2.5,
+    feeRate: null, leaseStart: null, leaseEnd: end, noticeDays: null, phone: null, payeeName,
+  });
+  const rows = groupOwners(
+    [u("PXC1902", "OWNER ALPHA", 2500, "2028-04-30"), u("PXC2303", " owner  alpha ", 2500, "2028-04-30", "AGENT GAMMA"), u("GT1", "OWNER BETA", 1800, "2027-02-28")],
+    "2026-12-09",
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].name, "OWNER BETA"); // 快到期排前面
+  assert.equal(rows[1].name, "OWNER ALPHA");
+  assert.equal(rows[1].units.length, 2);
+  assert.equal(rows[1].monthlyRent, 5000);
+  assert.equal(rows[1].deposit, 12500);
+  assert.equal(rows[1].units[1].payeeName, "AGENT GAMMA"); // 这个单位的租金付给收租人
+});
+
+test("公司付出去的押金：几时拿回来、合计", () => {
+  assert.equal(depositBackOn("2027-06-30", "2028-04-30"), "2027-06-30");
+  assert.equal(depositBackOn(null, "2028-04-30"), "2028-04-30");
+  const r = (kind: "OWNER" | "CARD" | "UTILITY", amount: number, state: "ENDED" | "OK") => ({ kind, amount, state, propertyCode: "X", unitRef: null, unitName: "X", heldBy: null, label: "", backOn: null });
+  const t = depositTotals([r("OWNER", 6155, "OK"), r("CARD", 500, "OK"), r("UTILITY", 300, "ENDED")]);
+  assert.deepEqual(t.by, { OWNER: 6155, CARD: 500, UTILITY: 300 });
+  assert.equal(t.total, 6955);
+  assert.equal(t.due, 300);
+});
+
 test("维修工钱：完成之前要齐 — 修前、修后照片，外包要报价单或收据和金额", () => {
   // 外包的照片暂时不强制（Chloe 12/12/2026）：什么都没有 → 只差报价单或收据
   assert.equal(OUTSOURCED_PHOTOS_REQUIRED, false);
@@ -1453,41 +1490,4 @@ test("报销付款单：编号、收款人户口、出钱之前先给编号", as
   assert.equal(seqOfPayCode("ACC2612", "ACC2612"), null);
   assert.equal(seqOfPayCode("ECF2612AB", "ECF2612"), null);
   assert.equal(seqOfPayCode("", "ECF2612"), null);
-});
-
-// 第 30 条 屋主清单、公司付出去的押金
-import { groupOwners, leaseState, depositBackOn, depositTotals, OWNER_LEASE_NOTICE_DAYS } from "@/lib/ownerLedger";
-
-test("屋主清单：同名合一行、快到期、合计、收租人", () => {
-  assert.equal(OWNER_LEASE_NOTICE_DAYS, 90);
-  assert.equal(leaseState("2027-02-28", "2026-12-09"), "EXPIRING");
-  assert.equal(leaseState("2027-07-31", "2026-12-09"), "OK");
-  assert.equal(leaseState("2027-07-31", "2026-12-09", 240), "EXPIRING");
-  assert.equal(leaseState("2026-12-08", "2026-12-09"), "ENDED");
-  assert.equal(leaseState(null, "2026-12-09"), "NO_DATE");
-  const u = (code: string, landlord: string, rent: number, end: string, payeeName: string | null = null) => ({
-    landlord, propertyCode: code, unitRef: code, name: code, kind: "LEASED" as const, rent, deposit: rent * 2.5,
-    feeRate: null, leaseStart: null, leaseEnd: end, noticeDays: null, phone: null, payeeName,
-  });
-  const rows = groupOwners(
-    [u("PXC1902", "OWNER ALPHA", 2500, "2028-04-30"), u("PXC2303", " owner  alpha ", 2500, "2028-04-30", "AGENT GAMMA"), u("GT1", "OWNER BETA", 1800, "2027-02-28")],
-    "2026-12-09",
-  );
-  assert.equal(rows.length, 2);
-  assert.equal(rows[0].name, "OWNER BETA"); // 快到期排前面
-  assert.equal(rows[1].name, "OWNER ALPHA");
-  assert.equal(rows[1].units.length, 2);
-  assert.equal(rows[1].monthlyRent, 5000);
-  assert.equal(rows[1].deposit, 12500);
-  assert.equal(rows[1].units[1].payeeName, "AGENT GAMMA"); // 这个单位的租金付给收租人
-});
-
-test("公司付出去的押金：几时拿回来、合计", () => {
-  assert.equal(depositBackOn("2027-06-30", "2028-04-30"), "2027-06-30");
-  assert.equal(depositBackOn(null, "2028-04-30"), "2028-04-30");
-  const r = (kind: "OWNER" | "CARD" | "UTILITY", amount: number, state: "ENDED" | "OK") => ({ kind, amount, state, propertyCode: "X", unitRef: null, unitName: "X", heldBy: null, label: "", backOn: null });
-  const t = depositTotals([r("OWNER", 6155, "OK"), r("CARD", 500, "OK"), r("UTILITY", 300, "ENDED")]);
-  assert.deepEqual(t.by, { OWNER: 6155, CARD: 500, UTILITY: 300 });
-  assert.equal(t.total, 6955);
-  assert.equal(t.due, 300);
 });
