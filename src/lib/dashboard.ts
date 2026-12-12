@@ -10,7 +10,7 @@ import { billingOverview, defaultBillingPeriod } from "@/lib/utilityBilling";
 import { renewalState } from "@/lib/renewalFollowUp";
 import { dueFollowUps, latestFollowUps } from "@/lib/renewalFollowUpServer";
 
-import { isBossUser } from "@/lib/roles";
+import { canApproveClaims } from "@/lib/claims";
 
 /** Everything the Boss/Admin home page shows, in one call. */
 
@@ -25,9 +25,9 @@ const daysBetween = (from: Date, to: Date) => Math.round((myDay(to).getTime() - 
 /** Date-only columns hold UTC midnight of the Malaysian day. */
 const dayStr = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
-export async function getDashboardData(viewer: { id: string; role: string }) {
-  // 报销 (docs/RULES.md 第 17 条): the shareholders approve and pay — their own claims too.
-  const approver = isBossUser(viewer);
+export async function getDashboardData(viewer: { id: string; role: string; roles?: readonly string[] | null }) {
+  // 报销 (docs/RULES.md 第 17 条): the shareholders approve and pay — their own claims too — as Boss or Admin.
+  const approver = canApproveClaims(viewer);
   const toReviewWhere = approver ? { status: "PENDING" as const } : { id: "-" };
   const toPayWhere = approver ? { status: "APPROVED" as const } : { id: "-" };
   const today = myDay();

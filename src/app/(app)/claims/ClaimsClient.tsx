@@ -693,8 +693,11 @@ export default function ClaimsClient({
         })
       )}
 
+      {/* Room under the last card for the bar below. */}
+      {selectedClaims.length > 0 && <div aria-hidden className="h-20" />}
       {selectedClaims.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        // On the phone the bottom tab bar sits at the very bottom, so this bar goes just above it.
+        <div className="fixed inset-x-0 bottom-[calc(3.3rem+env(safe-area-inset-bottom))] z-40 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex max-w-3xl items-center gap-3">
             <div className="min-w-0 flex-1 text-sm">
               <div className="font-semibold">

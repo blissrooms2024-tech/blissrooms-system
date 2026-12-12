@@ -275,6 +275,7 @@
 | **字体**：全部页面同一个 | `app-type` |
 | **颜色**：生效中 / 完成 = 青色；等签名、要马上处理 = 红色；快到期、等别人 = 琥珀色；已经结束 = 灰色 | `PILL`（`src/components/Pill.tsx`） |
 | **房间格子**（楼盘页，Chloe 9/12/2026 定）：一格一间房，颜色跟房间状态一样，每种再加一个记号，色弱的人也分得出：空房 = 实心红、已订 = 虚线框、维修中 = 斜线、储藏室 = 点线框、快到期 = 已出租的格子角落加琥珀色小点；车位是圆角的小格，空的车位一样是实心红。格子里的字 = Room code 的最后一段（05、CP1）。上面的筛选按钮同时是图例，按了只亮那一种；一个单位一整行可以按。电脑左边选楼盘，手机改成下拉选单 | `ROOM_CELL`（`src/lib/config.ts`）、`roomNo`（`src/lib/roomRef.ts`）、`src/app/(app)/units/UnitGrid.tsx` |
+| **手机上固定在下面的按钮条**（例如勾了之后的「一起批准」「一起付款」）：放在底部菜单上面，不能被底部菜单盖住（`bottom-[calc(3.3rem+env(safe-area-inset-bottom))]`，电脑 `md:bottom-0`）；页面最下面留空位，最后一张卡不会被挡住（Chloe 12/12/2026 定） | `ClaimsClient` 下面那条 |
 | 打印的文件（合约、收据、警告信、Payslip）照它们自己的格式 | — |
 
 新页面、改页面都照这个；要改版面先问 Chloe。
@@ -288,8 +289,8 @@
 | 身份有 8 种：Boss / Admin / 会计 Accountant / Agent / 租客 / Worker / 采购员 Purchaser / 装修部 Renovation。**一个账号可以有几个**（`User.roles`） | `rolesOf`、`hasRole` | Lai Yi Xuan、Tan Phui Yian = Boss + Admin + Agent |
 | 谁设身份：Boss / Admin 在「用户」→ 编辑用户 / 加新用户，勾几个都可以（最少一个）。不能拿掉自己正在用的身份 | `normaliseRoles` | |
 | 登入：只有一个身份 → 直接进那个身份的首页；几个身份 → 先到「选身份」页（`/choose-role`），选了才进 | `signInRole` | |
-| **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批报销，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
-| **只有 Boss 可以做的事，一律用 `isBossUser(现在登入的人)` 检查** = 现在用的是 Boss 身份 | `isBossUser` | |
+| **选了哪个身份，就只看到、只能做那个身份的事**（页面、菜单、API 都一样）；要做别的身份的事，在顶部（电脑）或「更多」（手机）按「切换身份」 | session 的 `role` | 用 Admin 身份不能批采购，要切换到 Boss；用 Admin 身份看不到「我的佣金」，要切换到 Agent；租客的页面只有用租客身份才看到 |
+| **只有 Boss 可以做的事，一律用 `isBossUser(现在登入的人)` 检查** = 现在用的是 Boss 身份。例外：报销批准、记录付款，股东用 Admin 身份也可以（第 17 条） | `isBossUser`、`canApproveClaims` | |
 | 「股东」名单（寄给所有 Boss 的 email、报销审批通知）= 账号有 Boss 身份的人，不管他现在用哪个身份 | `BOSS_USERS_WHERE`、`hasRole` | |
 | 谁可以当负责 Agent（签 Agent 那栏、拿佣金、进销售排行）= 账号有 Agent 身份的人。Agent 名单一律用 `isAgentUser` / `AGENT_USERS_WHERE`，不要自己写 `role: "AGENT"` | `isAgentUser`、`AGENT_USERS_WHERE` | |
 | **租客身份跟合同走**：谁成为合同的租客（开合同、续约），账号自动加上租客身份 | `ensureTenantRole`（`src/lib/tenantRole.ts`） | Agent 自己租一间房 → 他的账号多了「租客」，切换到租客看租约、账单 |
@@ -306,8 +307,8 @@
 |---|---|---|
 | 可以报销：Boss、Admin、会计、Agent、Worker、采购员、装修部（租客不行）；报销人 = 登入的人。会计看得到全部报销，但只能改自己的、不能代报 | `canSubmitClaims`、`canSeeAllClaims` | |
 | **代报**：Boss / Admin 可以帮别人报，报销算那个人的（钱也付给他），系统记下是谁代报 | `canClaimForOthers`、`createdByName` | Tan Phui Yian 代 Ali 报 → 报销人 Ali，「Tan Phui Yian 代报」 |
-| **批准 / 退回修改 / 拒绝**：用 Boss 身份的人（`isBossUser`，第 16 条），**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 可以批自己的报销 |
-| **记录已付款**：股东都可以，包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
+| **批准 / 退回修改 / 拒绝**：股东（账号有 Boss 身份）用 **Boss 或 Admin 身份**都可以（Admin 身份 Chloe 12/12/2026 加）；账号没有 Boss 身份的 Admin 不行。**自己的也可以批**（记录里写「自批」，活动记录看得到是谁）（Chloe 2/12/2026 定） | `canApproveClaims`、`canApproveClaim`、`SELF_APPROVE` = true | Tan Phui Yian 用 Admin 身份也可以批，自己的也可以；只有 Admin 身份的账号不能批 |
+| **记录已付款**：股东都可以（Boss 或 Admin 身份，跟批准一样），包括自己的（活动记录有记下）；日期必填，方式、户口、转账截图可不填 | `canPayClaim` | |
 | 状态：待审批 → （退回修改 / 已拒绝）→ 已批准·待付款 → 已付款 | `ClaimStatus` | |
 | 退回修改、拒绝一定要写原因；退回的改好重新提交，**编号不变**，回到待审批 | `statusAfterEdit` | CL-0005 退回 → 改好 → 还是 CL-0005，待审批 |
 | 提交人自己改：只在待审批、退回修改的时候 | `submitterCanEdit` | |
@@ -567,7 +568,7 @@ Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成�
 | 「维修工钱」分页：审核通过的才进「待出钱」，一个收钱的人一行（几张报修、合计） | `payBlock`、`loadWageBoard` | |
 | 收钱的人缺电话、IC / Passport、银行、户口名字、户口号码 → 不能出，写缺什么，去维修工名单补 | `missingInfo`（第 25 条） | |
 | 选一个人 → 勾他的报修（默认全部）→ 填付款日期（不能是还没到的日子）、哪个户口付 → 一次出钱 = 1 次转账 = 1 张付款单 | `paidDayError`、`payRepairWages` | |
-| 报修页原本的「出工钱」也走这个（只付一张也有付款单） | — | |
+| 报修页不再一张一张「出工钱」：上面一个「维修待出钱 n · 去报销」按钮（n = 审核通过、有工钱、还没出钱的张数），按了到 报销 › 维修工钱（Chloe 12/12/2026 定） | `payBlock` | |
 | 谁可以出：Boss、Admin；会计只看 | `canPayWages`、`canSeeWages` | |
 | 出了钱：报修记已出钱（付款日期）、工钱不能改；支出（第 21 条）写「已出钱 日期 (MNT…)」，不会再算一次 | `syncMaintenanceExpense` | |
 | 编号 MNT + 年 2 位 + 月 2 位 + 那个月第几张 2 位，按付款日期；号码不再用（撤销也不收回） | `voucherCode`、`voucherPrefix` | 11/12/2026 第 1 张 → MNT261201 |

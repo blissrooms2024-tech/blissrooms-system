@@ -3,9 +3,9 @@
  * people change, the categories and the "same receipt?" check. Pure functions only (no database),
  * so tests/rules.test.ts can lock every rule; the API routes and pages all import from here.
  */
-import { isBossUser } from "./roles";
+import { hasRole, isBossUser } from "./roles";
 
-type Who = { sub: string; role: string };
+type Who = { sub: string; role: string; roles?: readonly string[] | null };
 
 export type ClaimStatus = "PENDING" | "RETURNED" | "APPROVED" | "REJECTED" | "PAID";
 export const CLAIM_STATUSES: readonly ClaimStatus[] = ["PENDING", "RETURNED", "APPROVED", "REJECTED", "PAID"];
@@ -26,9 +26,12 @@ export function canClaimForOthers(user: { role: string } | null): boolean {
   return !!user && (user.role === "BOSS" || user.role === "ADMIN");
 }
 
-/** Approve / 退回修改 / reject, and record the pay-back: the shareholders, working as Boss (isBossUser). */
-export function canApproveClaims(user: Who | null): boolean {
-  return !!user && isBossUser(user);
+/** Approve / 退回修改 / reject, and record the pay-back: the shareholders (accounts with the Boss
+ * identity) working as Boss — or as Admin (Chloe 12/12/2026 定). An Admin account without the Boss
+ * identity still can't. Pass the session user (it carries `roles`). */
+export function canApproveClaims(user: { role: string; roles?: readonly string[] | null } | null): boolean {
+  if (!user) return false;
+  return isBossUser(user) || (user.role === "ADMIN" && hasRole(user, "BOSS"));
 }
 export const canPayClaims = canApproveClaims;
 
