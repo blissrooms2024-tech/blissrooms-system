@@ -71,6 +71,8 @@ const ROLE_GUARDS: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/technicians", roles: ["BOSS", "ADMIN"] },
   { prefix: "/pnl", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/owner-reports", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
+  { prefix: "/owners", roles: ["BOSS", "ADMIN"] },
+  { prefix: "/deposits-out", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/finance", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/accounting", roles: ["BOSS", "ADMIN", "ACCOUNTANT"] },
   { prefix: "/activity", roles: ["BOSS", "ADMIN"] },

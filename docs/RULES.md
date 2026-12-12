@@ -530,6 +530,21 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 新页面要上传文件：一定用上面的函数，不要另外写；要例外先问 Chloe，写进这一条 | — | |
 | **维修工钱的报价单、收据**（第 31 条）：PDF **每一页都留**，每页压缩成一张图（不是只留前 3 页），最多 30 页；照片照上面压缩。师傅上传链接、报销 › 维修工钱 都用它 | `readAsDataURLs`、`pdfPagesToJpegs`、`MAX_ALL_PAGES` | 收据 PDF 4 页 → 4 张图 |
 
+## 30. 屋主清单、公司付出去的押金 — `src/lib/ownerLedger.ts`（`groupOwners`、`leaseState`、`depositBackOn`、`depositTotals`）、`src/lib/ownerLedgerServer.ts`、`/owners`、`/deposits-out`
+
+只看、不另外存：资料全部从单位拉过来（屋主名字、屋主押金在「编辑单位」；电话、收租人、租约日期、续约通知期在「单位资料」；门卡押金在「单位资料 → 门卡」；水电 / WiFi 押金在「单位资料 → 水电网户口」）。Chloe 9/12/2026 定。
+
+| 规则 | 函数 | 例子 |
+|---|---|---|
+| **屋主清单**：屋主名字一样（不分大小写、多余空格，跟屋主报表同一个 `ownerKey`，第 26 条）的单位合一行；停用、测试单位不列 | `groupOwners`、`ownerKey` | 屋主 A 有 19-02、23-03 → 一行 |
+| 每月付屋主 = 包租单位的屋主租金加起来；押金 = 包租单位的屋主押金加起来；代管单位显示管理费 % | `groupOwners`、`unitKind` | |
+| 单位有填收租人：那个单位写「付给：收租人」；没填 = 屋主本人（第 13 条） | `ownerPayTo` | |
+| **快到期** = 租约结束日在「续约通知期」之内（单位没填 = 90 天）；过了结束日 = 已到期；最急的排最前面 | `leaseState`、`OWNER_LEASE_NOTICE_DAYS` | 今天 9/12/2026、结束 28/2/2027、没填通知期 → 快到期 |
+| **公司付出去的押金**：屋主押金（包租单位，停用的也列，到拿回来为止）+ 门卡押金（遗失的不算）+ 水电 / WiFi 押金 | `depositsOut` | |
+| 几时拿回来：水电 / WiFi 有合约到期日用它，没有就用屋主租约结束日；门卡、屋主押金用屋主租约结束日 | `depositBackOn` | |
+| 合计：总共、每一类、已到期应该拿回来的 | `depositTotals` | |
+| 谁：屋主清单 Boss / Admin；押金清单 Boss / Admin / 会计（只看） | `canSeeOwners`、`canSeeDepositsOut` | |
+
 ## 31. 维修工钱：完成要齐、师傅上传链接、按人出工钱、付款单 — `src/lib/repairWages.ts`（规则）、`src/lib/repairWagesServer.ts`（`loadWageBoard`、`payRepairWages`、`loadVoucher`）
 
 Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成那个月），会计导出照旧按付款日期。

@@ -76,6 +76,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         lastPaidPeriod: u.lastPaidPeriod,
         meterNo: u.meterNo,
         contractEnd: u.contractEnd,
+        deposit: u.deposit,
         notes: u.notes,
       }))
     ),

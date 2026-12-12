@@ -120,6 +120,8 @@ export const NAV_META: Record<string, { icon: NavIcon; group: NavGroup; tone: To
   "/finance": meta(IconPie, "money"),
   "/pnl": meta(IconTrend, "money"),
   "/owner-reports": meta(IconReceipt, "money"),
+  "/owners": meta(IconUsers, "property"),
+  "/deposits-out": meta(IconWallet, "money"),
   "/accounting": meta(IconChart, "money"),
   "/revenue-report": meta(IconChart, "money"),
   "/payments/review": meta(IconWallet, "payments"),
