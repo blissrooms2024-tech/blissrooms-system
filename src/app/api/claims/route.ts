@@ -121,6 +121,8 @@ export async function GET(req: NextRequest) {
         const approver = canApproveClaims(user);
         return {
           claimCode: c.claimCode,
+          /** The phone's key for this claim — lets the form drop it from a leftover draft. */
+          clientKey: c.clientKey,
           status,
           isMine: c.submittedById === user.sub,
           submittedById: c.submittedById,
