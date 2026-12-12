@@ -491,6 +491,7 @@ Admin 开报修：选楼盘 → 单位 → 房间 / 区域。Chloe 5/12/2026 定
 | 谁可以派待办给别人：Boss、Admin（可以派给员工名单上的任何人）；其他人只能加给自己 | `isManager`、`todoPeople` | |
 | **负责人待确认**：Boss / Admin 可以先开没有负责人的待办，显示「负责人待确认」，列在「待办 → 团队」最上面，之后再选给谁。不算任何人的逾期，不寄 email | `Todo.ownerId` = 空 | 问 Jayden 转 Sdn Bhd → 待确认 |
 | 改内容、删除：写这项的人、Boss、Admin。**改期限：再加上负责人自己**（别人派给你的，期限你可以改，内容不能改） | `canEdit`、`canEditDate` | Boss 派给 Yi Xuan，期限 9/12 → Yi Xuan 可以改成 15/12 |
+| **别人派给你的待办要按「受理」**（Chloe 12/12/2026 定）：没受理前显示「待受理」，负责人按「受理」（直接打勾完成也算受理）；派的人在「团队」、待办里看得到谁还没受理。自己加给自己的不用受理；换人 → 新的人要重新受理；改成待确认 → 清掉。会议派的、每月重复派的一样。这个功能之前的待办全部当作已受理 | `needsAccept`（`src/lib/todoAccept.ts`）、`Todo.acceptedAt` | Boss 派给 Yi Xuan → Yi Xuan 看到「待受理」，按了才算收到 |
 | **会议 → 派待办**：会议页「会议内容」按「派待办」，会议内容（大家的备注，加上我正在写的）一行一项；编号、符号自动拿掉，「议程：」这种短标题、空行、重复的一行不列 | `agendaLines`、`cleanAgendaLine`、`sameItemKey` | 「1. 公司 6 jar 比例」→「公司 6 jar 比例」 |
 | 每项选谁做（这次开会的人排前面，或「待确认」）和期限（可不填）；按一次全部派出，**一个人一封 email 列出派给他的全部**；派给自己的不寄 | `POST /api/meetings/[code]/todos` | |
 | 会议派的待办记下是哪个会议（`Todo.meetingCode`），会议页「这次派的待办」列出谁做、期限、做好没有；已经派过的，下次派待办会写「已经派给 X」 | `meetingDetail` | |
@@ -540,6 +541,7 @@ Chloe 11/12/2026 定。工钱什么时候算支出照第 21 条（P&L 按完成�
 |---|---|---|
 | 修前照片：租客报修有照片就用租客的；没有 → 维修的人上传 | `completionGaps`、`hasTenantPhotos` | |
 | 修后照片：一定要，维修的人上传 | `completionGaps` | |
+| **Boss / Admin 在报修卡片上也可以上传、拿掉修前、修后照片**（还没结束、还没出钱的单，内部员工的单、以前的旧单都可以；上传前压缩，第 29 条）（Chloe 12/12/2026 定） | `RepairPhotos`、`PATCH /api/maintenance/[id]/wage-files` | |
 | **外包的修前、修后照片暂时不强制**（师傅的上传链接还打不开，Chloe 12/12/2026 定）：有就传，没有也可以完成；要改回一定要，把 `OUTSOURCED_PHOTOS_REQUIRED` 改成 true | `OUTSOURCED_PHOTOS_REQUIRED` | |
 | 外包：报价单、收据最少 1 样；有报价单要填报价金额，有收据要填实际金额 | `completionGaps` | 只有收据、没填实际金额 → 「还差：实际金额（收据上的）」 |
 | 内部员工（IN_HOUSE）：不用报价单、收据，照片一样要 | `completionGaps` | |

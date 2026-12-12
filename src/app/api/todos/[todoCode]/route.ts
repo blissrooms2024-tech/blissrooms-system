@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ todoCode: string }> };
 const load = (todoCode: string) =>
   prisma.todo.findUnique({
     where: { todoCode },
-    select: { id: true, title: true, note: true, dueDate: true, status: true, ownerId: true, createdById: true },
+    select: { id: true, title: true, note: true, dueDate: true, status: true, ownerId: true, createdById: true, acceptedAt: true },
   });
 
 /** PATCH — tick done / reopen (the owner, whoever wrote it, Boss, Admin); change what it says
@@ -31,10 +31,21 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   const canToggle = manager || todo.ownerId === user.sub || todo.createdById === user.sub;
   const canEdit = manager || todo.createdById === user.sub;
 
+  // 受理 (docs/RULES.md 第 27 条): only the person it was given to.
+  if (d.accept) {
+    if (todo.ownerId !== user.sub) return NextResponse.json({ success: false, message: "只有负责的人可以按受理" }, { status: 403 });
+    if (!todo.acceptedAt) await prisma.todo.update({ where: { id: todo.id }, data: { acceptedAt: new Date() } });
+    return NextResponse.json({ success: true, message: `已受理：${todo.title}` });
+  }
+
   if (d.status) {
     if (!canToggle) return NextResponse.json({ success: false, message: "这不是你的待办" }, { status: 403 });
     if (d.status === "DONE") {
-      await prisma.todo.update({ where: { id: todo.id }, data: { status: "DONE", doneAt: new Date(), doneByName: user.name } });
+      // Ticking it done counts as accepting it.
+      await prisma.todo.update({
+        where: { id: todo.id },
+        data: { status: "DONE", doneAt: new Date(), doneByName: user.name, ...(todo.acceptedAt ? {} : { acceptedAt: new Date() }) },
+      });
       return NextResponse.json({ success: true, message: `完成：${todo.title}` });
     }
     await prisma.todo.update({ where: { id: todo.id }, data: { status: "OPEN", doneAt: null, doneByName: null } });
@@ -50,7 +61,7 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
   }
   if (d.unassigned) {
     if (!manager) return NextResponse.json({ success: false, message: "只有 Boss / Admin 可以改成待确认" }, { status: 403 });
-    await prisma.todo.update({ where: { id: todo.id }, data: { ownerId: null } });
+    await prisma.todo.update({ where: { id: todo.id }, data: { ownerId: null, acceptedAt: null } });
     return NextResponse.json({ success: true, message: "已改成负责人待确认" });
   }
   let newOwner: { id: string; name: string; email: string } | null = null;
@@ -66,8 +77,8 @@ async function handlePATCH(req: NextRequest, { params }: Ctx) {
       ...(d.title !== undefined ? { title: d.title } : {}),
       ...(d.note !== undefined ? { note: d.note || null } : {}),
       ...(d.dueDate !== undefined ? { dueDate: d.dueDate ? dayToDate(d.dueDate) : null } : {}),
-      // Whoever hands it over is now the one who "gave" it (and may change it).
-      ...(newOwner ? { ownerId: newOwner.id, createdById: user.sub, createdByName: user.name } : {}),
+      // Whoever hands it over is now the one who "gave" it (and may change it); the new owner 受理s again.
+      ...(newOwner ? { ownerId: newOwner.id, createdById: user.sub, createdByName: user.name, acceptedAt: null } : {}),
     },
     select: { title: true, note: true, dueDate: true },
   });

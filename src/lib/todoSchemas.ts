@@ -16,6 +16,8 @@ export const todoSchema = z.object({
 
 export const todoPatchSchema = todoSchema.partial().extend({
   status: z.enum(["OPEN", "DONE"]).optional(),
+  /** 受理 — the owner of a to-do someone else gave them (docs/RULES.md 第 27 条). */
+  accept: z.literal(true).optional(),
 });
 
 /** 每月重复的待办 */
